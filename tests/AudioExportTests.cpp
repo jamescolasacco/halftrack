@@ -72,21 +72,24 @@ Session::AudioExportSettings rangeSettings (double start, double end, double rat
     settings.timeRange = juce::Range<double> (start, end); return settings;
 }
 
-void pcm24Quantization (const juce::File& root)
+void pcmQuantization (const juce::File& root, int bits)
 {
     // The 98 levels of a float input rendered by the reference with dithering off.
     struct Probe { float level; int code; };
     std::vector<Probe> probes;
-    constexpr float scale = 8388608.0f;
-    for (const int base : { -600001, -90, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 90, 600001 })
+    const int fullScale = 1 << (bits - 1);
+    const float scale = static_cast<float> (fullScale);
+    const int largeCode = bits == 16 ? 30001 : 600001;
+    const auto label = "PCM" + juce::String (bits);
+    for (const int base : { -largeCode, -90, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 90, largeCode })
         for (float fraction : { 0.0f, .125f, .375f, .5f, .625f, .875f })
         {
             const bool roundUp = base < 0 ? fraction > .5f : fraction >= .5f;
             probes.push_back ({ (static_cast<float> (base) + fraction) / scale, base + static_cast<int> (roundUp) });
         }
     for (const auto& probe : std::initializer_list<Probe> {
-             { -1, -8388608 }, { -1 + 1 / scale, -8388607 }, { 1 - 1 / scale, 8388607 }, { 1, 8388607 },
-             { 1.125f, 8388607 }, { -1.125f, -8388608 }, { .5f, 4194304 }, { -.5f, -4194304 } })
+             { -1, -fullScale }, { -1 + 1 / scale, 1 - fullScale }, { 1 - 1 / scale, fullScale - 1 }, { 1, fullScale - 1 },
+             { 1.125f, fullScale - 1 }, { -1.125f, -fullScale }, { .5f, fullScale / 2 }, { -.5f, -fullScale / 2 } })
         probes.push_back (probe);
 
     constexpr int hold = 512;
@@ -100,26 +103,27 @@ void pcm24Quantization (const juce::File& root)
     for (int channel = 0; channel < 2; ++channel)
         for (int frame = 0; frame < frames; ++frame)
             signal.setSample (channel, frame, at (channel, frame).level);
-    const auto input = root.getChildFile ("quantization-float.wav");
+    const auto input = root.getChildFile (label + "-float-source.wav");
     writeFloat (input, signal);
     Session session (false);
-    ok (session.importAudio (input, 0), "import the signed PCM24 rounding and clipping probe");
+    ok (session.importAudio (input, 0), "import the signed " + label + " rounding and clipping probe");
     const auto clip = session.snapshot().tracks.at (0).clips.at (0).id;
     ok (session.setAudioClipWarp (clip, {}), "play the float probe at native speed");
     ok (session.setAudioClipSettings (clip, {}), "keep the probe at unity through both clip edges");
     for (const bool selected : { false, true })
     {
         Session::AudioExportSettings settings;
+        settings.bitDepth = bits;
         const int first = selected ? 137 : 0, last = selected ? frames - 39 : frames;
         if (selected) settings.timeRange = juce::Range<double> (first / 48000.0, last / 48000.0);
-        const auto output = root.getChildFile (selected ? "quantization-range.wav" : "quantization-full.wav");
-        ok (session.exportAudio (output, settings), "export PCM24 from the session");
-        const auto result = read (output, Session::ExportFormat::wav, 48000, 24, last - first);
+        const auto output = root.getChildFile (label + (selected ? "-range.wav" : "-full.wav"));
+        ok (session.exportAudio (output, settings), "export " + label + " from the session");
+        const auto result = read (output, Session::ExportFormat::wav, 48000, bits, last - first);
         for (int channel = 0; channel < 2; ++channel)
             for (int frame = first; frame < last; ++frame)
                 if (result.getSample (channel, frame - first) * scale != at (channel, frame).code)
-                    throw std::runtime_error ("PCM24 quantization mismatch at source frame " + std::to_string (frame));
-        check (true, selected ? "selected frames match the captured signed PCM24 codes" : "the full mix matches the captured signed PCM24 codes");
+                    throw std::runtime_error (label.toStdString() + " quantization mismatch at source frame " + std::to_string (frame));
+        check (true, juce::String (selected ? "selected frames match the captured " : "the full mix matches the captured ") + label + " codes");
     }
 }
 
@@ -380,7 +384,8 @@ int runAudioExportTests (const juce::File& artifacts)
             && ! rejected.exists(), "invalid format, rate and tail reject before touching a destination");
         session.undo(); check (std::abs (session.snapshot().masterGainDb) < 1e-4, "export and rejected exports retain edit history");
         session.redo(); check (std::abs (session.snapshot().masterGainDb + 6) < 1e-4, "export retains redo");
-        pcm24Quantization (root);
+        pcmQuantization (root, 16);
+        pcmQuantization (root, 24);
         rangeExportTests (root, session, source, gain);
         rangeHistoryTests (root);
         ok (runRangeExportTaskCancellationTests (root), "cancel deterministically during peak scan, between passes, and both output conversion modes");

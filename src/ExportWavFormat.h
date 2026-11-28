@@ -7,7 +7,7 @@
 namespace halftrack
 {
 // JUCE's standard integer export rounds a float to a 32-bit integer first,
-// then drops the low bits for PCM24. Quantize at the file's actual depth here.
+// then drops the low bits for PCM16/24. Quantize at the file's actual depth here.
 class ExportWavFormat final : public juce::WavAudioFormat
 {
     class PcmWriter final : public juce::AudioFormatWriter
@@ -16,7 +16,8 @@ class ExportWavFormat final : public juce::WavAudioFormat
         explicit PcmWriter (std::unique_ptr<juce::AudioFormatWriter> wavWriter)
             : AudioFormatWriter (nullptr, wavWriter->getFormatName(), wavWriter->getSampleRate(),
                                  static_cast<unsigned> (wavWriter->getNumChannels()), wavWriter->getBitsPerSample()),
-              wav (std::move (wavWriter)), packed (numChannels * blockSize), planes (numChannels + 1, nullptr)
+              wav (std::move (wavWriter)), scale (static_cast<float> (1 << (bitsPerSample - 1))),
+              alignment (1 << (32 - bitsPerSample)), packed (numChannels * blockSize), planes (numChannels + 1, nullptr)
         {
             // The outer writer accepts original mix floats. The wrapped writer
             // owns the stream and writes the WAV header and packed integer bytes.
@@ -38,8 +39,8 @@ class ExportWavFormat final : public juce::WavAudioFormat
                     {
                         const auto sample = samples[frame];
                         if (! std::isfinite (sample)) return false;
-                        const auto scaled = std::clamp (sample * 8388608.0f, -8388608.0f, 8388607.0f);
-                        codes[frame] = static_cast<int> (std::round (scaled)) * 256;
+                        const auto scaled = std::clamp (sample * scale, -scale, scale - 1.0f);
+                        codes[frame] = static_cast<int> (std::round (scaled)) * alignment;
                     }
                 }
                 planes[channel] = nullptr;
@@ -54,6 +55,8 @@ class ExportWavFormat final : public juce::WavAudioFormat
     private:
         static constexpr int blockSize = 512;
         std::unique_ptr<juce::AudioFormatWriter> wav;
+        const float scale;
+        const int alignment;
         std::vector<int> packed;
         std::vector<const int*> planes;
     };
@@ -63,7 +66,7 @@ public:
                                                              const juce::AudioFormatWriterOptions& options) override
     {
         auto writer = WavAudioFormat::createWriterFor (stream, options);
-        if (writer && options.getBitsPerSample() == 24)
+        if (writer && (options.getBitsPerSample() == 16 || options.getBitsPerSample() == 24))
             return std::make_unique<PcmWriter> (std::move (writer));
         return writer;
     }
