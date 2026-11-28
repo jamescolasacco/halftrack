@@ -442,7 +442,7 @@ Stage: **Further implementation authorized**; Pack/legacy entries require versio
 
 | ID | Reference target | Test profile (plus BASE) | Status |
 | --- | --- | --- | --- |
-| INS-001 | Analog | PARTIAL — Poly Synth: two band-limited oscillators, noise, multimode filter with envelope/key/velocity/LFO, dual ADSR, mono/legato/glide, unison; closed-form tests. Analog's dual filters/routing and parity missing | PARTIAL |
+| INS-001 | Analog | PARTIAL — Poly Synth: two band-limited oscillators, noise, multimode filter with envelope/key/velocity/LFO, dual ADSR, mono/legato/glide, unison; closed-form tests. [Original allocation, noise and controls](research/analog-voice-noise.md) and [paired A4 measurements](research/analog-paired-sine.md) are available. Dual filter routing, envelope timing and full sound equivalence remain open | PARTIAL |
 | INS-002 | Collision | PHYSICAL | NOT IMPLEMENTED / UNVERIFIED |
 | INS-003 | Drift | PARTIAL — covered by Poly Synth subset; Drift's specific oscillator shapes, drift and modulation matrix missing | PARTIAL |
 | INS-004 | Drum Sampler | SAMPLER | NOT IMPLEMENTED / UNVERIFIED |
