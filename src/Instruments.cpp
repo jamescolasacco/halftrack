@@ -1,4 +1,5 @@
 #include "Instruments.h"
+#include "OscillatorPitch.h"
 #include "NativeEffects.h"
 #include <algorithm>
 #include <cmath>
@@ -205,6 +206,7 @@ double oscillator (int shape, double phase, double dt, double width) noexcept
 void InstrumentDSP::prepare (double sampleRate, Kind nextKind)
 {
     rate = std::isfinite (sampleRate) && sampleRate > 0 ? sampleRate : 48000; kind = nextKind;
+    if (kind == Kind::polySynth) polyRateOctaves = vco::sampleRateOctaves (rate);
     if (kind == Kind::wavetableSynth) prepareWavetables();
     settings = defaultEffectSettings (kind); reset(); configure (settings);
 }
@@ -234,6 +236,25 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
 {
     if (next.kind != kind || ! validEffectSettings (next)) return;
     const auto previousColor = settings.values[poly::noiseColorHz];
+    if (kind == Kind::polySynth)
+    {
+        for (size_t osc = 0; osc < polyBasePeriods.size(); ++osc)
+        {
+            const auto base = osc == 0 ? poly::osc1Shape : poly::osc2Shape;
+            const bool octave = next.values[base + 1] != settings.values[base + 1];
+            const bool semitone = next.values[base + 2] != settings.values[base + 2];
+            const bool fine = next.values[base + 3] != settings.values[base + 3];
+            if (polyBasePeriods[osc] != 0 && ! octave && ! semitone && ! fine) continue;
+            auto update = vco::TuneUpdate::fineOrReset;
+            if (polyRenderStarted && ! fine)
+            {
+                if (octave && ! semitone) update = vco::TuneUpdate::octave;
+                if (semitone && ! octave) update = vco::TuneUpdate::semitone;
+            }
+            polyBasePeriods[osc] = vco::basePeriod (polyRateOctaves, rounded (next.values[base + 1]),
+                                                    rounded (next.values[base + 2]), next.values[base + 3] / 1200.0f, update);
+        }
+    }
     settings = next; const auto& v = settings.values;
     double glideMs = 0, volume = 0;
     switch (kind)
@@ -315,6 +336,7 @@ void InstrumentDSP::reset() noexcept
     {
         polyNoiseFrame = 0;
         polyRenderStarted = false;
+        polyBasePeriods = {};
         polyKeys.reset();
         for (auto& slot : polyNoiseSlots)
         {
@@ -572,6 +594,12 @@ void InstrumentDSP::controlChange (int channel, int controller, int value) noexc
 void InstrumentDSP::pitchWheel (int channel, int value) noexcept
 {
     if (channel < 1 || channel > 16 || value < 0 || value > 16383) return;
+    if (kind == Kind::polySynth)
+    {
+        const float scale = value >= 8192 ? 1.0f / 8191.0f : 1.0f / 8192.0f;
+        wheel[static_cast<size_t> (channel - 1)] = static_cast<float> (value - 8192) * scale;
+        return;
+    }
     wheel[static_cast<size_t> (channel - 1)] = value >= 8192 ? (value - 8192) / 8191.0 : (value - 8192) / 8192.0;
 }
 
@@ -598,7 +626,11 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
     const auto& p = settings.values;
     v.pitch = v.targetPitch + (v.pitch - v.targetPitch) * glideCoefficient;
     const auto modulation = std::clamp (lfo.value (0, rounded (p[lfoShape])), -1.0, 1.0);
-    const auto pitch = v.pitch + bend (v.channel) + p[lfoPitch] * modulation;
+    const float keyOctaves = vco::keyVoltage (v.pitch);
+    const auto channel = static_cast<size_t> (v.channel - 1);
+    const float range = bendSensitivity[channel] >= 0 ? static_cast<float> (bendSensitivity[channel]) : p[bendRange];
+    const float bentKey = std::fma (static_cast<float> (wheel[channel]), range * (1.0f / 12.0f), keyOctaves);
+    const auto pitch = vco::keyboardVoltage (keyOctaves, bentKey) + static_cast<float> (p[lfoPitch] * modulation / 12.0);
     const auto amp = v.amp.tick(), envelope = v.filter.tick();
     const int unisonVoices = v.polyLayers;
     double sumL = 0, sumR = 0;
@@ -606,14 +638,14 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
     {
         const auto spread = unisonVoices == 1 ? 0.0 : 2.0 * u / (unisonVoices - 1) - 1;
         const auto detune = unisonVoices == 3 ? spread : unisonPitchFactor (u);
+        const float keyRatio = vco::ratio (std::fma (static_cast<float> (detune), p[unisonDetune] / 1200.0f, pitch));
         const auto gainL = unisonVoices == 1 ? 1.0 : std::sqrt (.5 * (1 - .7 * spread)), gainR = unisonVoices == 1 ? 1.0 : std::sqrt (.5 * (1 + .7 * spread));
         for (size_t osc = 0; osc < 2; ++osc)
         {
             const auto base = osc == 0 ? osc1Shape : osc2Shape;
             const auto level = static_cast<double> (p[base + 4]);
             auto& phase = v.phases[static_cast<size_t> (u) * 2 + osc];
-            const auto note = pitch + 12 * p[base + 1] + p[base + 2] + (p[base + 3] + detune * p[unisonDetune]) / 100.0;
-            const auto dt = std::min (midiHz (note) / rate, .49);
+            const auto dt = std::min (1.0 / vco::period (polyBasePeriods[osc], keyRatio), .49);
             if (level > 0) { const auto s = level * oscillator (rounded (p[base]), phase, dt, p[base + 5]); sumL += s * gainL; sumR += s * gainR; }
             phase = wrap (phase + dt);
         }

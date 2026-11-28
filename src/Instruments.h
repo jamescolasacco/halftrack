@@ -141,6 +141,8 @@ private:
     Session::EffectKind kind = Session::EffectKind::polySynth;
     Session::EffectSettings settings;
     UnisonVoicing polyVoicing { 1, 1 };
+    std::array<float, 2> polyBasePeriods {};
+    float polyRateOctaves = 0;
     MonoKeyPriority polyKeys;
     MonoKeyPriority::Mode polyPriority = MonoKeyPriority::Mode::last;
     struct NoiseSlot
