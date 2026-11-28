@@ -1028,8 +1028,8 @@ void InstrumentDSP::render (float* left, float* right, int samples) noexcept
         }
         if (usePolyMaster)
         {
-            // The master follows the sum of voice amplifiers. Volume (dB) is
-            // Halftrack's additional user trim after the instrument.
+            // The exported synth remains linear above 0.7. The shared master
+            // follows the voice sum, with Halftrack's additional dB trim last.
             l = (static_cast<float> (l) * polyMasterGain) * gain;
             r = (static_cast<float> (r) * polyMasterGain) * gain;
         }
