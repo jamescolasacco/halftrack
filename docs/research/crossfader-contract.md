@@ -20,7 +20,7 @@ The crossfader fades between the tracks assigned to its sides, A and B, along on
 
 - **The curves.** `Session::crossfadeGain` samples the reference's seven curves into tables as it does: single precision, its constants, its fused multiply-adds, and the same straight-line reading. In the track mixer, Transition's value scales the fader position before the volume law; the others scale the gain, ramped across each block as before.
 - **Choosing one.** Right-clicking the crossfader on either mixer's Main strip opens a menu of the seven, the project's ticked. Choosing one is one undo step, and the curve is kept with the project (`halftrackCrossfadeCurve`, 0 to 6). A new project, and a project saved before the curve was kept, take Constant Power. An unknown curve in a project file is refused before the open project is replaced.
-- **Not followed.** The reference zeroes a side's gain at or below 0.00032 after its curve and ramps an assignment change over a short time. Its menu order is taken to be its table order (both lists agree, and its default is the third in each). Nothing has been measured against the reference's output.
+- **Quiet signals.** The mixer gates the combined gain before panning. The ARM64 stereo-mixer range `0x10193ce78–0x10193ce94` (end excluded) returned zero whenever the product was at or below `0.00032f`. Production code matched all 117 captured boundary cases. The assignment-change ramp duration and curve menu-to-table mapping outside the measured setting still need independent host measurements. [Paired mixer exports](paired-mixer-render.md)
 
 ## Evidence in Halftrack
 

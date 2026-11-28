@@ -10,6 +10,8 @@ One C++20 JUCE application runs on macOS, Windows, and Linux. Tracktion owns edi
 
 `src/UnisonVoicing.h` calculates how many notes can sound at once and how many layers belong to each note. Poly Synth applies the resulting note limit at allocation, records the layer count when a note starts and uses the recovered layer ordering to calculate oscillator pitches. On a layout change it releases held and pedalled notes. A release tail keeps its previous layer count. The existing three-layer setting uses the older Halftrack calculation. Source identity, emulated inputs and the boundary of the sound comparison are recorded in the [unison trace](research/analog-unison.md).
 
+`src/SmartVoicing.h` selects a physical voice group using the stored key, MIDI channel, held/pedal state and event order. The note identity survives a silent tail. Poly Synth owns 32 noise-source histories and 32 cutoff clocks. After setup, a color edit advances on each enabled source's sample clock. The noise calculation uses Halftrack's seeded generator and the reconstructed conversion and filter. [Allocator and noise measurements](research/analog-voice-noise.md)
+
 ## Persistence ownership
 
 The human-readable XML envelope is `<HALFTRACK version="1">`, containing one engine `<EDIT>` tree. Engine state is the single model for track, clip, note, parameter, and undo operations. Built-in synth settings live in its plug-in state. Save flushes engine state, copies it, collects audio into a sibling `<project> Assets` directory, writes a temporary project, then atomically replaces the target. Referenced media paths become relative to the project. MIDI clips do not require external assets.
@@ -421,9 +423,13 @@ Takes leave the transport out of recording, so `Impl::anyRecording()` (Arrangeme
 
 `LauncherGrid::masterX()` places the Master column after the last display column, clamped to the right edge when tracks scroll; scene hit testing, Stop All and the master strip use it. `mixerHeight()` grows the mixer by 40 px per three returns. Column-layout `TrackRow`s build one rotary send knob per return from `TrackInfo::sends` and call `setTrackSendGain`. The `MasterStrip` edits `setMasterGain` and shows the master peaks, disabled while master volume has automation.
 
+## WAV export precision
+
+The full-project and selected-range renderers share `ExportWavFormat`. The integer writer quantizes the floating mix directly at the measured output precision, rounds half steps away from zero and clips at the signed limits. JUCE retains responsibility for container metadata and byte packing. Resampling, normalization and channel reduction precede the final sample conversion. [Measurement and scope](research/paired-mixer-render.md)
+
 ## Crossfader
 
-Tracks carry an undoable `halftrackCrossfade` side (0 none, 1 A, 2 B) and the edit an undoable `halftrackCrossfader` position (-1 to +1); both are validated on load, as is the edit's undoable `halftrackCrossfadeCurve` (0 to 6, Constant Power when absent). `Session::crossfadeGain` reads the reference's seven curves from tables sampled as it samples them ([crossfader contract](research/crossfader-contract.md)). `Impl::refreshCrossfade` runs on every model change, project preparation and parameter refresh after undo, and stores each `TrackMixer`'s gain, or for Transition its fader-position factor, in atomics. The mixer's owned callback ramps from the previous block's gain to the new one with its existing √2 normalization, so the callback stays allocation- and lock-free. The Session mixer shows A/B buttons per strip and a crossfader on the master strip.
+Tracks carry an undoable `halftrackCrossfade` side (0 none, 1 A, 2 B) and the edit an undoable `halftrackCrossfader` position (-1 to +1); both are validated on load, as is the edit's undoable `halftrackCrossfadeCurve` (0 to 6, Constant Power when absent). `Session::crossfadeGain` reads the reference's seven curves from tables sampled as it samples them ([crossfader contract](research/crossfader-contract.md)). `Impl::refreshCrossfade` runs on every model change, project preparation and parameter refresh after undo, and stores each `TrackMixer`'s gain, or for Transition its fader-position factor, in atomics. The mixer tests the combined crossfade and volume gain against the silence threshold. Its existing per-block side-gain ramp scales each panning coefficient before that coefficient touches an audio sample. The Session mixer shows A/B buttons per strip and a crossfader on the master strip.
 
 ## Stem export
 

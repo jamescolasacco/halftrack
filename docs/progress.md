@@ -4,6 +4,10 @@
 
 The coordinator owns the crossfader gain correction in `Session.cpp`, `LevelScale.h` and the crossfader render tests. Engine and QA share the Poly Synth Smart selector interface and own its production and regression files respectively. The engine agent also owns the test-only paired-render hook in Main.cpp, CMake and its fixture source. The engine agent owns the WAV quantizer investigation in the export paths. The coordinator extends the mixer fixture to compare integer and floating-point exports. QA owns the single-note paired-render fixture and its build and command registration. Reference fingerprints and verification results are recorded per behavior.
 
+The native macOS mixer now matches the original on all 2,304,000 channel samples across three PCM24 exports and all 768,000 on the separate quiet float32 export. Both WAV integer depths passed original 98-level rounding probes. Track-gain changes during playback, the remaining crossfade settings and other rates still need paired audio. [Mixer exports](research/paired-mixer-render.md)
+
+Poly Synth's Smart selector matched 2,864 original allocation decisions. The noise stage matched 17,920 fixed-color and 100,800 moving-color sample frames from the original instructions using known inputs. The Mac instrument suite passed. The noise generator, envelopes, physical routing and whole-instrument output still need separate verification. [Instrument measurements](research/analog-voice-noise.md) · [Tools and progress methodology](research/reconstruction-tooling.md)
+
 ## November 28, 2026 · Poly Synth unison
 
 The Poly Synth now uses the recovered Analog voice allocation and signed detune order for its one-, two- and four-layer settings. Compiled Halftrack code matched the outputs of the instrument's original ARM64 arithmetic for 1,277 voice budgets and 96 layer pitch factors. Existing patches using two or four layers can sound different when reopened. They now use the corrected pitch order and share their voice budget. The three-layer option retains Halftrack's tuning and note limit.
