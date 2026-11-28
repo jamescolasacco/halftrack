@@ -71,6 +71,58 @@ Session::AudioExportSettings rangeSettings (double start, double end, double rat
     Session::AudioExportSettings settings; settings.sampleRate = rate; settings.bitDepth = 32;
     settings.timeRange = juce::Range<double> (start, end); return settings;
 }
+
+void pcm24Quantization (const juce::File& root)
+{
+    // The 98 levels of a float input rendered by the reference with dithering off.
+    struct Probe { float level; int code; };
+    std::vector<Probe> probes;
+    constexpr float scale = 8388608.0f;
+    for (const int base : { -600001, -90, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 90, 600001 })
+        for (float fraction : { 0.0f, .125f, .375f, .5f, .625f, .875f })
+        {
+            const bool roundUp = base < 0 ? fraction > .5f : fraction >= .5f;
+            probes.push_back ({ (static_cast<float> (base) + fraction) / scale, base + static_cast<int> (roundUp) });
+        }
+    for (const auto& probe : std::initializer_list<Probe> {
+             { -1, -8388608 }, { -1 + 1 / scale, -8388607 }, { 1 - 1 / scale, 8388607 }, { 1, 8388607 },
+             { 1.125f, 8388607 }, { -1.125f, -8388608 }, { .5f, 4194304 }, { -.5f, -4194304 } })
+        probes.push_back (probe);
+
+    constexpr int hold = 512;
+    const int frames = hold * static_cast<int> (probes.size());
+    juce::AudioBuffer<float> signal (2, frames);
+    const auto at = [&] (int channel, int frame) -> const Probe&
+    {
+        const auto step = static_cast<size_t> (frame / hold);
+        return probes[channel == 0 ? step : probes.size() - 1 - step];
+    };
+    for (int channel = 0; channel < 2; ++channel)
+        for (int frame = 0; frame < frames; ++frame)
+            signal.setSample (channel, frame, at (channel, frame).level);
+    const auto input = root.getChildFile ("quantization-float.wav");
+    writeFloat (input, signal);
+    Session session (false);
+    ok (session.importAudio (input, 0), "import the signed PCM24 rounding and clipping probe");
+    const auto clip = session.snapshot().tracks.at (0).clips.at (0).id;
+    ok (session.setAudioClipWarp (clip, {}), "play the float probe at native speed");
+    ok (session.setAudioClipSettings (clip, {}), "keep the probe at unity through both clip edges");
+    for (const bool selected : { false, true })
+    {
+        Session::AudioExportSettings settings;
+        const int first = selected ? 137 : 0, last = selected ? frames - 39 : frames;
+        if (selected) settings.timeRange = juce::Range<double> (first / 48000.0, last / 48000.0);
+        const auto output = root.getChildFile (selected ? "quantization-range.wav" : "quantization-full.wav");
+        ok (session.exportAudio (output, settings), "export PCM24 from the session");
+        const auto result = read (output, Session::ExportFormat::wav, 48000, 24, last - first);
+        for (int channel = 0; channel < 2; ++channel)
+            for (int frame = first; frame < last; ++frame)
+                if (result.getSample (channel, frame - first) * scale != at (channel, frame).code)
+                    throw std::runtime_error ("PCM24 quantization mismatch at source frame " + std::to_string (frame));
+        check (true, selected ? "selected frames match the captured signed PCM24 codes" : "the full mix matches the captured signed PCM24 codes");
+    }
+}
+
 void rangeExportTests (const juce::File& root, Session& session, const juce::AudioBuffer<float>& source, double masterGain)
 {
     using Format = Session::ExportFormat;
@@ -289,8 +341,17 @@ int runAudioExportTests (const juce::File& artifacts)
         check (protectedPeak.replaceWithText ("preserve destination"), "prepare invalid normalization destination");
         check (session.exportAudio (protectedPeak, invalidPeak).failed() && protectedPeak.loadFileAsString() == "preserve destination", "nonfinite peak ceiling rejects before filesystem mutation");
         const auto wave = root.getChildFile ("resampled.wav");
-        ok (session.exportWav (wave, 44100, 24, .25), "legacy WAV API uses the shared resampling path");
-        const auto reference = read (wave, Format::wav, 44100, 24, 22050);
+        ok (session.exportWav (wave, 44100, 32, .25), "legacy WAV API resamples the complete floating-point mix");
+        auto reference = read (wave, Format::wav, 44100, 32, 22050);
+        // AIFF and FLAC use JUCE's shared integer conversion. Compare their
+        // exact PCM codes against the resampled floats before WAV quantization.
+        for (int channel = 0; channel < reference.getNumChannels(); ++channel)
+            for (int n = 0; n < reference.getNumSamples(); ++n)
+            {
+                const double sample = reference.getSample (channel, n);
+                const int aligned = juce::roundToInt (sample * std::numeric_limits<int>::max());
+                reference.setSample (channel, n, static_cast<float> (aligned >> 8) / 8388608.0f);
+            }
         for (const auto format : { Format::aiff, Format::flac })
         {
             const auto output = root.getChildFile (juce::String ((int) format) + "-resampled.audio");
@@ -319,6 +380,7 @@ int runAudioExportTests (const juce::File& artifacts)
             && ! rejected.exists(), "invalid format, rate and tail reject before touching a destination");
         session.undo(); check (std::abs (session.snapshot().masterGainDb) < 1e-4, "export and rejected exports retain edit history");
         session.redo(); check (std::abs (session.snapshot().masterGainDb + 6) < 1e-4, "export retains redo");
+        pcm24Quantization (root);
         rangeExportTests (root, session, source, gain);
         rangeHistoryTests (root);
         ok (runRangeExportTaskCancellationTests (root), "cancel deterministically during peak scan, between passes, and both output conversion modes");

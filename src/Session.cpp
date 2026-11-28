@@ -21,6 +21,7 @@
 #include "MetronomeSounds.h"
 #include "VideoMedia.h"
 #include "AudioToMidi.h"
+#include "ExportWavFormat.h"
 #include <tracktion_engine/tracktion_engine.h>
 #include <map>
 #include <array>
@@ -18212,10 +18213,11 @@ Result Session::exportAudio (const File& file, const AudioExportSettings& settin
     if (impl->anyRecording()) return Result::fail ("Stop recording before exporting.");
     if (rate < 8000 || rate > 384000 || ! std::isfinite (rate) || (bits != 16 && bits != 24 && bits != 32)) return Result::fail ("Unsupported export format.");
     auto& formats = impl->engine.getAudioFileFormatManager();
+    ExportWavFormat wavFormat;
     juce::AudioFormat* audioFormat = nullptr;
     switch (format)
     {
-        case ExportFormat::wav: audioFormat = formats.getWavFormat(); break;
+        case ExportFormat::wav: audioFormat = &wavFormat; break;
         case ExportFormat::aiff: audioFormat = formats.getAiffFormat(); break;
         case ExportFormat::flac: audioFormat = formats.getFlacFormat(); break;
     }
