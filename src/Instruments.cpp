@@ -285,6 +285,8 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
                 polyPriority = priority;
             }
             glideMs = v[poly::glide]; volume = v[poly::volume];
+            polyAmpGains = amplifier::panGains (amplifier::levelFromNormalized (v[poly::ampPathLevel]),
+                                                amplifier::panFromNormalized (v[poly::ampPathPan]));
             if (previousColor != v[poly::noiseColorHz])
                 for (auto& slot : polySlots)
                 {
@@ -696,7 +698,21 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
         if (unisonVoices == 1) { sumL = filterSample (v.filters, type, sumL, g, k); sumR = sumL; }
         else { sumL = filterSample (v.filters, type, sumL, g, k); sumR = filterSample (v.rightFilters, type, sumR, g, k); }
     }
-    const auto level = amp * ((1 - p[velocityAmp]) + p[velocityAmp] * v.velocity) * (1 - p[lfoAmp] * (1 - modulation) * .5) * gain;
+    const auto mode = static_cast<AmpPathMode> (rounded (p[ampPathMode]));
+    if (mode == AmpPathMode::off) return;
+    if (mode == AmpPathMode::on)
+    {
+        // The first filter feeds this amplifier and its envelope. Halftrack's
+        // stereo unison keeps the corresponding filtered side for each output.
+        const auto first = amplifier::apply (static_cast<float> (sumL), static_cast<float> (amp), 1.0f, polyAmpGains);
+        const auto second = unisonVoices == 1 ? first :
+            amplifier::apply (static_cast<float> (sumR), static_cast<float> (amp), 1.0f, polyAmpGains);
+        sumL = first.left;
+        sumR = second.right;
+    }
+    const double envelopeGain = mode == AmpPathMode::legacyMix ? amp : 1.0;
+    const auto level = envelopeGain * ((1 - p[velocityAmp]) + p[velocityAmp] * v.velocity)
+                       * (1 - p[lfoAmp] * (1 - modulation) * .5) * gain;
     left += sumL * level; right += sumR * level;
 }
 

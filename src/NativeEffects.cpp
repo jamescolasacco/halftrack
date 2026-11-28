@@ -408,7 +408,10 @@ constexpr EffectParameter polySynthFields[] {
     { "velocityAmp", "Velocity to amp", 0, 1, .7f, 0, "%" }, { "velocityCutoff", "Velocity to cutoff", 0, 1, 0, 0, "%" },
     { "bendRange", "Bend range", 0, 24, 2, 0, " st", nullptr, true }, { "volumeDb", "Volume", -36, 6, 0, 0, " dB" },
     { "noiseColorHz", "Noise color", 20, noise::maximumColorHz, noise::stockColorHz, 0, " Hz" },
-    { "keyPriority", "Key priority", 0, 2, 2, 0, "", "High|Low|Last" } };
+    { "keyPriority", "Key priority", 0, 2, 2, 0, "", "High|Low|Last" },
+    { "ampPathMode", "Amp 1", 0, 2, 1, 0, "", "Legacy mix|On|Off" },
+    { "ampPathLevel", "Amp 1 level", 0, 1, instruments::poly::stockAmpLevel, 0, "%" },
+    { "ampPathPan", "Amp 1 pan", 0, 1, .5f, 0, "%" } };
 #define OPERATOR(N, L, D, S) { "op" N "Coarse", "Op " N " coarse", 0, 48, 1, 0, "", nullptr, true }, { "op" N "Fine", "Op " N " fine", 0, 1, 0, 0, "" }, \
     { "op" N "Level", "Op " N " level", 0, 1, L, 0, "%" }, { "op" N "Attack", "Op " N " attack", 0, 10000, 1, 100, " ms" }, \
     { "op" N "Decay", "Op " N " decay", 1, 10000, D, 300, " ms" }, { "op" N "Sustain", "Op " N " sustain", 0, 1, S, 0, "%" }, \
@@ -1088,6 +1091,8 @@ Settings NativeEffectPlugin::readSettings() const
     for (size_t i = 0; i < fields.size(); ++i) s.values[i] = state.getProperty (fields[i].key, fields[i].initial);
     if (kind == Kind::polySynth && ! state.hasProperty ("noiseColorHz"))
         s.values[instruments::poly::noiseColorHz] = noise::maximumColorHz;
+    if (kind == Kind::polySynth && ! state.hasProperty ("ampPathMode"))
+        s.values[instruments::poly::ampPathMode] = static_cast<float> (instruments::poly::AmpPathMode::legacyMix);
     return validEffectSettings (s) ? s : defaultEffectSettings (kind);
 }
 void NativeEffectPlugin::writeSettings (const Settings& s)

@@ -6,6 +6,7 @@
 #include "Session.h"
 #include "SmartVoicing.h"
 #include "UnisonVoicing.h"
+#include "VoiceAmplifier.h"
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -21,7 +22,10 @@ enum : size_t { osc1Shape, osc1Octave, osc1Semitone, osc1Detune, osc1Level, osc1
     osc2Shape, osc2Octave, osc2Semitone, osc2Detune, osc2Level, osc2Width, noiseLevel,
     filterType, cutoff, resonance, filterEnvelope, keyTracking, filterAttack, filterDecay, filterSustain, filterRelease,
     ampAttack, ampDecay, ampSustain, ampRelease, lfoShape, lfoRate, lfoPitch, lfoCutoff, lfoAmp,
-    glide, voiceMode, unison, unisonDetune, velocityAmp, velocityCutoff, bendRange, volume, noiseColorHz, keyPriority, count };
+    glide, voiceMode, unison, unisonDetune, velocityAmp, velocityCutoff, bendRange, volume, noiseColorHz, keyPriority,
+    ampPathMode, ampPathLevel, ampPathPan, count };
+enum class AmpPathMode { legacyMix, on, off };
+constexpr float stockAmpLevel = 0.474311769f;
 }
 namespace fm
 {
@@ -143,6 +147,7 @@ private:
     UnisonVoicing polyVoicing { 1, 1 };
     std::array<float, 2> polyBasePeriods {};
     float polyRateOctaves = 0;
+    amplifier::Stereo polyAmpGains {};
     MonoKeyPriority polyKeys;
     MonoKeyPriority::Mode polyPriority = MonoKeyPriority::Mode::last;
     struct SineSlot
