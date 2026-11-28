@@ -2,6 +2,7 @@
 #include "EffectProcessors.h"
 #include "MonoKeyPriority.h"
 #include "NoiseSource.h"
+#include "OscillatorSine.h"
 #include "Session.h"
 #include "SmartVoicing.h"
 #include "UnisonVoicing.h"
@@ -127,7 +128,6 @@ private:
     Voice* allocate() noexcept;
     void renderVoice (Voice&, double& left, double& right) noexcept;
     void renderPoly (Voice&, double& left, double& right) noexcept;
-    float polyNoiseSample (Voice&, int layer) noexcept;
     void renderFm (Voice&, double& left, double& right) noexcept;
     void renderDrum (Voice&, double& left, double& right) noexcept;
     void renderWavetable (Voice&, double& left, double& right) noexcept;
@@ -145,17 +145,27 @@ private:
     float polyRateOctaves = 0;
     MonoKeyPriority polyKeys;
     MonoKeyPriority::Mode polyPriority = MonoKeyPriority::Mode::last;
-    struct NoiseSlot
+    struct SineSlot
+    {
+        vco::SineSource source;
+        vco::SinePitchClock pitch;
+        std::uint64_t lastFrame = 0;
+        float sample = 0.0f;
+    };
+    struct PolySlot
     {
         noise::Source filter;
         noise::ColorRamp color;
         std::uint64_t lastFrame = 0;
         float sample = 0.0f;
+        std::array<SineSlot, 2> sines;
     };
     // The first 32 slots are the physical bank. Halftrack's three-layer option
     // has two extra banks because it supports all three layers on each of 32 keys.
-    std::array<NoiseSlot, 3 * maximumVoices> polyNoiseSlots;
-    std::uint64_t polyNoiseFrame = 0;
+    std::array<PolySlot, 3 * maximumVoices> polySlots;
+    PolySlot& polySlot (const Voice&, int layer) noexcept;
+    float polyNoiseSample (PolySlot&, Voice&) noexcept;
+    std::uint64_t polyFrame = 0;
     bool polyRenderStarted = false;
     const SampleData* sample = nullptr;
     std::array<const SampleData*, Session::drumPadCount> padSamples {};

@@ -206,7 +206,11 @@ double oscillator (int shape, double phase, double dt, double width) noexcept
 void InstrumentDSP::prepare (double sampleRate, Kind nextKind)
 {
     rate = std::isfinite (sampleRate) && sampleRate > 0 ? sampleRate : 48000; kind = nextKind;
-    if (kind == Kind::polySynth) polyRateOctaves = vco::sampleRateOctaves (rate);
+    if (kind == Kind::polySynth)
+    {
+        polyRateOctaves = vco::sampleRateOctaves (rate);
+        for (auto& slot : polySlots) slot.sines = {};
+    }
     if (kind == Kind::wavetableSynth) prepareWavetables();
     settings = defaultEffectSettings (kind); reset(); configure (settings);
 }
@@ -241,6 +245,8 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
         for (size_t osc = 0; osc < polyBasePeriods.size(); ++osc)
         {
             const auto base = osc == 0 ? poly::osc1Shape : poly::osc2Shape;
+            if (next.values[base] == 3 && settings.values[base] != 3)
+                for (auto& slot : polySlots) slot.sines[osc].source.phase = 0.0f;
             const bool octave = next.values[base + 1] != settings.values[base + 1];
             const bool semitone = next.values[base + 2] != settings.values[base + 2];
             const bool fine = next.values[base + 3] != settings.values[base + 3];
@@ -253,6 +259,8 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
             }
             polyBasePeriods[osc] = vco::basePeriod (polyRateOctaves, rounded (next.values[base + 1]),
                                                     rounded (next.values[base + 2]), next.values[base + 3] / 1200.0f, update);
+            if (! polyRenderStarted)
+                for (auto& slot : polySlots) slot.sines[osc].pitch.reset (polyBasePeriods[osc]);
         }
     }
     settings = next; const auto& v = settings.values;
@@ -278,7 +286,7 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
             }
             glideMs = v[poly::glide]; volume = v[poly::volume];
             if (previousColor != v[poly::noiseColorHz])
-                for (auto& slot : polyNoiseSlots)
+                for (auto& slot : polySlots)
                 {
                     if (polyRenderStarted) slot.color.setTarget (v[poly::noiseColorHz]);
                     else slot.color.reset (rate, v[poly::noiseColorHz]);
@@ -334,15 +342,16 @@ void InstrumentDSP::reset() noexcept
     for (auto& v : voices) { v = Voice {}; }
     if (kind == Kind::polySynth)
     {
-        polyNoiseFrame = 0;
+        polyFrame = 0;
         polyRenderStarted = false;
         polyBasePeriods = {};
         polyKeys.reset();
-        for (auto& slot : polyNoiseSlots)
+        for (auto& slot : polySlots)
         {
             slot.filter.reset();
             slot.color.reset (rate, settings.values[poly::noiseColorHz]);
             slot.lastFrame = 0;
+            for (auto& sine : slot.sines) sine.lastFrame = 0;
         }
     }
     configure (settings);
@@ -603,19 +612,23 @@ void InstrumentDSP::pitchWheel (int channel, int value) noexcept
     wheel[static_cast<size_t> (channel - 1)] = value >= 8192 ? (value - 8192) / 8191.0 : (value - 8192) / 8192.0;
 }
 
-float InstrumentDSP::polyNoiseSample (Voice& v, int layer) noexcept
+InstrumentDSP::PolySlot& InstrumentDSP::polySlot (const Voice& v, int layer) noexcept
 {
     // Physical layers occupy consecutive banks of equal size, including when a
     // lower note budget leaves unused slots in each bank.
     const auto group = static_cast<size_t> (&v - voices.data());
     const int stride = v.polyLayers == 3 ? maximumVoices : maximumVoices / v.polyLayers;
-    auto& slot = polyNoiseSlots[group + static_cast<size_t> (layer * stride)];
+    return polySlots[group + static_cast<size_t> (layer * stride)];
+}
+
+float InstrumentDSP::polyNoiseSample (PolySlot& slot, Voice& v) noexcept
+{
     // During a layout change Halftrack lets an old release tail ring. If its
     // routing overlaps a new voice, both hear the same physical source this frame.
-    if (slot.lastFrame != polyNoiseFrame)
+    if (slot.lastFrame != polyFrame)
     {
         slot.sample = slot.filter.next (xorshift (v.noise) >> 1, slot.color.advance (rate));
-        slot.lastFrame = polyNoiseFrame;
+        slot.lastFrame = polyFrame;
     }
     return slot.sample;
 }
@@ -638,20 +651,36 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
     {
         const auto spread = unisonVoices == 1 ? 0.0 : 2.0 * u / (unisonVoices - 1) - 1;
         const auto detune = unisonVoices == 3 ? spread : unisonPitchFactor (u);
-        const float keyRatio = vco::ratio (std::fma (static_cast<float> (detune), p[unisonDetune] / 1200.0f, pitch));
+        auto& slot = polySlot (v, u);
+        const float key = std::fma (static_cast<float> (detune), p[unisonDetune] / 1200.0f, pitch);
+        const float keyRatio = vco::ratio (key);
         const auto gainL = unisonVoices == 1 ? 1.0 : std::sqrt (.5 * (1 - .7 * spread)), gainR = unisonVoices == 1 ? 1.0 : std::sqrt (.5 * (1 + .7 * spread));
         for (size_t osc = 0; osc < 2; ++osc)
         {
             const auto base = osc == 0 ? osc1Shape : osc2Shape;
             const auto level = static_cast<double> (p[base + 4]);
             auto& phase = v.phases[static_cast<size_t> (u) * 2 + osc];
+            if (p[base] == 3)
+            {
+                auto& sine = slot.sines[osc];
+                if (sine.lastFrame != polyFrame)
+                {
+                    const float ratio = key >= -8.0f && key <= 8.0f ? keyRatio : vco::ratio (std::clamp (key, -8.0f, 8.0f));
+                    sine.sample = sine.source.next (sine.pitch.advance (vco::period (polyBasePeriods[osc], ratio)));
+                    sine.lastFrame = polyFrame;
+                }
+                sumL += level * sine.sample * gainL;
+                sumR += level * sine.sample * gainR;
+                phase = sine.source.phase;
+                continue;
+            }
             const auto dt = std::min (1.0 / vco::period (polyBasePeriods[osc], keyRatio), .49);
             if (level > 0) { const auto s = level * oscillator (rounded (p[base]), phase, dt, p[base + 5]); sumL += s * gainL; sumR += s * gainR; }
             phase = wrap (phase + dt);
         }
         if (p[noiseLevel] > 0)
         {
-            const auto sample = p[noiseLevel] * polyNoiseSample (v, u);
+            const auto sample = p[noiseLevel] * polyNoiseSample (slot, v);
             sumL += sample * gainL;
             sumR += sample * gainR;
         }
@@ -946,11 +975,11 @@ void InstrumentDSP::chokeAll() noexcept
 }
 void InstrumentDSP::render (float* left, float* right, int samples) noexcept
 {
-    const bool noiseEnabled = kind == Kind::polySynth && settings.values[poly::noiseLevel] > 0;
-    if (kind == Kind::polySynth && samples > 0) polyRenderStarted = true;
+    const bool isPoly = kind == Kind::polySynth;
+    if (isPoly && samples > 0) polyRenderStarted = true;
     for (int i = 0; i < samples; ++i)
     {
-        if (noiseEnabled) ++polyNoiseFrame;
+        if (isPoly) ++polyFrame;
         double l = 0, r = 0;
         for (auto& v : voices)
         {
