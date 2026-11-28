@@ -414,6 +414,109 @@ void polyNoisePlayback()
     }
 }
 
+void capturedNoiseColorSteps()
+{
+    std::vector<std::uint32_t> words;
+    words.reserve (24 * 4200 * 5);
+    const auto append = [&] (std::uint32_t word) { words.push_back (juce::ByteOrder::swapIfBigEndian (word)); };
+    for (int sampleRate : { 44100, 48000, 96000 })
+        for (const auto& [start, target] : { std::pair { 20.f, 1000.f }, std::pair { 22000.f, 20.f } })
+            for (int initial : { 0, 1, 37, 100 })
+            {
+                noise::ColorRamp ramp;
+                noise::Source source;
+                ramp.reset (sampleRate, start);
+                // Each enabled frame advances the clock even at a steady cutoff.
+                for (int i = 0; initial != 0 && i < 101 - initial; ++i) ramp.advance (sampleRate);
+                ramp.setTarget (target);
+                for (std::uint32_t frame = 0; frame < 4200; ++frame)
+                {
+                    const auto c = ramp.advance (sampleRate);
+                    const auto sample = source.next ((frame * 4132427u + 991u) & 0x7fffffffu, c);
+                    append (std::bit_cast<std::uint32_t> (ramp.currentHz()));
+                    append (std::bit_cast<std::uint32_t> (c.feedforward));
+                    append (static_cast<std::uint32_t> (ramp.countdown()));
+                    append (static_cast<std::uint32_t> (ramp.remainingSteps()));
+                    append (std::bit_cast<std::uint32_t> (sample));
+                }
+            }
+    check (juce::SHA256 (words.data(), words.size() * sizeof (words.front())).toHexString()
+               == "621fad448daa52a13c8bf84bf0a40bef9ae5c6c6ec0f4cd46881aae775fc2a2e",
+           "noise color state and PCM match all 100,800 captured frames across rising and falling edits");
+}
+
+void polyNoiseColorEdits()
+{
+    struct Edit { int frame; float cutoff; bool enabled, retrigger; };
+    constexpr std::array edits { Edit { 0, 100, true, false }, Edit { 137, 6000, true, false },
+                                 Edit { 213, 6000, true, false }, Edit { 601, 6000, true, true },
+                                 Edit { 1237, 600, true, false }, Edit { 1391, 600, true, false },
+                                 Edit { 1700, 600, false, false }, Edit { 1937, 600, true, false } };
+    constexpr int frames = 6400;
+    const auto render = [&] (bool colored, std::span<const int> blocks)
+    {
+        auto patch = with (Kind::polySynth, { { "osc1Level", 0 }, { "osc2Level", 0 }, { "filterType", 0 },
+                                             { "ampAttack", 0 }, { "ampSustain", 1 }, { "velocityAmp", 0 },
+                                             { "noiseLevel", 1 }, { "noiseColorHz", colored ? edits.front().cutoff : 22000.f } });
+        const auto cutoff = static_cast<size_t> (effectParameterIndex (Kind::polySynth, "noiseColorHz"));
+        const auto level = static_cast<size_t> (effectParameterIndex (Kind::polySynth, "noiseLevel"));
+        InstrumentDSP dsp;
+        dsp.prepare (rate, patch.kind);
+        juce::AudioBuffer<float> out (2, frames);
+        out.clear();
+        size_t block = 0;
+        for (size_t i = 0; i < edits.size(); ++i)
+        {
+            const auto& edit = edits[i];
+            patch.values[cutoff] = colored ? edit.cutoff : 22000.f;
+            patch.values[level] = edit.enabled ? 1.f : 0.f;
+            dsp.configure (patch);
+            if (i == 0 || edit.retrigger) dsp.noteOn (1, 69, 1);
+            const int end = i + 1 < edits.size() ? edits[i + 1].frame : frames;
+            for (int at = edit.frame; at < end;)
+            {
+                const int count = std::min (end - at, blocks[block++ % blocks.size()]);
+                dsp.render (out.getWritePointer (0, at), out.getWritePointer (1, at), count);
+                at += count;
+            }
+        }
+        return out;
+    };
+    constexpr std::array contiguous { frames };
+    constexpr std::array irregular { 1, 37, 100, 17, 509, 2, 101 };
+    const auto white = render (false, contiguous);
+    const auto colored = render (true, contiguous);
+    check (identical (colored, render (true, irregular)), "noise color edits are independent of render partition");
+
+    float hz = edits.front().cutoff, target = hz, delta = 0;
+    int enabledFrames = 0, steps = 0;
+    double history = 0, error = 0;
+    for (size_t i = 0; i < edits.size(); ++i)
+    {
+        const auto& edit = edits[i];
+        if (target != edit.cutoff)
+        {
+            target = edit.cutoff;
+            delta = (target - hz) / 40.f;
+            steps = 40;
+        }
+        const int end = i + 1 < edits.size() ? edits[i + 1].frame : frames;
+        for (int frame = edit.frame; frame < end; ++frame)
+        {
+            if (edit.enabled)
+            {
+                if (enabledFrames++ % 101 == 0 && steps > 0) hz = --steps == 0 ? target : hz + delta;
+                const auto a = std::min (1.f, (static_cast<float> (2 * pi) * hz) / static_cast<float> (rate));
+                history = a * static_cast<double> (white.getSample (0, frame)) - (a - 1.f) * history;
+            }
+            for (int channel = 0; channel < 2; ++channel)
+                error = std::max (error, std::abs (colored.getSample (channel, frame) - (edit.enabled ? history : 0.)));
+        }
+    }
+    check (white.getMagnitude (0, 0, frames) > .1f && error < 2e-6,
+           "audible cutoff ramps retain their clock and history across re-targets, repeated values, retrigger, and disabling");
+}
+
 void smartSlotPlayback()
 {
     auto patch = unisonSine (Kind::polySynth, 2, 4); // Only two keys can own slots.
@@ -628,7 +731,9 @@ int runInstrumentsTests (const juce::File& artifacts)
     try
     {
         const auto root = artifacts.getChildFile ("instruments-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
-        polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback(); capturedNoiseSamples(); polyNoisePlayback(); fmTests(); drumTests(); wavetableTests(); engineTests (root);
+        polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();
+        capturedNoiseSamples(); polyNoisePlayback(); capturedNoiseColorSteps(); polyNoiseColorEdits();
+        fmTests(); drumTests(); wavetableTests(); engineTests (root);
         std::cout << "Instruments passed: " << root.getFullPathName() << std::endl; return 0;
     }
     catch (const std::exception& e) { std::cerr << "FAIL instruments: " << e.what() << std::endl; return 1; }
