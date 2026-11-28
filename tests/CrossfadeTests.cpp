@@ -78,6 +78,19 @@ void checkQuietCrossfade (Session& s, const juce::File& render)
     ok (s.setTrackGain (0, -65), "raise track above the combined gain floor");
     check (renderError (s, render, std::pow (10., -65. / 20) * constantPower (0), 0, 0) < 2.0e-8,
            "above-floor track passes audio samples quieter than the gain threshold");
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (render.createInputStream().release(), true));
+    juce::AudioBuffer<float> samples (2, 44000);
+    check (reader && reader->read (&samples, 0, samples.getNumSamples(), 2000, true, true), "read the floating-point mix");
+    // Measured from the original mixer at -65 dB, center Constant Power and center pan.
+    constexpr auto referenceGain = std::bit_cast<float> (std::uint32_t { 0x39d079b6 });
+    bool exact = true;
+    for (int n = 0; n < samples.getNumSamples(); ++n)
+    {
+        const float expected = static_cast<float> (tone (220, .2, 2000 + n)) * referenceGain;
+        exact = exact && samples.getSample (0, n) == expected && samples.getSample (1, n) == expected;
+    }
+    check (exact, "the measured combined gain scales both channels with one floating-point rounding");
     ok (s.setTrackCrossfade (trackId, Side::none), "unassign quiet track");
     ok (s.setTrackGain (0, -69), "return track to -69 dB");
     check (renderError (s, render, std::pow (10., -69. / 20), 0, 0) < 2.0e-8,

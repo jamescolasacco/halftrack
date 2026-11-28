@@ -917,7 +917,7 @@ Result validateRouting (const juce::ValueTree& state, bool legacyFaders)
 // channel scaled by sqrt 2 cos, and the right by sqrt 2 sin, of (pan + 1) pi/4, neither below 1e-5.
 // In Split Stereo mode each input channel pans on its own, with plain cos and sin of (its pan + 1)
 // pi/4. Switching modes blends the two over 75 samples, moves are smoothed over the engine
-// mixer's 15 ms, and the A/B crossfade gain follows. A distinct type keeps older projects' engine
+// mixer's 15 ms. Each matrix gain includes the A/B crossfade before it multiplies the audio. A distinct type keeps older projects' engine
 // mixers sounding as they did.
 class TrackMixer final : public te::VolumeAndPanPlugin
 {
@@ -985,8 +985,8 @@ public:
             fadeGain += fadeStep;
             // A mono input feeds both of the panner's inputs.
             const float l = left[n], r = right != nullptr ? right[n] : l;
-            left[n] = (g[0] * l + g[2] * r) * fadeGain;
-            if (right != nullptr) right[n] = (g[1] * l + g[3] * r) * fadeGain;
+            left[n] = (g[0] * fadeGain) * l + (g[2] * fadeGain) * r;
+            if (right != nullptr) right[n] = (g[1] * fadeGain) * l + (g[3] * fadeGain) * r;
         }
         // Channels beyond a stereo pair receive the same pre-pan gain target.
         for (int channel = 2; channel < channels; ++channel)
