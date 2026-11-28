@@ -8,6 +8,7 @@
 #include <cmath>
 #include <complex>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <tuple>
 #include <iostream>
@@ -726,6 +727,48 @@ void engineTests (const juce::File& root)
     check (! drums.snapshot().tracks.back().instrument.isNativeEffect, "built-in synth is restored");
 }
 }
+int renderPolySineFixture (const juce::File& directory)
+{
+    try
+    {
+        check (std::filesystem::create_directory (std::filesystem::u8path (directory.getFullPathName().toRawUTF8())),
+               "create a new output directory for the sine fixture");
+        Session session (false);
+        session.setTempo (120);
+        ok (session.setTimeSignature (4, 4), "set four beats per bar");
+        ok (session.addMidiTrack ("Sine"), "add fixture track");
+        const auto tracks = session.snapshot().tracks;
+        const auto id = tracks.back().id;
+        const auto index = static_cast<int> (tracks.size() - 1);
+        ok (session.setTrackGain (index, 0), "set track to unity");
+        ok (session.setTrackPan (index, 0), "center track pan");
+        ok (session.setMasterGain (0), "set main output to unity");
+        ok (session.setTrackInstrument (id, Kind::polySynth), "set Poly Synth");
+        auto synth = with (Kind::polySynth, { { "osc1Shape", 3 }, { "osc1Level", 1 }, { "osc2Level", 0 },
+                { "osc1Octave", 0 }, { "osc1Semitone", 0 }, { "osc1Detune", 0 }, { "noiseLevel", 0 }, { "unison", 0 },
+                { "velocityAmp", 0 }, { "velocityCutoff", 0 }, { "lfoPitch", 0 }, { "lfoCutoff", 0 }, { "lfoAmp", 0 },
+                { "glideMs", 0 }, { "filterEnvelope", 0 }, { "keyTracking", 0 }, { "resonance", 0 },
+                { "filterType", 2 }, { "cutoffHz", 20000 }, { "ampAttack", 0 }, { "ampDecay", 1 },
+                { "ampSustain", 1 }, { "ampRelease", 1 }, { "volumeDb", 0 } });
+        ok (session.setNativeEffectSettings (session.snapshot().tracks.back().instrument.id, synth), "configure single oscillator and low-pass filter");
+        ok (session.addMidiClip (id, 0, 16), "add four-bar clip");
+        ok (session.addMidiNote (session.snapshot().tracks.back().clips.at (0).id, 69, 2, 8, 1), "add A4 at beat two for eight beats");
+        Session::AudioExportSettings settings;
+        settings.sampleRate = rate;
+        settings.bitDepth = 24;
+        settings.timeRange = juce::Range<double> (0., 8.);
+        const auto file = directory.getChildFile ("Single-sine-halftrack.wav");
+        ok (session.exportAudio (file, settings), "export eight-second stereo WAV");
+        const auto signal = read (file);
+        check (signal.getNumSamples() == 384000 && signal.getMagnitude (0, 0, 40000) == 0
+               && signal.getMagnitude (0, 96000, 96000) > .05f && signal.getMagnitude (0, 288000, 48000) == 0,
+               "sine is audible during the note and silent before and after it");
+        std::cout << file.getFullPathName() << " (SHA-256 " << juce::SHA256 (file).toHexString() << ")" << std::endl;
+        return 0;
+    }
+    catch (const std::exception& e) { std::cerr << "Sine fixture failed: " << e.what() << std::endl; return 1; }
+}
+
 int runInstrumentsTests (const juce::File& artifacts)
 {
     try

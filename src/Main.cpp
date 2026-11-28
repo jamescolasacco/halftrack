@@ -35,6 +35,7 @@ int runClipActivationTests (const juce::File&);
 int runRealtimeTests();
 int runMidiEffectsTests (const juce::File&);
 int runInstrumentsTests (const juce::File&);
+int renderPolySineFixture (const juce::File& outputDirectory);
 int runWarpTests (const juce::File&);
 int runLaunchModeTests (const juce::File&);
 int runSamplerTests (const juce::File&);
@@ -888,6 +889,17 @@ public:
         {
             const int i = args.indexOf ("--self-test-warp");
             setApplicationReturnValue (runWarpTests (juce::File (args[i + 1])));
+            quit(); return;
+        }
+        if (const int i = args.indexOf ("--render-poly-sine-fixture"); i >= 0)
+        {
+            if (i + 1 >= args.size())
+            {
+                std::cerr << "Usage: --render-poly-sine-fixture <new-output-directory>" << std::endl;
+                setApplicationReturnValue (2);
+            }
+            else
+                setApplicationReturnValue (renderPolySineFixture (juce::File::getCurrentWorkingDirectory().getChildFile (args[i + 1])));
             quit(); return;
         }
         if (args.contains ("--self-test-instruments"))
