@@ -1,4 +1,5 @@
 #include "NativeEffects.h"
+#include "SmartVoicing.h"
 #include "UnisonVoicing.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <algorithm>
@@ -268,6 +269,94 @@ void unisonTests()
                && amplitudeAt (chord, channel, 880, 24000, 48000) > .1, "third key steals the oldest four-layer note on channel " + juce::String (channel + 1));
 }
 
+// The reference fixture captures which slot is selected and whether it enters the
+// previous-note release path. MIDI channel 1 in Halftrack corresponds to native channel 0.
+void smartSlotMeasurements()
+{
+    using instruments::SmartVoiceSlot;
+    std::array<SmartVoiceSlot, 32> slots {};
+    juce::MemoryBlock choices, releaseFlags;
+    const auto capture = [&] (int count)
+    {
+        const auto activeRange = std::span (slots).first (static_cast<size_t> (count));
+        const int index = instruments::selectSmartVoice (activeRange, 1, 60);
+        if (index < 0 || index >= count) throw std::runtime_error ("Smart selector returned an invalid slot");
+        const auto& selected = activeRange[static_cast<size_t> (index)];
+        const auto choice = static_cast<std::uint8_t> (index);
+        const auto release = static_cast<std::uint8_t> (selected.held || selected.sustained);
+        choices.append (&choice, 1);
+        releaseFlags.append (&release, 1);
+    };
+    const auto makeSlot = [] (int activity, std::uint32_t serial, int match)
+    {
+        SmartVoiceSlot slot;
+        slot.held = (activity & 1) != 0;
+        slot.sustained = (activity & 2) != 0;
+        slot.serial = serial;
+        slot.note = (match & 1) != 0 ? 60 : 61;
+        slot.channel = (match & 2) != 0 ? 1 : 2;
+        return slot;
+    };
+    // Both activity bits and both identity fields vary independently in each of two slots.
+    // Serial pairs test ties, both orderings and both unsigned integer boundaries.
+    constexpr std::array<std::array<std::uint32_t, 2>, 5> serials {{
+        { 0, 0 }, { 1, 2 }, { 2, 1 }, { 0x7fffffff, 0x80000000 }, { 0xffffffff, 0 }
+    }};
+    for (int activity = 0; activity < 16; ++activity)
+        for (int match = 0; match < 16; ++match)
+            for (const auto& serial : serials)
+            {
+                slots[0] = makeSlot (activity, serial[0], match);
+                slots[1] = makeSlot (activity >> 2, serial[1], match >> 2);
+                capture (2);
+            }
+
+    // Make each position in every supported pool the sole exact match, sole free slot,
+    // and oldest occupied slot. The cursor and envelope level have no role in this mode.
+    for (int count = 1; count <= 32; ++count)
+        for (int position = 0; position < count; ++position)
+        {
+            const auto pivot = static_cast<size_t> (position);
+            for (int i = 0; i < count; ++i) slots[static_cast<size_t> (i)] = makeSlot (1 + i % 2, static_cast<std::uint32_t> (count - i), 1);
+            slots[pivot] = makeSlot (1, static_cast<std::uint32_t> (count), 3);
+            capture (count);
+            for (int i = 0; i < count; ++i) slots[static_cast<size_t> (i)] = makeSlot (1 + i % 2, static_cast<std::uint32_t> (i), 2);
+            slots[pivot] = makeSlot (0, 0xffffffff, 1);
+            capture (count);
+            for (int i = 0; i < count; ++i) slots[static_cast<size_t> (i)] = makeSlot (1 + i % 2, 0xfffffffe, 1);
+            slots[pivot] = makeSlot (1, 0, 2);
+            capture (count);
+        }
+    check (choices.getSize() == 2864
+           && juce::SHA256 (choices).toHexString() == "bc60939f1b5a82b0da674bfa1eccdda7b598a47c73590dadeaccc6e51d4569df",
+           "all measured Smart slot choices agree with the original instructions");
+    check (juce::SHA256 (releaseFlags).toHexString() == "bc80454c29f535b08c05e36af249d6bb1fa31261cb7a1169445ca9d2fa288ce3",
+           "every measured previous-note release condition agrees with the original instructions");
+}
+
+void smartSlotPlayback()
+{
+    auto patch = unisonSine (Kind::polySynth, 2, 4); // Only two keys can own slots.
+    patch.values[instruments::poly::unisonDetune] = 0;
+    patch.values[instruments::poly::ampRelease] = 2000; // The previous pitch remains measurable for both scenarios.
+    // A4 was played second and released first. A new pitch must replace its tail while A2 rings out.
+    const auto byRelease = play (patch, { { 0, 0, 45, 127 }, { 1200, 0, 69, 127 }, { 4800, 1, 69, 0 },
+                                          { 6000, 1, 45, 0 }, { 9600, 0, 81, 127 } }, 19200);
+    // Bypass the oldest free slot when the incoming pitch and channel already own a released tail.
+    const auto byIdentity = play (patch, { { 0, 0, 45, 127 }, { 1200, 0, 69, 127 }, { 4800, 1, 45, 0 },
+                                           { 6000, 1, 69, 0 }, { 9600, 0, 69, 127 } }, 19200);
+    for (int c = 0; c < 2; ++c)
+    {
+        check (amplitudeAt (byRelease, c, 110, 9600, 19200) > .12
+               && amplitudeAt (byRelease, c, 440, 9600, 19200) < .004
+               && amplitudeAt (byRelease, c, 880, 9600, 19200) > .2,
+               "new pitch takes the earliest released slot and preserves the more recent tail");
+        check (amplitudeAt (byIdentity, c, 110, 9600, 19200) > .1
+               && amplitudeAt (byIdentity, c, 440, 9600, 19200) > .2,
+               "re-pressing a released key reuses its slot and preserves the other key's tail");
+    }
+}
+
 void unisonLayoutEdits()
 {
     constexpr int changeAt = 1200, frames = 7200;
@@ -459,7 +548,7 @@ int runInstrumentsTests (const juce::File& artifacts)
     try
     {
         const auto root = artifacts.getChildFile ("instruments-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
-        polyTests(); unisonTests(); unisonLayoutEdits(); fmTests(); drumTests(); wavetableTests(); engineTests (root);
+        polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback(); fmTests(); drumTests(); wavetableTests(); engineTests (root);
         std::cout << "Instruments passed: " << root.getFullPathName() << std::endl; return 0;
     }
     catch (const std::exception& e) { std::cerr << "FAIL instruments: " << e.what() << std::endl; return 1; }
