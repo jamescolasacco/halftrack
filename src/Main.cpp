@@ -42,6 +42,7 @@ int runDeviceAutomationTests (const juce::File&);
 int runFreezeTests (const juce::File&);
 int runStemExportTests (const juce::File&);
 int runCrossfadeTests (const juce::File&);
+int renderCrossfadeFixture (const juce::File& source, const juce::File& outputDirectory);
 int runTimeEditTests (const juce::File&);
 int runTrackDelayTests (const juce::File&);
 int runTrackColourTests (const juce::File&);
@@ -825,6 +826,20 @@ public:
         {
             const int i = args.indexOf ("--self-test-time-edit");
             setApplicationReturnValue (runTimeEditTests (juce::File (args[i + 1])));
+            quit(); return;
+        }
+        if (const int i = args.indexOf ("--render-crossfade-fixture"); i >= 0)
+        {
+            if (i + 2 >= args.size())
+            {
+                std::cerr << "Usage: --render-crossfade-fixture <source.wav> <new-output-directory>" << std::endl;
+                setApplicationReturnValue (2);
+            }
+            else
+            {
+                const auto cwd = juce::File::getCurrentWorkingDirectory();
+                setApplicationReturnValue (renderCrossfadeFixture (cwd.getChildFile (args[i + 1]), cwd.getChildFile (args[i + 2])));
+            }
             quit(); return;
         }
         if (args.contains ("--self-test-crossfade"))
