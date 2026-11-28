@@ -1,4 +1,8 @@
 #include "Session.h"
+#include "LevelScale.h"
+#include <juce_cryptography/juce_cryptography.h>
+#include <bit>
+#include <cstdint>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -26,7 +30,7 @@ void write (const juce::File& f, double frequency, double level)
     auto writer = format.createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (2).withBitsPerSample (32));
     check (writer && writer->writeFromAudioSampleBuffer (x, 0, x.getNumSamples()), "write " + f.getFileName());
 }
-double renderError (Session& s, const juce::File& file, double gainA, double gainB)
+double renderError (Session& s, const juce::File& file, double gainA, double gainB, double unassignedGain = 1)
 {
     ok (s.exportWav (file, rate, 32), "render");
     juce::AudioFormatManager formats; formats.registerBasicFormats(); std::unique_ptr<juce::AudioFormatReader> r (formats.createReaderFor (file));
@@ -34,11 +38,52 @@ double renderError (Session& s, const juce::File& file, double gainA, double gai
     double worst = 0;
     for (int n = 2000; n < 46000; ++n)
     {
-        const auto expected = gainA * tone (220, .2, n) + gainB * tone (330, .2, n) + tone (440, .1, n);
+        const auto expected = gainA * tone (220, .2, n) + gainB * tone (330, .2, n) + unassignedGain * tone (440, .1, n);
         for (int c = 0; c < 2; ++c) worst = std::max (worst, std::abs (x.getSample (c, n) - expected));
     }
     return worst;
 }
+void checkGainFloorFixture()
+{
+    juce::MemoryOutputStream measured;
+    const auto record = [&] (float gain, float factor)
+    {
+        const float combined = gain * levelscale::crossfadeFactor (gain, factor);
+        measured.writeInt (std::bit_cast<std::int32_t> (combined));
+    };
+    for (float factor : { 1.0f, .75f, 0x1.6a09e6p-1f, .5f, .25f, .125f })
+    {
+        record (0.0f, factor);
+        const auto centre = std::bit_cast<std::int32_t> (0.00032f / factor);
+        for (int offset = -8; offset <= 8; ++offset)
+            record (std::bit_cast<float> (centre + offset), factor);
+        record (1.0f, factor);
+    }
+    for (float volume : { 0.0f, .00032f, 1.0f }) record (volume, 0.0f);
+    check (juce::SHA256 (measured.getData(), measured.getDataSize()).toHexString()
+               == "bf9f3474d07fbe1fd08751a5b2d72f4e449858ad59a5996b796a0f459291a14c",
+           "117 combined gains match the captured instruction outputs bit for bit");
+}
+
+void checkQuietCrossfade (Session& s, const juce::File& render)
+{
+    const auto trackId = s.snapshot().tracks[0].id;
+    ok (s.setTrackMute (1, true), "mute the B tone");
+    ok (s.setTrackMute (2, true), "mute the unassigned tone");
+    ok (s.setCrossfadeCurve (Session::CrossfadeCurve::constantPower), "restore Constant Power");
+    ok (s.setCrossfader (0), "centre the crossfader");
+    ok (s.setTrackCrossfade (trackId, Side::a), "assign quiet track to A");
+    ok (s.setTrackGain (0, -69), "set track to -69 dB");
+    check (renderError (s, render, 0, 0, 0) == 0, "below-floor combined gain gives exact digital silence");
+    ok (s.setTrackGain (0, -65), "raise track above the combined gain floor");
+    check (renderError (s, render, std::pow (10., -65. / 20) * constantPower (0), 0, 0) < 2.0e-8,
+           "above-floor track passes audio samples quieter than the gain threshold");
+    ok (s.setTrackCrossfade (trackId, Side::none), "unassign quiet track");
+    ok (s.setTrackGain (0, -69), "return track to -69 dB");
+    check (renderError (s, render, std::pow (10., -69. / 20), 0, 0) < 2.0e-8,
+           "unassigned track remains audible at the same fader level");
+}
+
 }
 int runCrossfadeTests (const juce::File& artifacts)
 {
@@ -112,6 +157,8 @@ int runCrossfadeTests (const juce::File& artifacts)
         check (text.contains ("halftrackCrossfadeCurve=\"6\""), "the project stores the curve");
         check (broken.replaceWithText (text.replace ("halftrackCrossfadeCurve=\"6\"", "halftrackCrossfadeCurve=\"7\"")), "write an unknown curve");
         check (s.loadProject (broken).failed() && s.snapshot().crossfadeCurve == Curve::transition, "an unknown curve rejects the load and keeps the open project");
+        checkGainFloorFixture();
+        checkQuietCrossfade (s, render);
         std::cout << "Crossfade passed: " << root.getFullPathName() << std::endl; return 0;
     }
     catch (const std::exception& e) { std::cerr << "FAIL crossfade: " << e.what() << std::endl; return 1; }

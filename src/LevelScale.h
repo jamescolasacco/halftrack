@@ -63,6 +63,13 @@ inline const Scale& send()
 // The reference's mixer silences any gain at or below this (float bits 0x39a7c5ac).
 inline constexpr float mixerSilence = 0.00032f;
 
+// The crossfader's gain target is gated before pan. When the fader has already
+// reached silence, its volume ramp can finish without an additional fade ramp.
+inline float crossfadeFactor (float volumeGain, float sideFactor) noexcept
+{
+    return volumeGain == 0.0f || volumeGain * sideFactor > mixerSilence ? sideFactor : 0.0f;
+}
+
 // The amplitude at a position from 0 to 1.
 inline float amplitudeAt (const Scale& scale, double position)
 {

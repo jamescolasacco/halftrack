@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## November 28, 2026 · Continuing reconstruction
+
+The coordinator owns the crossfader gain correction in `Session.cpp`, `LevelScale.h` and the crossfader render tests. Engine and QA share the Poly Synth Smart selector interface and own its production and regression files respectively. The engine agent also owns the test-only paired-render hook in Main.cpp, CMake and its fixture source. The engine agent owns the WAV quantizer investigation in the export paths. QA owns the single-note paired-render fixture and its build and command registration. Reference fingerprints and verification results are recorded per behavior.
+
 ## November 28, 2026 · Poly Synth unison
 
 The Poly Synth now uses the recovered Analog voice allocation and signed detune order for its one-, two- and four-layer settings. Compiled Halftrack code matched the outputs of the instrument's original ARM64 arithmetic for 1,277 voice budgets and 96 layer pitch factors. Existing patches using two or four layers can sound different when reopened. They now use the corrected pitch order and share their voice budget. The three-layer option retains Halftrack's tuning and note limit.

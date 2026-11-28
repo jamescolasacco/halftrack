@@ -956,17 +956,19 @@ public:
     void initialise (const te::PluginInitialisationInfo& info) override
     {
         VolumeAndPanPlugin::initialise (info);
-        appliedCrossfade = crossfade.load (std::memory_order_relaxed);
         modeAmount = split.load (std::memory_order_relaxed) ? 1.0f : 0.0f;
         for (auto* matrix : { &stereo, &splitting }) for (auto& gain : *matrix) gain.reset (info.sampleRate, smoothingRampTimeSeconds);
-        setTargets (true);
+        appliedVolume = mixerVolume();
+        appliedCrossfade = levelscale::crossfadeFactor (appliedVolume, crossfade.load (std::memory_order_relaxed));
+        setTargets (appliedVolume, true);
     }
     void applyToBuffer (const te::PluginRenderContext& context) override
     {
         auto* buffer = context.destBuffer;
-        const auto fade = crossfade.load (std::memory_order_relaxed);
+        const auto volume = mixerVolume();
+        const auto fade = levelscale::crossfadeFactor (volume, crossfade.load (std::memory_order_relaxed));
         if (! isEnabled() || buffer == nullptr || buffer->getNumChannels() < 1 || context.bufferNumSamples <= 0) { appliedCrossfade = fade; return; }
-        setTargets (false);
+        setTargets (volume, false);
         const int start = context.bufferStartSample, count = context.bufferNumSamples, channels = buffer->getNumChannels();
         auto* left = buffer->getWritePointer (0, start);
         auto* right = channels > 1 ? buffer->getWritePointer (1, start) : nullptr;
@@ -985,8 +987,7 @@ public:
             left[n] = (g[0] * l + g[2] * r) * fadeGain;
             if (right != nullptr) right[n] = (g[1] * l + g[3] * r) * fadeGain;
         }
-        // Channels beyond a stereo pair take the volume alone.
-        const float volume = te::volumeFaderPositionToGain (volParam->getCurrentValue() * crossfadePosition.load (std::memory_order_relaxed));
+        // Channels beyond a stereo pair receive the same pre-pan gain target.
         for (int channel = 2; channel < channels; ++channel)
             buffer->applyGainRamp (channel, start, count, appliedVolume * appliedCrossfade, volume * fade);
         appliedVolume = volume; appliedCrossfade = fade;
@@ -998,10 +999,13 @@ private:
     float modeAmount = 0;                                   // From 0 (Stereo) to 1 (Split Stereo).
     static constexpr float modeStep = 1.0f / 75.0f;         // The reference's ramp, in samples.
     float appliedCrossfade = 1.0f, appliedVolume = 1.0f;
-    void setTargets (bool immediately)
+    float mixerVolume() const
+    {
+        return te::volumeFaderPositionToGain (volParam->getCurrentValue() * crossfadePosition.load (std::memory_order_relaxed));
+    }
+    void setTargets (float volume, bool immediately)
     {
         constexpr double quarterPi = 0.7853981633974483, halfPi = 1.5707963267948966, root2 = 1.4142135623730951;
-        const float volume = te::volumeFaderPositionToGain (volParam->getCurrentValue() * crossfadePosition.load (std::memory_order_relaxed));
         const double c = panParam->getCurrentValue() * quarterPi + quarterPi;
         const double a = leftSplit->getCurrentValue() * quarterPi + quarterPi, b = rightSplit->getCurrentValue() * quarterPi + quarterPi;
         const std::array<float, 4> stereoTargets { volume * std::max ((float) (root2 * std::cos (c)), 1.0e-5f), 0.0f,
@@ -1013,7 +1017,6 @@ private:
             if (immediately) { stereo[k].setCurrentAndTargetValue (stereoTargets[k]); splitting[k].setCurrentAndTargetValue (splitTargets[k]); }
             else { stereo[k].setTargetValue (stereoTargets[k]); splitting[k].setTargetValue (splitTargets[k]); }
         }
-        if (immediately) appliedVolume = volume;
     }
     void valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& id) override
     {
