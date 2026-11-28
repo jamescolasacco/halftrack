@@ -31,3 +31,20 @@ The frequency setup at `0x104529a6c` establishes a 5 Hz DC section and a separat
 This is a structural inference from named registration, call links and arithmetic, not a paired-render claim. The reference uses single-precision operations, fused instructions and a tangent approximation; Halftrack uses a different numerical realization. Parameter scheduling, smoothing duration, width-before-filter transients, filter-switch history and mute behavior remain unmatched or unmeasured. No extracted routine is compiled into Halftrack, no reference code was executed, and legacy device mode is not implemented.
 
 The modern gain/balance callback (`0x104529a34`) calls the normalized stereo gain helper (`0x103e03c40`). Native instructions establish opposing quarter-wave sine gains divided by their center gains. Halftrack therefore replaces its provisional linear balance law with standard constant-power gains normalized to unity at center. Forty-one positions are checked against an independently expressed squared-gain identity. The reference's sine approximation and exact rounding are not reproduced.
+
+## Paired stereo exports, November 28, 2026
+
+The modern gain/balance callback in the ARM64 12.2.1 executable uses a seventh-order polynomial and divides both sides by the raw center gain, 0.7071078419685364. The isolated helper at `0x103e03c40` and its initializer at `0x103e03d4c` produced 1,025 pairs at positions from −1 to +1 in steps of 1/512. The float32 pairs in ascending position and left/right order have SHA-256 `9180fabc108ba3bd8e33d2228fe96c81200e1f4d6fb3fb10ce064d546a51c179`. Both outputs of the compiled Halftrack processor matched every captured word. At full left the retained channel gains 1.414214015007019. At half right the two gains are 0.5411955118179321 and 1.3065589666366577.
+
+Both applications imported the same generated PCM24 stereo steps into an eight-second arrangement and exported stereo float32 WAV at 48 kHz. No dither, normalization or other insert was enabled. Each step lasted one second. The levels were (0, 0), (.25, 0), (0, .25), (.125, −.0625), (−.125, .0625), (.25, .25), (−.25, .25), and (0, 0). Halftrack used its normal insert, routing and Session export. The raw float data in both programs' files had identical hashes for all six settings below.
+
+| Setting | Identical channel samples | SHA-256 of audio data |
+| --- | ---: | --- |
+| Unity center | 768,000/768,000 | `4b250768db1dcaa7310b386f17aeb285f2de5936f9f46248d984950baca244a5` |
+| Full left balance | 768,000/768,000 | `492a5f21dc3ea3ae92bd55913346919b6ff0aea6ecc3ff19a8a62d83994c9781` |
+| Half right balance | 768,000/768,000 | `7ce1b3c1cbddb103d1caad2e95b77021f37b5fc58e648625e36f475f692757b9` |
+| Half toward side in mid/side mode | 768,000/768,000 | `c41464b95692bd7f6f2424cfe3f2b450167f63e1dbdd8a55c32338b4748a53c4` |
+| Left input to both outputs | 768,000/768,000 | `c91107286583d3aac262eb1cd289bb2fbbf85bad378a86576d3f4a235fe03784` |
+| Mono with inverted left input | 768,000/768,000 | `bf5530bfb6e527ffd8c29ae8cf428b65cd292f73d922a85bf6e5d07c1e960fec` |
+
+At 200% width 672,000/768,000 samples were identical. Where a single-channel step fed the opposite output the reference rendered −0.1249999850988388 and Halftrack rendered −0.125. The measured maximum absolute difference across all seven files was 2^-26. Fades, bass and DC filters, and moving controls still need paired measurement. [Production and regression tests](../../tests/UtilityTests.cpp)

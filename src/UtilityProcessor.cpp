@@ -11,6 +11,18 @@ namespace
 constexpr double pi = 3.14159265358979323846;
 float finiteRange (float value, float low, float high, float fallback) noexcept
 { return std::isfinite (value) ? std::clamp (value, low, high) : fallback; }
+// The two balance coefficients use opposite positions of this quarter wave.
+float balanceGain (float position) noexcept
+{
+    constexpr float quarterPi = 0x1.921fb6p-1f;
+    constexpr float centreGain = 0x1.6a0a0ap-1f;
+    const float angle = position * quarterPi;
+    const float squared = angle * angle;
+    const float fifth = std::fma (-0x1.7f7486p-13f, squared, 0x1.1021ecp-7f);
+    const float third = std::fma (fifth, squared, -0x1.554c54p-3f);
+    const float first = std::fma (third, squared, 0x1.ffffc8p-1f);
+    return (angle * first) / centreGain;
+}
 Session::UtilitySettings sanitise (Session::UtilitySettings s) noexcept
 {
     s.gainDb = finiteRange (s.gainDb, -100, 35, 0);
@@ -63,9 +75,8 @@ void UtilityDSP::configure (const Session::UtilitySettings& next) noexcept
     if (settings.channel == Session::UtilitySettings::Channel::left || settings.channel == Session::UtilitySettings::Channel::right)
         mid = side = 1;
     if (settings.mono) side = 0;
-    const auto angle = (static_cast<double> (settings.balance) + 1.0) * pi * 0.25;
-    const auto leftBalance = settings.balance >= 1 ? 0.0 : std::sqrt (2.0) * std::cos (angle);
-    const auto rightBalance = settings.balance <= -1 ? 0.0 : std::sqrt (2.0) * std::sin (angle);
+    const auto leftBalance = balanceGain (1.0f - settings.balance);
+    const auto rightBalance = balanceGain (1.0f + settings.balance);
     target = { gain * leftBalance, gain * rightBalance, mid, side, settings.mute ? 0.0 : 1.0 };
     if (! processed) { current = target; remaining = 0; step = {}; }
     else

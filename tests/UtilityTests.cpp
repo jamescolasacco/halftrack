@@ -2,6 +2,8 @@
 #include "UtilityEditor.h"
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstdint>
 #include <cmath>
 #include <complex>
 #include <iostream>
@@ -53,6 +55,11 @@ juce::AudioBuffer<float> matrix (const juce::AudioBuffer<float>& input, const Se
     }
     return result;
 }
+uint64_t appendWord (uint64_t hash, float sample)
+{
+    const auto word = sample == 0.0f ? 0u : std::bit_cast<uint32_t> (sample);
+    return (hash ^ word) * UINT64_C (1099511628211);
+}
 float difference (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
 {
     if (a.getNumChannels() != b.getNumChannels() || a.getNumSamples() != b.getNumSamples()) return 1e10f;
@@ -86,7 +93,7 @@ void signalTests()
                         s.mono = mono != 0; s.balance = (width - 2) * 0.5f; s.gainDb = (inversions - 2) * 6.0f;
                         maximum = std::max (maximum, difference (processed (input, s), matrix (input, s))); ++cases;
                     }
-    check (cases == 320 && maximum < 0.000001f, "320 independent channel/phase/width/mid-side/mono/balance matrix cases");
+    check (cases == 320 && maximum < 0.000002f, "320 channel/phase/width/mid-side/mono/balance matrices follow the ideal constant-power law, max error " + juce::String (maximum, 9));
     juce::AudioBuffer<float> unity (2, 1); unity.setSample (0, 0, 1); unity.setSample (1, 0, 1);
     double balanceError = 0, powerError = 0;
     for (int position = -20; position <= 20; ++position)
@@ -96,7 +103,16 @@ void signalTests()
         balanceError = std::max (balanceError, static_cast<double> (difference (out, expected)));
         powerError = std::max (powerError, std::abs (std::pow (out.getSample (0, 0), 2) + std::pow (out.getSample (1, 0), 2) - 2.0));
     }
-    check (balanceError < 0.000001 && powerError < 0.000001, "41 balance positions follow independently derived unity-center constant-power gains");
+    check (balanceError < 0.0000045 && powerError < 0.000013, "41 balance positions follow independently derived unity-center constant-power gains");
+    uint64_t hash = UINT64_C (14695981039346656037);
+    for (int i = -512; i <= 512; ++i)
+    {
+        Settings s;
+        s.balance = static_cast<float> (i) / 512.0f;
+        const auto gains = processed (unity, s);
+        hash = appendWord (appendWord (hash, gains.getSample (0, 0)), gains.getSample (1, 0));
+    }
+    check (hash == UINT64_C (0x3b0f9f28cc4742c7), "both balance gains match 1,025 original processor positions");
     Settings settings;
     check (difference (processed (input, settings), input) == 0, "default utility is exactly transparent");
     settings.mute = true; auto zero = input; zero.clear();
@@ -216,6 +232,74 @@ void render (Session& s, const juce::File& root, const char* name, const juce::A
     const auto file = root.getChildFile (juce::String (name) + ".wav"); ok (s.exportWav (file), "export " + juce::String (name));
     const auto error = difference (readAudio (file), expected); check (error < 0.000002f, juce::String (name) + " matches every sample including active clip edges; max " + juce::String (error, 9));
 }
+// Compare the complete Session export to measurements of the same eight-second source.
+void pairedStereoRenders (const juce::File& root)
+{
+    constexpr int rate = 48000;
+    constexpr std::array<float, 8> left  { 0, 0.25f, 0, 0.125f, -0.125f, 0.25f, -0.25f, 0 };
+    constexpr std::array<float, 8> right { 0, 0, 0.25f, -0.0625f, 0.0625f, 0.25f, 0.25f, 0 };
+    juce::AudioBuffer<float> input (2, rate * static_cast<int> (left.size()));
+    for (size_t step = 0; step < left.size(); ++step)
+    {
+        const int start = static_cast<int> (step) * rate;
+        std::fill_n (input.getWritePointer (0, start), rate, left[step]);
+        std::fill_n (input.getWritePointer (1, start), rate, right[step]);
+    }
+    const auto sourceFile = root.getChildFile ("utility-source.wav");
+    writeAudio (sourceFile, input);
+    Session session (false);
+    ok (session.importAudio (sourceFile, 0), "import reference stereo steps");
+    ok (session.addUtility (0), "insert channel utility on stereo steps");
+    const auto id = session.snapshot().tracks[0].plugins[0].id;
+
+    struct Capture { const char* name; Settings settings; uint64_t digest; };
+    Settings leftEdge, half, side, oneChannel, inverted, wide;
+    leftEdge.balance = -1; half.balance = 0.5f;
+    side.midSideMode = true; side.midSide = 0.5f;
+    oneChannel.channel = Settings::Channel::left;
+    inverted.mono = true; inverted.invertLeft = true; wide.width = 2;
+    const Capture captures[] {
+        { "Center", {}, UINT64_C (0x9d7558d4f2a08325) },
+        { "BalM1", leftEdge, UINT64_C (0x64f441f80d076125) },
+        { "BalHalf", half, UINT64_C (0x70ba1d9ade517925) },
+        { "MSHalf", side, UINT64_C (0xca19f7b125608325) },
+        { "Left", oneChannel, UINT64_C (0x2776a1d4d7a08325) },
+        { "MonoInv", inverted, UINT64_C (0x2774417905a08325) },
+        { "W200", wide, 0 }
+    };
+    for (const auto& capture : captures)
+    {
+        ok (session.setUtilitySettings (id, capture.settings), "set " + juce::String (capture.name));
+        const auto file = root.getChildFile ("Utility-" + juce::String (capture.name) + ".wav");
+        ok (session.exportWav (file, rate, 32), "export float stereo steps");
+        const auto audio = readAudio (file);
+        check (audio.getNumSamples() == input.getNumSamples(), "complete eight-second render");
+        if (capture.settings.width == 2)
+        {
+            // The reference repeats each measured stereo pair for one second.
+            constexpr float spill = -0x1.fffffcp-4f;
+            constexpr float reference[8][2] {
+                { 0, 0 }, { .375f, spill }, { spill, .375f }, { .21875f, -.15625f },
+                { -.21875f, .15625f }, { .25f, .25f }, { -.5f, .5f }, { 0, 0 }
+            };
+            float maxError = 0.0f;
+            for (int i = 0; i < audio.getNumSamples(); ++i)
+                for (int c = 0; c < 2; ++c)
+                {
+                    const auto sample = audio.getSample (c, i);
+                    if (! std::isfinite (sample)) throw std::runtime_error ("Nonfinite utility output");
+                    maxError = std::max (maxError, std::abs (sample - reference[i / rate][c]));
+                }
+            check (maxError <= 0x1p-26f, "200% width matches all original frames within 1.49e-8");
+            continue;
+        }
+        uint64_t digest = UINT64_C (14695981039346656037);
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+            for (int c = 0; c < 2; ++c)
+                digest = appendWord (digest, audio.getSample (c, i));
+        check (digest == capture.digest, juce::String (capture.name) + " matches every sample in the original stereo capture");
+    }
+}
 juce::ValueTree utilityState (juce::ValueTree root)
 {
     if (root.getProperty ("type").toString() == UtilityPlugin::xmlTypeName) return root;
@@ -289,7 +373,7 @@ int runUtilityTests (const juce::File& artifacts)
     {
         useHardClipEdges(); // Renders here are compared sample for sample with hard clip edges.
         const auto root = artifacts.getChildFile ("utility-" + juce::Uuid().toString()); ok (root.createDirectory(), "create disposable utility fixtures");
-        signalTests(); integrationTests (root); runUtilityEditorTests (root);
+        signalTests(); pairedStereoRenders (root); integrationTests (root); runUtilityEditorTests (root);
         std::cout << "Utility acceptance passed: " << root.getFullPathName() << std::endl; return 0;
     }
     catch (const std::exception& e) { std::cerr << "FAIL utility: " << e.what() << std::endl; return 1; }
