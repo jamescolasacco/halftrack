@@ -1,8 +1,10 @@
 #include "NativeEffects.h"
 #include "SmartVoicing.h"
+#include "NoiseSource.h"
 #include "UnisonVoicing.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -334,6 +336,84 @@ void smartSlotMeasurements()
            "every measured previous-note release condition agrees with the original instructions");
 }
 
+// The captured fixtures specify the integer input of each frame so the random
+// generator and its seed are independent of the conversion and filter under test.
+void capturedNoiseSamples()
+{
+    constexpr std::array rates { 8000, 44100, 48000, 96000, 192000 };
+    constexpr std::array colors { 20.0f, 100.0f, 1000.0f, 3819.71875f, 7639.4375f, 16000.0f, 22000.0f };
+    std::array<std::uint32_t, 512> inputs { 0, 0x7fffffff, 0x40000000, 1, 0x7ffffffe,
+                                            0x3fffffff, 0x40000001, 0x20000000, 0x60000000 };
+    std::uint32_t seed = 0x3579ad;
+    for (size_t i = 9; i < inputs.size(); ++i)
+    {
+        seed = seed * 1664525u + 1013904223u;
+        inputs[i] = seed >> 1;
+    }
+    juce::MemoryBlock coefficientBytes, sampleBytes;
+    const auto appendFloat = [] (juce::MemoryBlock& output, float value)
+    {
+        const auto word = std::bit_cast<std::uint32_t> (value);
+        for (int shift : { 0, 8, 16, 24 })
+        {
+            const auto byte = static_cast<std::uint8_t> (word >> shift);
+            output.append (&byte, sizeof (byte));
+        }
+    };
+    noise::Source source;
+    for (int sampleRate : rates)
+        for (float color : colors)
+        {
+            const auto coefficients = noise::Coefficients::from (sampleRate, color);
+            appendFloat (coefficientBytes, coefficients.feedforward);
+            appendFloat (coefficientBytes, coefficients.feedback);
+            source.reset();
+            for (auto input : inputs) appendFloat (sampleBytes, source.next (input, coefficients));
+        }
+    check (juce::SHA256 (coefficientBytes).toHexString() == "503f16d98f3235e12fe1298a0e1eba9a8b485827a40e8f55f1fea867c137c9f1",
+           "35 noise filter coefficient pairs match the bits captured from the original program");
+    check (juce::SHA256 (sampleBytes).toHexString() == "5cc7b05bbd7dc3f0e5139fc8fc20d1d129f87b3819838d7cba5885b63549e8b1",
+           "17,920 noise samples match the original filter and integer conversion bit for bit");
+}
+
+void polyNoisePlayback()
+{
+    auto patch = with (Kind::polySynth, { { "osc1Level", 0 }, { "osc2Level", 0 }, { "filterType", 0 },
+                                         { "ampAttack", 0 }, { "ampSustain", 1 }, { "velocityAmp", 0 },
+                                         { "noiseLevel", 1 }, { "noiseColorHz", 22000 } });
+    constexpr int length = 2048;
+    const std::vector<Event> note { { 0, 0, 69, 127 } };
+    const auto white = play (patch, note, length);
+    const auto color = static_cast<size_t> (effectParameterIndex (Kind::polySynth, "noiseColorHz"));
+    const auto level = static_cast<size_t> (effectParameterIndex (Kind::polySynth, "noiseLevel"));
+    patch.values[color] = 100;
+    const auto dark = play (patch, note, length);
+    patch.values[level] = .5f;
+    const auto half = play (patch, note, length);
+    patch.values[level] = 0;
+    const auto silent = play (patch, note, length);
+
+    // At 48 kHz the measured 22 kHz setting passes the incoming noise. Use that
+    // render as input to an independent check of the measured 100 Hz coefficients.
+    constexpr float feed = std::bit_cast<float> (std::uint32_t { 0x3c567750 });
+    constexpr float feedback = std::bit_cast<float> (std::uint32_t { 0xbf7ca623 });
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        double history = 0, colorError = 0;
+        bool halfLevel = true;
+        for (int i = 0; i < length; ++i)
+        {
+            history = feed * static_cast<double> (white.getSample (channel, i)) - feedback * history;
+            colorError = std::max (colorError, std::abs (dark.getSample (channel, i) - history));
+            halfLevel = halfLevel && half.getSample (channel, i) == .5f * dark.getSample (channel, i);
+        }
+        check (white.getMagnitude (channel, 0, length) > .1f && colorError < 2e-6,
+               "Poly Synth Noise Color filters the audible noise with the measured 100 Hz response");
+        check (halfLevel && silent.getMagnitude (channel, 0, length) == 0,
+               "Poly Synth Noise level halves the colored signal and silences it at zero");
+    }
+}
+
 void smartSlotPlayback()
 {
     auto patch = unisonSine (Kind::polySynth, 2, 4); // Only two keys can own slots.
@@ -548,7 +628,7 @@ int runInstrumentsTests (const juce::File& artifacts)
     try
     {
         const auto root = artifacts.getChildFile ("instruments-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
-        polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback(); fmTests(); drumTests(); wavetableTests(); engineTests (root);
+        polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback(); capturedNoiseSamples(); polyNoisePlayback(); fmTests(); drumTests(); wavetableTests(); engineTests (root);
         std::cout << "Instruments passed: " << root.getFullPathName() << std::endl; return 0;
     }
     catch (const std::exception& e) { std::cerr << "FAIL instruments: " << e.what() << std::endl; return 1; }
