@@ -223,7 +223,7 @@ int InstrumentDSP::voiceLimit() const noexcept
 }
 bool InstrumentDSP::monophonic() const noexcept
 {
-    return (kind == Kind::polySynth && settings.values[poly::voiceMode] < 2) || (kind == Kind::wavetableSynth && settings.values[wavetable::voiceMode] < 2)
+    return (kind == Kind::polySynth && polyVoicing.noteGroups == 1) || (kind == Kind::wavetableSynth && settings.values[wavetable::voiceMode] < 2)
         || (kind == Kind::sampler && settings.values[sampler::voices] == 0);
 }
 bool InstrumentDSP::legatoMode() const noexcept
@@ -246,12 +246,14 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
             // The three-layer setting belongs to Halftrack and retains its full note budget.
             const auto layout = layers == 3 ? UnisonVoicing { budget, 3 }
                                             : planUnisonVoicing (static_cast<float> (budget), static_cast<float> (layers));
-            if (layout != polyVoicing)
+            const auto priority = static_cast<MonoKeyPriority::Mode> (rounded (v[poly::keyPriority]));
+            if (layout != polyVoicing || priority != polyPriority)
             {
                 for (auto& voice : voices)
                     if (voice.held || voice.sustained) release (voice);
-                keyCount = 0;
+                polyKeys.reset();
                 polyVoicing = layout;
+                polyPriority = priority;
             }
             glideMs = v[poly::glide]; volume = v[poly::volume];
             if (previousColor != v[poly::noiseColorHz])
@@ -313,6 +315,7 @@ void InstrumentDSP::reset() noexcept
     {
         polyNoiseFrame = 0;
         polyRenderStarted = false;
+        polyKeys.reset();
         for (auto& slot : polyNoiseSlots)
         {
             slot.filter.reset();
@@ -390,6 +393,29 @@ void InstrumentDSP::release (Voice& v) noexcept
     v.held = false; v.sustained = false;
     v.amp.release(); v.filter.release(); for (auto& op : v.operators) op.release();
 }
+void InstrumentDSP::applyPolyMonoChange (const MonoKeyPriority::Change& change) noexcept
+{
+    auto& voice = voices[0];
+    if (change.started)
+    {
+        if (legatoMode() && voice.active && voice.held)
+        {
+            voice.targetPitch = change.started.note;
+            voice.note = change.started.note;
+            voice.channel = change.started.channel;
+        }
+        else start (voice, change.started.channel, change.started.note, change.velocity, true);
+    }
+    else if (change.stopped)
+    {
+        if (sustainPedal[static_cast<size_t> (change.stopped.channel - 1)])
+        {
+            voice.held = false;
+            voice.sustained = true;
+        }
+        else release (voice);
+    }
+}
 void InstrumentDSP::noteOn (int channel, int note, float velocity) noexcept
 {
     if (channel < 1 || channel > 16 || note < 0 || note > 127 || ! std::isfinite (velocity)) return;
@@ -422,6 +448,11 @@ void InstrumentDSP::noteOn (int channel, int note, float velocity) noexcept
     }
     if (monophonic())
     {
+        if (kind == Kind::polySynth)
+        {
+            applyPolyMonoChange (polyKeys.press (polyPriority, { channel, note }, static_cast<float> (level)));
+            return;
+        }
         int kept = 0;
         for (int i = 0; i < keyCount; ++i)
             if (! (keyStack[static_cast<size_t> (i)] == note && keyChannels[static_cast<size_t> (i)] == channel))
@@ -465,6 +496,11 @@ void InstrumentDSP::noteOff (int channel, int note) noexcept
     if (kind == Kind::sampler && settings.values[sampler::mode] == 1 && settings.values[sampler::trigger] == 0) return;
     if (monophonic())
     {
+        if (kind == Kind::polySynth)
+        {
+            applyPolyMonoChange (polyKeys.lift (polyPriority, { channel, note }));
+            return;
+        }
         int kept = 0;
         for (int i = 0; i < keyCount; ++i)
             if (! (keyStack[static_cast<size_t> (i)] == note && keyChannels[static_cast<size_t> (i)] == channel))
@@ -501,7 +537,17 @@ void InstrumentDSP::controlChange (int channel, int controller, int value) noexc
         sustainPedal[c] = down;
         if (controller == 121) wheel[c] = 0;
     }
-    else if (controller == 120) { for (auto& v : voices) if (v.channel == channel) v = Voice {}; configure (settings); if (monophonic()) keyCount = 0; }
+    else if (controller == 120)
+    {
+        for (auto& v : voices) if (v.channel == channel) v = Voice {};
+        configure (settings);
+        if (kind == Kind::polySynth && monophonic())
+        {
+            const auto change = polyKeys.clearChannel (polyPriority, channel);
+            if (change.started) applyPolyMonoChange (change);
+        }
+        else if (monophonic()) keyCount = 0;
+    }
     // RPN 0, pitch bend sensitivity: CC 101 and 100 choose it, CC 6 and 38 give semitones and cents.
     else if (controller == 101) rpnMsb[c] = value;
     else if (controller == 100) rpnLsb[c] = value;
@@ -512,6 +558,11 @@ void InstrumentDSP::controlChange (int channel, int controller, int value) noexc
     }
     else if (controller == 123)
     {
+        if (kind == Kind::polySynth && monophonic())
+        {
+            applyPolyMonoChange (polyKeys.clearChannel (polyPriority, channel));
+            return;
+        }
         if (monophonic()) keyCount = 0;
         for (auto& v : voices)
             if (v.held && v.channel == channel && kind != Kind::drumKit && (v.active || kind == Kind::polySynth))

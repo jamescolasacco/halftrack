@@ -1,5 +1,6 @@
 #pragma once
 #include "EffectProcessors.h"
+#include "MonoKeyPriority.h"
 #include "NoiseSource.h"
 #include "Session.h"
 #include "SmartVoicing.h"
@@ -19,7 +20,7 @@ enum : size_t { osc1Shape, osc1Octave, osc1Semitone, osc1Detune, osc1Level, osc1
     osc2Shape, osc2Octave, osc2Semitone, osc2Detune, osc2Level, osc2Width, noiseLevel,
     filterType, cutoff, resonance, filterEnvelope, keyTracking, filterAttack, filterDecay, filterSustain, filterRelease,
     ampAttack, ampDecay, ampSustain, ampRelease, lfoShape, lfoRate, lfoPitch, lfoCutoff, lfoAmp,
-    glide, voiceMode, unison, unisonDetune, velocityAmp, velocityCutoff, bendRange, volume, noiseColorHz, count };
+    glide, voiceMode, unison, unisonDetune, velocityAmp, velocityCutoff, bendRange, volume, noiseColorHz, keyPriority, count };
 }
 namespace fm
 {
@@ -122,6 +123,7 @@ private:
     };
     void start (Voice&, int channel, int note, double velocity, bool retrigger) noexcept;
     void release (Voice&) noexcept;
+    void applyPolyMonoChange (const MonoKeyPriority::Change&) noexcept;
     Voice* allocate() noexcept;
     void renderVoice (Voice&, double& left, double& right) noexcept;
     void renderPoly (Voice&, double& left, double& right) noexcept;
@@ -139,6 +141,8 @@ private:
     Session::EffectKind kind = Session::EffectKind::polySynth;
     Session::EffectSettings settings;
     UnisonVoicing polyVoicing { 1, 1 };
+    MonoKeyPriority polyKeys;
+    MonoKeyPriority::Mode polyPriority = MonoKeyPriority::Mode::last;
     struct NoiseSlot
     {
         noise::Source filter;
@@ -167,7 +171,7 @@ private:
     // keeps the device's Bend range. MPE playback sets 48 on each note's channel.
     std::array<double, 16> bendSensitivity {};
     std::array<int, 16> rpnMsb {}, rpnLsb {};
-    // Monophonic key stack: last-note priority with return to earlier held keys.
+    // Last-note priority for the sampler and wavetable instrument.
     std::array<int, 16> keyStack {};
     std::array<int, 16> keyChannels {};
     std::array<double, 16> keyVelocities {};
