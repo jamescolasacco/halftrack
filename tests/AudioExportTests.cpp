@@ -1,6 +1,10 @@
 #include "Session.h"
 #include "NativeEffects.h"
+#include <juce_cryptography/juce_cryptography.h>
 #include <algorithm>
+#include <bit>
+#include <cstdint>
+#include <set>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -92,7 +96,41 @@ void pcmQuantization (const juce::File& root, int bits)
              { 1.125f, fullScale - 1 }, { -1.125f, -fullScale }, { .5f, fullScale / 2 }, { -.5f, -fullScale / 2 } })
         probes.push_back (probe);
 
-    constexpr int hold = 512;
+    // The host ran each of these IEEE inputs, including both neighbors of each half step.
+    // The fixed digest covers one signed output code per input in the order generated below.
+    juce::MemoryOutputStream boundaryCodes;
+    std::set<std::uint32_t> seen;
+    const float belowHalf = std::nextafter (0.5f / scale, 0.0f);
+    const auto addBoundary = [&] (std::uint32_t word)
+    {
+        if (! seen.insert (word).second) return;
+        const float inputValue = std::bit_cast<float> (word);
+        const int magnitude = std::abs (inputValue) == belowHalf ? 1
+            : static_cast<int> (std::round (std::abs (static_cast<double> (inputValue)) * scale));
+        const int code = std::clamp (std::signbit (inputValue) ? -magnitude : magnitude, -fullScale, fullScale - 1);
+        probes.push_back ({ inputValue, code });
+        boundaryCodes.writeInt (code);
+    };
+    for (const int base : { 0, 1, 2, 3, 4, 7, 8, 9, 15, 16, 31, 32, 127, 128, 255, 256, 1023, 1024,
+                            8191, 8192, fullScale / 2 - 1, fullScale / 2, fullScale - 3, fullScale - 2, fullScale - 1, fullScale })
+        for (const double fraction : { 0.0, 0.5 })
+        {
+            const auto center = std::bit_cast<std::int32_t> (static_cast<float> ((base + fraction) / scale));
+            for (int offset = -4; offset <= 4; ++offset)
+            {
+                if (center + offset < 0) continue;
+                const auto word = static_cast<std::uint32_t> (center + offset);
+                addBoundary (word);
+                addBoundary (word | 0x80000000u);
+            }
+        }
+    addBoundary (std::bit_cast<std::uint32_t> (1.125f));
+    addBoundary (std::bit_cast<std::uint32_t> (-1.125f));
+    const auto expectedDigest = bits == 16 ? "7b0c1db80f899bffe07dd1cd81824c56495de1c415566b4adae6f6cca5036a8f"
+                                           : "f5376913ce7c8d4a944889afb1d22db669dbc164b8b218ffc6d31b984a7b94ee";
+    check (juce::SHA256 (boundaryCodes.getData(), boundaryCodes.getDataSize()).toHexString() == expectedDigest,
+           label + " boundary expectations match the original exported sample codes");
+    constexpr int hold = 64;
     const int frames = hold * static_cast<int> (probes.size());
     juce::AudioBuffer<float> signal (2, frames);
     const auto at = [&] (int channel, int frame) -> const Probe&
@@ -357,9 +395,10 @@ int runAudioExportTests (const juce::File& artifacts)
         for (int channel = 0; channel < reference.getNumChannels(); ++channel)
             for (int n = 0; n < reference.getNumSamples(); ++n)
             {
-                const double sample = reference.getSample (channel, n);
-                const auto code = std::clamp (std::round (sample * 8388608.0), -8388608.0, 8388607.0);
-                reference.setSample (channel, n, static_cast<float> (code) / 8388608.0f);
+                const float sample = reference.getSample (channel, n);
+                const float magnitude = std::floor (std::abs (sample) * 8388608.0f + 0.5f);
+                const float code = std::clamp (std::copysign (magnitude, sample), -8388608.0f, 8388607.0f);
+                reference.setSample (channel, n, code / 8388608.0f);
             }
         for (const auto format : { Format::aiff, Format::flac })
         {

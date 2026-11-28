@@ -38,7 +38,10 @@ public:
                     const auto sample = samples[frame];
                     if (! std::isfinite (sample)) return false;
                     const auto scaled = std::clamp (sample * scale, -scale, scale - 1.0f);
-                    codes[frame] = static_cast<int> (std::round (scaled)) * alignment;
+                    // The signed half-step addition is rounded to float before truncation.
+                    // At silence this also rounds the float immediately below half a code up.
+                    const float biased = scaled + std::copysign (0.5f, scaled);
+                    codes[frame] = static_cast<int> (biased) * alignment;
                 }
             }
             planes[channel] = nullptr;

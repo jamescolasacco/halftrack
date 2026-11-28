@@ -425,7 +425,7 @@ Takes leave the transport out of recording, so `Impl::anyRecording()` (Arrangeme
 
 ## Integer export precision
 
-The full-project and selected-range renderers use `PcmExportFormat` with WAV, AIFF and FLAC encoders. The integer writer quantizes the floating mix directly at the measured output precision, rounds half steps away from zero and clips at the signed limits. JUCE retains responsibility for container metadata and byte packing. Resampling, normalization and channel reduction precede the final sample conversion. [Measurement and scope](research/paired-mixer-render.md)
+The full-project and selected-range renderers use `PcmExportFormat` with WAV, AIFF and FLAC encoders. The integer writer quantizes the floating mix directly at the measured output precision, adds a signed half step in single precision, truncates and respects the signed limits. JUCE retains responsibility for container metadata and byte packing. Resampling, normalization and channel reduction precede the final sample conversion. [Measurement and scope](research/paired-mixer-render.md)
 
 ## Crossfader
 
