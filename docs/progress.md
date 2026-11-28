@@ -2,7 +2,7 @@
 
 ## November 28, 2026 · Continuing reconstruction
 
-The coordinator owns the crossfader gain correction in `Session.cpp`, `LevelScale.h` and the crossfader render tests. Engine and QA share the Poly Synth Smart selector interface and own its production and regression files respectively. The engine agent also owns the test-only paired-render hook in Main.cpp, CMake and its fixture source. The engine agent owns the WAV quantizer investigation in the export paths. QA owns the single-note paired-render fixture and its build and command registration. Reference fingerprints and verification results are recorded per behavior.
+The coordinator owns the crossfader gain correction in `Session.cpp`, `LevelScale.h` and the crossfader render tests. Engine and QA share the Poly Synth Smart selector interface and own its production and regression files respectively. The engine agent also owns the test-only paired-render hook in Main.cpp, CMake and its fixture source. The engine agent owns the WAV quantizer investigation in the export paths. The coordinator extends the mixer fixture to compare integer and floating-point exports. QA owns the single-note paired-render fixture and its build and command registration. Reference fingerprints and verification results are recorded per behavior.
 
 ## November 28, 2026 · Poly Synth unison
 

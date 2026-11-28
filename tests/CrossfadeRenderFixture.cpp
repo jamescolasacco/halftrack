@@ -11,7 +11,7 @@ namespace
 constexpr int sampleRate = 48000;
 constexpr int frameCount = 8 * sampleRate;
 
-void checkWave (const juce::File& file)
+void checkWave (const juce::File& file, int depth)
 {
     juce::WavAudioFormat format;
     auto stream = file.createInputStream();
@@ -19,8 +19,8 @@ void checkWave (const juce::File& file)
         throw std::runtime_error (("Cannot open " + file.getFullPathName()).toStdString());
     std::unique_ptr<juce::AudioFormatReader> reader (format.createReaderFor (stream.release(), true));
     if (! reader || reader->sampleRate != sampleRate || reader->numChannels != 2
-        || reader->bitsPerSample != 24 || reader->usesFloatingPointData || reader->lengthInSamples != frameCount)
-        throw std::runtime_error ((file.getFullPathName() + " must be an eight-second stereo 48 kHz PCM24 WAV").toStdString());
+        || reader->bitsPerSample != static_cast<unsigned int> (depth) || reader->usesFloatingPointData != (depth == 32) || reader->lengthInSamples != frameCount)
+        throw std::runtime_error ((file.getFullPathName() + " must be an eight-second stereo 48 kHz WAV at the requested bit depth").toStdString());
 }
 
 void requireSuccess (const juce::Result& result)
@@ -30,11 +30,11 @@ void requireSuccess (const juce::Result& result)
 }
 }
 
-int renderCrossfadeFixture (const juce::File& source, const juce::File& outputDirectory)
+int renderCrossfadeFixture (const juce::File& source, const juce::File& outputDirectory, int bits)
 {
     try
     {
-        checkWave (source);
+        checkWave (source, 24);
         std::error_code error;
         if (! std::filesystem::create_directory (std::filesystem::u8path (outputDirectory.getFullPathName().toRawUTF8()), error))
             throw std::runtime_error ("Choose a new output directory inside an existing folder: " + outputDirectory.getFullPathName().toStdString()
@@ -55,7 +55,7 @@ int renderCrossfadeFixture (const juce::File& source, const juce::File& outputDi
 
         Session::AudioExportSettings settings;
         settings.sampleRate = sampleRate;
-        settings.bitDepth = 24;
+        settings.bitDepth = bits;
         settings.timeRange = juce::Range<double> (0.0, static_cast<double> (frameCount) / sampleRate);
 
         struct Render { const char* filename; float trackDb; Session::CrossfadeAssign side; };
@@ -71,7 +71,7 @@ int renderCrossfadeFixture (const juce::File& source, const juce::File& outputDi
             requireSuccess (session.setTrackGain (0, render.trackDb));
             requireSuccess (session.setTrackCrossfade (track.id, render.side));
             requireSuccess (session.exportAudio (file, settings));
-            checkWave (file);
+            checkWave (file, bits);
             std::cout << "Exported " << file.getFullPathName() << " (SHA-256 " << juce::SHA256 (file).toHexString() << ")\n";
         }
         return 0;

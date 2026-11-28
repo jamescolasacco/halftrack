@@ -43,7 +43,7 @@ int runDeviceAutomationTests (const juce::File&);
 int runFreezeTests (const juce::File&);
 int runStemExportTests (const juce::File&);
 int runCrossfadeTests (const juce::File&);
-int renderCrossfadeFixture (const juce::File& source, const juce::File& outputDirectory);
+int renderCrossfadeFixture (const juce::File& source, const juce::File& outputDirectory, int bits);
 int runTimeEditTests (const juce::File&);
 int runTrackDelayTests (const juce::File&);
 int runTrackColourTests (const juce::File&);
@@ -831,15 +831,16 @@ public:
         }
         if (const int i = args.indexOf ("--render-crossfade-fixture"); i >= 0)
         {
-            if (i + 2 >= args.size())
+            const auto depth = args.size() > i + 3 ? args[i + 3] : "24";
+            if (i + 2 >= args.size() || i + 4 < args.size() || (depth != "16" && depth != "24" && depth != "32"))
             {
-                std::cerr << "Usage: --render-crossfade-fixture <source.wav> <new-output-directory>" << std::endl;
+                std::cerr << "Usage: --render-crossfade-fixture <source.wav> <new-output-directory> [16|24|32]" << std::endl;
                 setApplicationReturnValue (2);
             }
             else
             {
                 const auto cwd = juce::File::getCurrentWorkingDirectory();
-                setApplicationReturnValue (renderCrossfadeFixture (cwd.getChildFile (args[i + 1]), cwd.getChildFile (args[i + 2])));
+                setApplicationReturnValue (renderCrossfadeFixture (cwd.getChildFile (args[i + 1]), cwd.getChildFile (args[i + 2]), depth.getIntValue()));
             }
             quit(); return;
         }
