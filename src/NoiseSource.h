@@ -18,6 +18,49 @@ struct Coefficients
     }
 };
 
+class ColorRamp
+{
+public:
+    void reset (double sampleRate, float colorHz) noexcept
+    {
+        current = target = colorHz;
+        framesUntilUpdate = steps = 0;
+        coefficients = Coefficients::from (sampleRate, current);
+    }
+
+    void setTarget (float colorHz) noexcept
+    {
+        if (target == colorHz) return;
+        target = colorHz;
+        steps = target == current ? 0 : 40;
+        increment = (target - current) / 40.0f;
+    }
+
+    Coefficients advance (double sampleRate) noexcept
+    {
+        if (framesUntilUpdate == 0)
+        {
+            if (steps > 0)
+            {
+                current = --steps == 0 ? target : current + increment;
+                coefficients = Coefficients::from (sampleRate, current);
+            }
+            framesUntilUpdate = 100;
+        }
+        else --framesUntilUpdate;
+        return coefficients;
+    }
+
+    float currentHz() const noexcept { return current; }
+    int countdown() const noexcept { return framesUntilUpdate; }
+    int remainingSteps() const noexcept { return steps; }
+
+private:
+    Coefficients coefficients;
+    float current = 22000.0f, target = 22000.0f, increment = 0.0f;
+    int steps = 0, framesUntilUpdate = 0;
+};
+
 class Source
 {
 public:

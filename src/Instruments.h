@@ -114,8 +114,6 @@ private:
         std::array<double, 4> feedback {};
         std::array<effects::StateVariable, 2> filters {};
         std::array<effects::StateVariable, 2> rightFilters {};
-        // Halftrack's three-layer option can play three layers on each of 32 keys.
-        std::array<noise::Source, 2> extraNoiseLayers;
         uint32_t noise = 1;
         double time = 0, choke = 1, drumState = 0, drumState2 = 0, position = 0;
         double fade = 1, fadeStep = 0; // A choked voice fades by fadeStep per sample.
@@ -141,10 +139,18 @@ private:
     Session::EffectKind kind = Session::EffectKind::polySynth;
     Session::EffectSettings settings;
     UnisonVoicing polyVoicing { 1, 1 };
-    struct NoiseSlot { noise::Source filter; float sample = 0.0f; };
-    std::array<NoiseSlot, maximumVoices> polyNoiseSlots;
-    noise::Coefficients noiseColor;
-    std::uint32_t renderedNoiseSlots = 0;
+    struct NoiseSlot
+    {
+        noise::Source filter;
+        noise::ColorRamp color;
+        std::uint64_t lastFrame = 0;
+        float sample = 0.0f;
+    };
+    // The first 32 slots are the physical bank. Halftrack's three-layer option
+    // has two extra banks because it supports all three layers on each of 32 keys.
+    std::array<NoiseSlot, 3 * maximumVoices> polyNoiseSlots;
+    std::uint64_t polyNoiseFrame = 0;
+    bool polyRenderStarted = false;
     const SampleData* sample = nullptr;
     std::array<const SampleData*, Session::drumPadCount> padSamples {};
     // Hermite read of a sample at a fractional frame; whole frames are exact.

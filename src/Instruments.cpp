@@ -233,6 +233,7 @@ bool InstrumentDSP::legatoMode() const noexcept
 void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
 {
     if (next.kind != kind || ! validEffectSettings (next)) return;
+    const auto previousColor = settings.values[poly::noiseColorHz];
     settings = next; const auto& v = settings.values;
     double glideMs = 0, volume = 0;
     switch (kind)
@@ -253,7 +254,12 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
                 polyVoicing = layout;
             }
             glideMs = v[poly::glide]; volume = v[poly::volume];
-            noiseColor = noise::Coefficients::from (rate, v[poly::noiseColorHz]);
+            if (previousColor != v[poly::noiseColorHz])
+                for (auto& slot : polyNoiseSlots)
+                {
+                    if (polyRenderStarted) slot.color.setTarget (v[poly::noiseColorHz]);
+                    else slot.color.reset (rate, v[poly::noiseColorHz]);
+                }
             lfo.setRate (v[poly::lfoRate], rate);
             for (auto& voice : voices)
             {
@@ -303,7 +309,17 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
 void InstrumentDSP::reset() noexcept
 {
     for (auto& v : voices) { v = Voice {}; }
-    for (auto& slot : polyNoiseSlots) slot.filter.reset();
+    if (kind == Kind::polySynth)
+    {
+        polyNoiseFrame = 0;
+        polyRenderStarted = false;
+        for (auto& slot : polyNoiseSlots)
+        {
+            slot.filter.reset();
+            slot.color.reset (rate, settings.values[poly::noiseColorHz]);
+            slot.lastFrame = 0;
+        }
+    }
     configure (settings);
     nextPolySerial = 1;
     sustainPedal = {}; wheel = {}; keyCount = 0; clock = 0; lfo.reset(); lfoSeed = 0x6d2b79f5u;
@@ -510,21 +526,17 @@ void InstrumentDSP::pitchWheel (int channel, int value) noexcept
 
 float InstrumentDSP::polyNoiseSample (Voice& v, int layer) noexcept
 {
-    if (v.polyLayers == 3 && layer > 0)
-        return v.extraNoiseLayers[static_cast<size_t> (layer - 1)].next (xorshift (v.noise) >> 1, noiseColor);
-
     // Physical layers occupy consecutive banks of equal size, including when a
     // lower note budget leaves unused slots in each bank.
     const auto group = static_cast<size_t> (&v - voices.data());
-    const auto index = group + static_cast<size_t> (layer * (maximumVoices / v.polyLayers));
-    const auto mask = std::uint32_t { 1 } << index;
-    auto& slot = polyNoiseSlots[index];
+    const int stride = v.polyLayers == 3 ? maximumVoices : maximumVoices / v.polyLayers;
+    auto& slot = polyNoiseSlots[group + static_cast<size_t> (layer * stride)];
     // During a layout change Halftrack lets an old release tail ring. If its
     // routing overlaps a new voice, both hear the same physical source this frame.
-    if ((renderedNoiseSlots & mask) == 0)
+    if (slot.lastFrame != polyNoiseFrame)
     {
-        slot.sample = slot.filter.next (xorshift (v.noise) >> 1, noiseColor);
-        renderedNoiseSlots |= mask;
+        slot.sample = slot.filter.next (xorshift (v.noise) >> 1, slot.color.advance (rate));
+        slot.lastFrame = polyNoiseFrame;
     }
     return slot.sample;
 }
@@ -852,9 +864,10 @@ void InstrumentDSP::chokeAll() noexcept
 void InstrumentDSP::render (float* left, float* right, int samples) noexcept
 {
     const bool noiseEnabled = kind == Kind::polySynth && settings.values[poly::noiseLevel] > 0;
+    if (kind == Kind::polySynth && samples > 0) polyRenderStarted = true;
     for (int i = 0; i < samples; ++i)
     {
-        if (noiseEnabled) renderedNoiseSlots = 0;
+        if (noiseEnabled) ++polyNoiseFrame;
         double l = 0, r = 0;
         for (auto& v : voices)
         {
