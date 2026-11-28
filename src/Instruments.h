@@ -1,6 +1,7 @@
 #pragma once
 #include "EffectProcessors.h"
 #include "Session.h"
+#include "UnisonVoicing.h"
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -102,7 +103,7 @@ private:
     struct Voice
     {
         bool active = false, held = false, sustained = false;
-        int channel = 0, note = 0;
+        int channel = 0, note = 0, polyLayers = 1;
         uint64_t age = 0;
         double velocity = 0, pitch = 60, targetPitch = 60;
         Envelope amp, filter;
@@ -134,6 +135,7 @@ private:
     bool monophonic() const noexcept;
     Session::EffectKind kind = Session::EffectKind::polySynth;
     Session::EffectSettings settings;
+    UnisonVoicing polyVoicing { 1, 1 };
     const SampleData* sample = nullptr;
     std::array<const SampleData*, Session::drumPadCount> padSamples {};
     // Hermite read of a sample at a fractional frame; whole frames are exact.

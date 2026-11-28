@@ -218,7 +218,7 @@ int InstrumentDSP::voiceLimit() const noexcept
         case Kind::sampler: return std::array<int, 5> { 1, 4, 8, 16, 32 } [static_cast<size_t> (v[sampler::voices])];
         case Kind::drumSampler: return maximumVoices;
         case Kind::wavetableSynth: return std::array<int, 5> { 1, 1, 8, 16, 32 } [static_cast<size_t> (v[wavetable::voiceMode])];
-        default: return std::array<int, 5> { 1, 1, 8, 16, 32 } [static_cast<size_t> (v[poly::voiceMode])];
+        default: return polyVoicing.noteGroups;
     }
 }
 bool InstrumentDSP::monophonic() const noexcept
@@ -238,6 +238,20 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
     switch (kind)
     {
         case Kind::polySynth:
+        {
+            constexpr std::array budgets { 1, 1, 8, 16, 32 };
+            const int budget = budgets[static_cast<size_t> (v[poly::voiceMode])];
+            const int layers = rounded (v[poly::unison]) + 1;
+            // The three-layer setting belongs to Halftrack and retains its full note budget.
+            const auto layout = layers == 3 ? UnisonVoicing { budget, 3 }
+                                            : planUnisonVoicing (static_cast<float> (budget), static_cast<float> (layers));
+            if (layout != polyVoicing)
+            {
+                for (auto& voice : voices)
+                    if (voice.active && (voice.held || voice.sustained)) release (voice);
+                keyCount = 0;
+                polyVoicing = layout;
+            }
             glideMs = v[poly::glide]; volume = v[poly::volume];
             lfo.setRate (v[poly::lfoRate], rate);
             for (auto& voice : voices)
@@ -246,6 +260,7 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
                 voice.filter.configure (v[poly::filterAttack], v[poly::filterDecay], v[poly::filterSustain], v[poly::filterRelease], rate);
             }
             break;
+        }
         case Kind::wavetableSynth:
             glideMs = v[wavetable::glide]; volume = v[wavetable::volume];
             lfo.setRate (v[wavetable::lfoRate], rate);
@@ -318,6 +333,7 @@ InstrumentDSP::Voice* InstrumentDSP::allocate() noexcept
 void InstrumentDSP::start (Voice& v, int channel, int note, double velocity, bool retrigger) noexcept
 {
     const bool wasActive = v.active;
+    if (kind == Kind::polySynth) v.polyLayers = polyVoicing.layers;
     v.active = true; v.held = true; v.sustained = false; v.channel = channel; v.note = note; v.velocity = velocity;
     v.age = clock++; v.targetPitch = note;
     if (! wasActive || glideCoefficient == 0) v.pitch = note;
@@ -399,8 +415,12 @@ void InstrumentDSP::noteOn (int channel, int note, float velocity) noexcept
         else start (v, channel, note, level, true);
         return;
     }
-    for (auto& v : voices)
+    const auto retriggerLimit = kind == Kind::polySynth ? static_cast<size_t> (polyVoicing.noteGroups) : voices.size();
+    for (size_t i = 0; i < retriggerLimit; ++i)
+    {
+        auto& v = voices[i];
         if (v.active && v.held && v.channel == channel && v.note == note) { start (v, channel, note, level, true); return; }
+    }
     if (auto* v = allocate()) { v->active = false; start (*v, channel, note, level, true); } // A stolen voice restarts cleanly.
 }
 void InstrumentDSP::noteOff (int channel, int note) noexcept
@@ -477,18 +497,19 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
     const auto modulation = std::clamp (lfo.value (0, rounded (p[lfoShape])), -1.0, 1.0);
     const auto pitch = v.pitch + bend (v.channel) + p[lfoPitch] * modulation;
     const auto amp = v.amp.tick(), envelope = v.filter.tick();
-    const int unisonVoices = rounded (p[unison]) + 1;
+    const int unisonVoices = v.polyLayers;
     double sumL = 0, sumR = 0;
     for (int u = 0; u < unisonVoices; ++u)
     {
         const auto spread = unisonVoices == 1 ? 0.0 : 2.0 * u / (unisonVoices - 1) - 1;
+        const auto detune = unisonVoices == 3 ? spread : unisonPitchFactor (u);
         const auto gainL = unisonVoices == 1 ? 1.0 : std::sqrt (.5 * (1 - .7 * spread)), gainR = unisonVoices == 1 ? 1.0 : std::sqrt (.5 * (1 + .7 * spread));
         for (size_t osc = 0; osc < 2; ++osc)
         {
             const auto base = osc == 0 ? osc1Shape : osc2Shape;
             const auto level = static_cast<double> (p[base + 4]);
             auto& phase = v.phases[static_cast<size_t> (u) * 2 + osc];
-            const auto note = pitch + 12 * p[base + 1] + p[base + 2] + (p[base + 3] + spread * p[unisonDetune]) / 100.0;
+            const auto note = pitch + 12 * p[base + 1] + p[base + 2] + (p[base + 3] + detune * p[unisonDetune]) / 100.0;
             const auto dt = std::min (midiHz (note) / rate, .49);
             if (level > 0) { const auto s = level * oscillator (rounded (p[base]), phase, dt, p[base + 5]); sumL += s * gainL; sumR += s * gainR; }
             phase = wrap (phase + dt);
