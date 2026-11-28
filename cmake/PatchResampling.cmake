@@ -201,7 +201,19 @@ void DeviceManager::setDefaultWaveInDevice (juce::String deviceID)
 
     bool playing = track != nullptr ? track->shouldBePlayed() : ! edit.areAnyTracksSolo();
 ]=])
-    foreach(index RANGE 0 5)
+    set(source6 "${source_dir}/modules/tracktion_engine/playback/devices/tracktion_InputDevice.cpp")
+    set(original6 "5a42dc556fba8061348409208fe828a9524f679ac6e189c19dfe87df4ee67186")
+    set(patched6 "2fc5897d9af5faaa6a56f3eed98de5677765275db348436cd8a209cca16eab96")
+    set(count6 1)
+    set(before6_0 [=[    bool restartPlayback = destinations.isEmpty();
+]=])
+    set(after6_0 [=[    bool restartPlayback = destinations.isEmpty();
+
+    // The resampling track's mute state depends on its arm even when monitoring is off.
+    if (auto* wave = dynamic_cast<WaveInputDevice*> (&owner); wave != nullptr && wave->resampling)
+        restartPlayback = restartPlayback || ! changedTargetTrackIDs.empty();
+]=])
+    foreach(index RANGE 0 6)
         file(SHA256 "${source${index}}" hash)
         if(hash STREQUAL "${patched${index}}" OR (DEFINED downstream${index} AND hash IN_LIST downstream${index}))
             set(write${index} FALSE)
@@ -226,7 +238,7 @@ void DeviceManager::setDefaultWaveInDevice (juce::String deviceID)
         endif()
         set(write${index} TRUE)
     endforeach()
-    foreach(index RANGE 0 5)
+    foreach(index RANGE 0 6)
         if(write${index})
             string(REGEX REPLACE "\n$" "" configure_content "${content${index}}")
             file(CONFIGURE OUTPUT "${source${index}}" CONTENT "@configure_content@" @ONLY NEWLINE_STYLE LF)
