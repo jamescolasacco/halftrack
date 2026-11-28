@@ -4,7 +4,9 @@
 #include "NoiseSource.h"
 #include "OscillatorPitch.h"
 #include "OscillatorSine.h"
+#include "VoiceAmplifier.h"
 #include "NoiseColorReference.h"
+#include "HostedOutputTests.h"
 #include "UnisonVoicing.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <algorithm>
@@ -36,6 +38,8 @@ void ok (const juce::Result& r, const juce::String& text) { check (r.wasOk(), te
 Settings with (Kind kind, std::initializer_list<std::pair<const char*, float>> values)
 {
     auto s = defaultEffectSettings (kind);
+    // Source/allocator fixtures observe the voice ahead of the optional amplifier.
+    if (kind == Kind::polySynth) s.values[instruments::poly::ampPathMode] = 0;
     for (const auto& [key, value] : values)
     {
         const auto index = effectParameterIndex (kind, key);
@@ -249,6 +253,77 @@ void capturedSineWaves()
         matches = matches && std::abs (20 * std::log10 (amplitude / fundamental) - harmonicDb[i]) < .10;
     }
     check (matches, "rendered Poly Synth sine reproduces the captured fundamental and harmonics two through eight");
+}
+
+void capturedVoiceAmplifier()
+{
+    namespace amp = instruments::amplifier;
+    std::vector<float> positions;
+    for (int n = 0; n <= 1024; ++n) positions.push_back (n / 1024.f);
+    positions.insert (positions.end(), { .474311769f, .7f, -.25f, 1.25f });
+    for (int offset : { -30, -15, -10, -1, 1, 10, 15, 30 })
+        positions.push_back (std::bit_cast<float> (std::bit_cast<std::int32_t> (.5f) + offset));
+    const auto append = [] (auto& words, float v)
+    {
+        words.push_back (juce::ByteOrder::swapIfBigEndian (std::bit_cast<std::uint32_t> (v)));
+    };
+    const auto sha = [] (const auto& words)
+    {
+        return juce::SHA256 (words.data(), words.size() * sizeof (words.front())).toHexString();
+    };
+    std::vector<std::uint32_t> pans, levels, samples;
+    double worstLevel = 0;
+    for (const auto u : positions)
+    {
+        const auto level = amp::levelFromNormalized (u);
+        append (levels, level);
+        append (pans, amp::panFromNormalized (u));
+        const auto x = static_cast<double> (std::clamp (u, 0.f, 1.f));
+        const auto raw = x <= .5 ? 128 * x : 1 + 126 * x;
+        worstLevel = std::max (worstLevel, std::abs (level - .01 * std::pow (200., raw / 127.)));
+    }
+    check (sha (pans) == "508ce0d02f2b32d834aa1dbaac0a5484756bc513452d47017f59e66d1cab4f35",
+           "all 1,037 path pan positions match the original converter including center snap");
+   #if JUCE_MAC && JUCE_ARM
+    check (sha (levels) == "4ec514dc9e477fbfd0d9fea59a926564117e4f1bf593fbb8a6dcc52c13a0a959",
+           "all 1,037 path level positions match the original converter on macOS ARM");
+   #endif
+    check (worstLevel < 2e-6, "path amplitude follows the full control curve within numerical precision");
+    positions.clear();
+    for (int n = 0; n <= 4096; ++n) positions.push_back (n / 4096.f);
+    positions.insert (positions.end(), { -.5f, 1.25f, .8062000275f, .7047889829f, .474311769f });
+    for (float center : { .5f, 64.f / 126.f })
+        for (int offset = -2; offset <= 2; ++offset)
+            positions.push_back (std::bit_cast<float> (std::bit_cast<std::int32_t> (center) + offset));
+    levels.clear();
+    worstLevel = 0;
+    for (const auto position : positions)
+    {
+        const auto osc = amp::oscillatorLevelFromNormalized (position);
+        append (levels, osc);
+        append (levels, amp::masterLevelFromNormalized (position));
+        const double u = std::clamp (position, 0.f, 1.f);
+        const double scalar = u <= .5 ? u * 128 : 1 + 126 * u;
+        worstLevel = std::max (worstLevel, std::abs (osc - .01 * std::pow (300., scalar / 127.)));
+    }
+   #if JUCE_MAC && JUCE_ARM
+    check (sha (levels) == "69312b52382e80cd7631d216777ad18fb962d6c219cc057ca91f833fb4b6327a",
+           "all 4,112 oscillator and master control pairs match the original converter on macOS ARM");
+   #endif
+    check (worstLevel < 4e-6 && amp::masterLevelFromNormalized (.5f) == .5f,
+           "source amplitude and master center step match the captured control behavior");
+    for (const float level : { 0.f, .01f, .125892348f, .413196f, 1.f, 2.f })
+        for (const float pan : { 0.f, .092f, .25f, .5f, .743f, 1.f })
+            for (const float env : { 0.f, .125f, .777f, 1.f })
+                for (const auto [depth, enabled] : { std::pair { 0.f, true }, { .3f, true }, { 1.f, true }, { .7f, false } })
+                    for (const float input : { 1.f, -1.f, .75f, -.125f, 0.f, .25f, -.625f })
+                    {
+                        const auto stereo = amp::apply (input, env, depth, amp::panGains (level, pan), enabled);
+                        append (samples, stereo.left);
+                        append (samples, stereo.right);
+                    }
+    check (sha (samples) == "d8fafd1af6921a043df1a6f7c5399b78397972af8ca70e29f26fdb40fa4a618b",
+           "4,032 stereo amplifier samples match the original output including envelope depth and disabled state");
 }
 
 void measuredOscillatorNotes()
@@ -776,6 +851,160 @@ void writeProjectWithoutControl (const juce::File& file, const juce::File& legac
     check (removed == 1 && xml->writeTo (legacy), "write legacy project without " + property);
 }
 
+void amplifierPlayback()
+{
+    namespace poly = instruments::poly;
+    auto patch = pureSine();
+    patch.values[poly::ampPathMode] = 1;
+    patch.values[poly::osc1Enabled] = 1;
+    patch.values[poly::osc2Enabled] = 0;
+    patch.values[poly::ampPathLevel] = .474311769f;
+    patch.values[poly::ampPathPan] = .5f;
+    patch.values[poly::osc1SourceLevel] = .8062000275f;
+    patch.values[poly::sourceMasterLevel] = .7047889829f;
+    const auto voice = [&] (const auto& settings) { return play (settings, { { 0, 0, 69, 127 } }, 24000); };
+    const auto baseline = voice (patch);
+    const auto ref = windowedLevel (baseline, 0, polyA4Hz, 4800, 24000);
+    check (ref > .04 && ref < .08, "matched stock oscillator and amplifier produce the captured range of sustained levels");
+    struct Captured { size_t field; float value; std::array<double, 2> gainDb; };
+    // The reference application rendered each isolated edit at identical track, voice and master settings.
+    // Minus infinity represents a channel with only zero samples through the whole export.
+    constexpr auto silence = -std::numeric_limits<double>::infinity();
+    constexpr Captured changes[] {
+        { poly::ampPathLevel, .7f, { 10.3231415, 10.3231415 } }, { poly::ampPathMode, 2, { silence, silence } },
+        { poly::ampPathPan, 0, { 2.8684420, silence } }, { poly::ampPathPan, .25f, { 2.2649439, -5.3397038 } },
+        { poly::ampPathPan, 1, { silence, 2.8684420 } }, { poly::osc1SourceLevel, .5f, { -15.0504245, -15.0504245 } },
+        { poly::osc1SourceLevel, 1, { 9.5257168, 9.5257168 } }, { poly::sourceMasterLevel, .5f, { -6.0207655, -6.0207655 } },
+        { poly::sourceMasterLevel, 1, { 6.0204343, 6.0204343 } }, { poly::osc1Enabled, 0, { silence, silence } }
+    };
+    for (const auto& change : changes)
+    {
+        auto changed = patch;
+        changed.values[change.field] = change.value;
+        const auto rendered = voice (changed);
+        bool matches = true;
+        for (int ch = 0; ch < 2; ++ch)
+            if (change.gainDb[static_cast<size_t> (ch)] == silence)
+                matches = matches && rendered.getMagnitude (ch, 0, rendered.getNumSamples()) == 0;
+            else
+            {
+                const double relative = 20 * std::log10 (windowedLevel (rendered, ch, polyA4Hz, 4800, 24000) / ref);
+                matches = matches && std::abs (relative - change.gainDb[static_cast<size_t> (ch)]) < .002;
+            }
+        check (matches, "isolating " + juce::String (effectParameters (patch.kind)[change.field].key)
+                       + " at " + juce::String (change.value) + " matches both captured channel levels");
+    }
+}
+
+void loudChord()
+{
+    namespace poly = instruments::poly;
+    auto hot = pureSine();
+    hot.values[poly::ampPathMode] = 1;
+    hot.values[poly::ampPathPan] = .5;
+    hot.values[poly::ampPathLevel] = hot.values[poly::osc1SourceLevel] = hot.values[poly::sourceMasterLevel] = 1;
+    hot.values[poly::osc2Enabled] = 0;
+    auto quiet = hot;
+    quiet.values[poly::osc1Level] = 1.f / 64;
+    constexpr int frames = 4096, block = 253;
+    const auto a = play (quiet, { { 0, 0, 60, 127 } }, frames, block);
+    const auto b = play (quiet, { { 0, 0, 69, 127 } }, frames, block);
+    const auto both = play (hot, { { 0, 0, 60, 127 }, { 0, 0, 69, 127 } }, frames, block);
+    int linearFrames = 0, shapedFrames = 0;
+    double worst = 0;
+    for (int c = 0; c < 2; ++c)
+        for (int n = 0; n < frames; ++n)
+        {
+            const auto input = 64.f * (a.getSample (c, n) + b.getSample (c, n));
+            const auto blockLength = std::min (block, frames - n / block * block);
+            const bool tail = n % block >= blockLength / 4 * 4;
+            const auto shaped = instruments::amplifier::hostOutputSample (input, tail);
+            if (std::abs (input) >= .7f && std::abs (input) <= 2.8f) ++linearFrames;
+            if (std::abs (input) > 2.8f) ++shapedFrames;
+            worst = std::max (worst, std::abs (static_cast<double> (shaped - both.getSample (c, n))));
+        }
+    check (linearFrames > 100 && shapedFrames > 100 && worst < 4e-6,
+           "summed voices retain the linear range and soft-limit above 2.8 across irregular blocks");
+}
+
+void amplifierProject (const juce::File& root)
+{
+    namespace poly = instruments::poly;
+    Session session (false);
+    ok (session.addMidiTrack ("Amplifier path"), "add amplifier test track");
+    const auto track = session.snapshot().tracks.back().id;
+    ok (session.setTrackInstrument (track, Kind::polySynth), "insert a new path amplifier");
+    const auto info = [&] { return session.snapshot().tracks.back().instrument; };
+    const auto factory = info().effect;
+    check (factory.values[poly::ampPathMode] == 1 && factory.values[poly::ampPathLevel] == .474311769f
+               && factory.values[poly::ampPathPan] == .5f, "new instruments use the stock enabled amplifier");
+    {
+        auto editor = makeNativeEffectEditor (session, info().id);
+        juce::ComboBox* mode = nullptr;
+        juce::Slider* pan = nullptr;
+        for (auto* control : editor->getChildren())
+        {
+            if (control->getName() == "ampPathMode") mode = dynamic_cast<juce::ComboBox*> (control);
+            if (control->getName() == "ampPathPan") pan = dynamic_cast<juce::Slider*> (control);
+        }
+        check (mode && mode->getNumItems() == 3 && pan, "instrument editor exposes the signal path and pan");
+        mode->setSelectedId (3, juce::sendNotificationSync);
+        pan->setValue (.25, juce::sendNotificationSync);
+        check (info().effect.values[poly::ampPathMode] == 2 && info().effect.values[poly::ampPathPan] == .25f,
+               "editor mode and pan changes reach the instrument");
+    }
+    ok (session.setNativeEffectSettings (info().id, factory), "restore amplifier factory controls");
+    auto altered = factory;
+    altered.values[poly::ampPathLevel] = .7f;
+    altered.values[poly::ampPathPan] = .25f;
+    ok (session.setNativeEffectSettings (info().id, altered), "change amplifier level and pan");
+    session.undo();
+    check (info().effect.values == factory.values, "undo restores the factory amplifier settings");
+    session.redo();
+    check (info().effect.values == altered.values, "redo restores both amplifier edits");
+    ok (session.copyDeviceCompareState (info().id), "save an amplifier control comparison");
+    const auto project = root.getChildFile ("voice-amplifier.halftrack");
+    ok (session.saveProject (project), "save amplifier control values");
+    ok (session.loadProject (project), "reopen amplifier control values");
+    check (info().effect.values == altered.values, "project retains the complete amplifier configuration");
+    const auto legacy = root.getChildFile ("legacy-voice-amplifier.halftrack");
+    writeProjectWithoutControl (project, legacy, "ampPathMode");
+    ok (session.loadProject (legacy), "reopen a project from before the voice amplifier");
+    check (info().effect.values[poly::ampPathMode] == 0, "missing project parameter preserves the historical voice mix");
+
+    auto xml = juce::XmlDocument::parse (project);
+    int removed = 0;
+    for (auto* tr : xml->getChildByName ("EDIT")->getChildWithTagNameIterator ("TRACK"))
+        for (auto* device : tr->getChildWithTagNameIterator ("PLUGIN"))
+            if (auto* comparison = device->getChildByName ("HALFTRACKCOMPARESTATE"); comparison && comparison->hasAttribute ("ampPathMode"))
+            {
+                comparison->removeAttribute ("ampPathMode");
+                comparison->removeAttribute ("osc2Level");
+                ++removed;
+            }
+    const auto legacyComparison = root.getChildFile ("legacy-amplifier-comparison.halftrack");
+    check (removed == 1 && xml->writeTo (legacyComparison), "write a legacy alternate device state");
+    ok (session.loadProject (legacyComparison), "load an updated amplifier with a legacy alternate state");
+    check (info().effect.values[poly::ampPathMode] == 1, "shown comparison uses the enabled amplifier");
+    ok (session.switchDeviceCompareState (info().id), "switch to the older alternate amplifier state");
+    check (info().effect.values[poly::ampPathMode] == 0 && info().effect.values[poly::osc2Level] == .5f,
+           "a legacy alternate state restores the historical voice mix and oscillator two trim");
+    const auto preset = root.getChildFile ("amp.halftrackpreset");
+    ok (session.setNativeEffectSettings (info().id, altered), "restore the enabled stage for a preset");
+    ok (session.saveDevicePreset (info().id, preset, "Amplifier"), "save amplifier preset");
+    xml = juce::XmlDocument::parse (preset);
+    auto* settings = xml ? xml->getChildByName ("SETTINGS") : nullptr;
+    check (settings && settings->hasAttribute ("ampPathMode"), "new presets carry the explicit amplifier mode");
+    settings->removeAttribute ("ampPathMode");
+    settings->removeAttribute ("osc2Level");
+    const auto oldPreset = root.getChildFile ("legacy-amp.halftrackpreset");
+    check (xml->writeTo (oldPreset), "write an older preset fixture");
+    juce::String id;
+    ok (session.loadDevicePreset (static_cast<int> (session.snapshot().tracks.size()) - 1, oldPreset, id), "load the legacy amplifier preset");
+    check (info().effect.values[poly::ampPathMode] == 0 && info().effect.values[poly::osc2Level] == .5f,
+           "a legacy preset preserves the historical voice mix and oscillator two trim");
+}
+
 void noiseColorProject (const juce::File& root)
 {
     Session s (false);
@@ -1263,12 +1492,15 @@ int renderPolySineFixture (const juce::File& directory, bool pitchSweep)
         ok (session.setTrackPan (index, 0), "center track pan");
         ok (session.setMasterGain (0), "set main output to unity");
         ok (session.setTrackInstrument (id, Kind::polySynth), "set Poly Synth");
-        auto synth = with (Kind::polySynth, { { "osc1Shape", 3 }, { "osc1Level", 1 }, { "osc2Level", 0 },
+        auto synth = with (Kind::polySynth, { { "osc1Shape", 3 }, { "osc1Level", 1 }, { "osc2Level", 1 },
                 { "osc1Octave", 0 }, { "osc1Semitone", 0 }, { "osc1Detune", 0 }, { "noiseLevel", 0 }, { "unison", 0 },
                 { "velocityAmp", 0 }, { "velocityCutoff", 0 }, { "lfoPitch", 0 }, { "lfoCutoff", 0 }, { "lfoAmp", 0 },
                 { "glideMs", 0 }, { "filterEnvelope", 0 }, { "keyTracking", 0 }, { "resonance", 0 },
                 { "filterType", 2 }, { "cutoffHz", 20000 }, { "ampAttack", 0 }, { "ampDecay", 1 },
-                { "ampSustain", 1 }, { "ampRelease", 1 }, { "volumeDb", 0 } });
+                { "ampSustain", 1 }, { "ampRelease", 1 }, { "volumeDb", 0 },
+                { "ampPathMode", 1 }, { "ampPathLevel", .474311769f }, { "ampPathPan", .5f },
+                { "osc1Enabled", 1 }, { "osc2Enabled", 0 }, { "osc1SourceLevel", .8062000275f },
+                { "osc2SourceLevel", .8062000275f }, { "sourceMasterLevel", .7047889829f } });
         ok (session.setNativeEffectSettings (session.snapshot().tracks.back().instrument.id, synth), "configure single oscillator and low-pass filter");
         ok (session.addMidiClip (id, 0, 16), "add four-bar clip");
         const auto clip = session.snapshot().tracks.back().clips.at (0).id;
@@ -1294,9 +1526,48 @@ int renderPolySineFixture (const juce::File& directory, bool pitchSweep)
             for (size_t i = 0; i < (pitchSweep ? notes.size() : 1u); ++i)
             {
                 const int start = static_cast<int> ((pitchSweep ? .5 + 1.25 * i : 2.) * sampleRate);
-                check (signal.getMagnitude (0, start, sampleRate / 4) > .05f, "sine is audible in the note window");
+                check (signal.getMagnitude (0, start, sampleRate / 4) > .001f, "sine is audible in the note window");
             }
             std::cout << file.getFullPathName() << " (SHA-256 " << juce::SHA256 (file).toHexString() << ")" << std::endl;
+        }
+        if (! pitchSweep)
+        {
+            auto floatSettings = settings;
+            floatSettings.bitDepth = 32;
+            ok (session.exportAudio (directory.getChildFile ("QuietFloat-halftrack.wav"), floatSettings), "export unclipped stock A4");
+            struct Change { const char* name; const char* field; float value; };
+            constexpr Change variants[] {
+                { "Amplifier-level", "ampPathLevel", .7f }, { "AmpOff", "ampPathMode", 2.f },
+                { "PanLeft", "ampPathPan", 0.f }, { "PanQuarter", "ampPathPan", .25f }, { "PanRight", "ampPathPan", 1.f },
+                { "OscHalf", "osc1SourceLevel", .5f }, { "OscFull", "osc1SourceLevel", 1.f },
+                { "VolumeHalf", "sourceMasterLevel", .5f }, { "VolumeFull", "sourceMasterLevel", 1.f }
+            };
+            for (const auto& variant : variants)
+            {
+                auto patch = synth;
+                const auto field = effectParameterIndex (patch.kind, variant.field);
+                check (field >= 0, "fixture control exists: " + juce::String (variant.field));
+                patch.values[static_cast<size_t> (field)] = variant.value;
+                ok (session.setNativeEffectSettings (session.snapshot().tracks.back().instrument.id, patch), "isolate " + juce::String (variant.name));
+                const auto file = directory.getChildFile ("Stage-" + juce::String (variant.name) + "-halftrack.wav");
+                ok (session.exportAudio (file, settings), "export " + file.getFileName());
+                const auto wave = read (file);
+                const auto peak = std::max (wave.getMagnitude (0, 96000, 48000), wave.getMagnitude (1, 96000, 48000));
+                check (juce::String (variant.name) == "AmpOff" ? peak == 0 : peak > .001f, "fixture outputs the expected signal state");
+            }
+            for (const float pan : { .5f, .25f })
+            {
+                auto hot = synth;
+                hot.values[instruments::poly::ampPathLevel] = 1;
+                hot.values[instruments::poly::osc1SourceLevel] = 1;
+                hot.values[instruments::poly::sourceMasterLevel] = 1;
+                hot.values[instruments::poly::ampPathPan] = pan;
+                ok (session.setNativeEffectSettings (session.snapshot().tracks.back().instrument.id, hot), "set matched hot oscillator, amplifier and master levels");
+                const auto name = pan == .5f ? "Output-Hot-A4-halftrack.wav" : "Output-HotQuarter-A4-halftrack.wav";
+                ok (session.exportAudio (directory.getChildFile (name), settings), "export " + juce::String (name));
+                const auto floatName = pan == .5f ? "HotFloat-halftrack.wav" : "QuarterHotFloat-halftrack.wav";
+                ok (session.exportAudio (directory.getChildFile (floatName), floatSettings), "export " + juce::String (floatName));
+            }
         }
         return 0;
     }
@@ -1308,9 +1579,10 @@ int runInstrumentsTests (const juce::File& artifacts)
     try
     {
         const auto root = artifacts.getChildFile ("instruments-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
-        capturedOscillatorPeriods(); capturedSineWaves(); measuredOscillatorNotes(); polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();
+        check (testdata::hostedOutputMatchesCapture(), "stereo output gain, knee, gate and scalar tail match native captures");
+        capturedOscillatorPeriods(); capturedSineWaves(); capturedVoiceAmplifier(); measuredOscillatorNotes(); polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();
         capturedNoiseSamples(); polyNoisePlayback(); capturedNoiseColorSteps(); polyNoiseColorEdits();
-        normalizedNoiseColor(); noiseColorProject (root); capturedMonoNoteChanges(); monoPriorityPlayback();
+        normalizedNoiseColor(); noiseColorProject (root); amplifierPlayback(); loudChord(); amplifierProject (root); capturedMonoNoteChanges(); monoPriorityPlayback();
         monoPriorityTransitions(); monoPriorityProject (root);
         fmTests(); drumTests(); wavetableTests(); engineTests (root);
         std::cout << "Instruments passed: " << root.getFullPathName() << std::endl; return 0;
