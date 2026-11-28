@@ -5,6 +5,8 @@
 #include "Tuner.h"
 #include "Spectrum.h"
 #include "MidiMonitor.h"
+#include <algorithm>
+#include <cstdlib>
 #include <deque>
 #include <complex>
 #include <optional>
@@ -16,6 +18,60 @@ namespace halftrack
 {
 namespace
 {
+const std::array<float, 128>& noiseDisplayKnots()
+{
+    // The display interpolates a frequency table. The audio control computes
+    // its exponential continuously, so formatting the audio value changes some labels.
+    static const auto knots = []
+    {
+        std::array<float, 128> values;
+        constexpr auto log1100 = std::bit_cast<float> (std::uint32_t { 0x40e0191d });
+        for (size_t i = 0; i < values.size(); ++i)
+        {
+            const float argument = (static_cast<float> (i) * log1100) * (1.0f / 127.0f);
+            const float fraction = static_cast<float> (std::exp (static_cast<double> (argument)) - 1.0) / 1099.0f;
+            const float scaled = std::fma (21980.0f, fraction, 0.0f);
+            values[i] = 20.0f + scaled;
+        }
+        return values;
+    }();
+    return knots;
+}
+
+juce::String noiseColorText (double hz)
+{
+    if (! std::isfinite (hz)) return {};
+    const auto& knots = noiseDisplayKnots();
+    const float position = noise::positionFromColor (static_cast<float> (hz));
+    const float scalar = position < .5f ? position * 128.0f : std::fma (position - .5f, 126.0f, 64.0f);
+    const auto index = static_cast<size_t> (scalar);
+    const float weight = scalar - static_cast<float> (index);
+    const float display = weight == 0.0f ? knots[index] : std::fma (knots[index + 1], weight, (1.0f - weight) * knots[index]);
+    if (display < 999.5f) return juce::String::formatted ("%3.0f Hz", static_cast<double> (display));
+    return juce::String::formatted ("%.1f kHz", static_cast<double> (display * .001f));
+}
+
+double noiseColorFromText (const juce::String& text, double fallback)
+{
+    auto number = text.trim();
+    const bool kilohertz = number.endsWithIgnoreCase ("kHz");
+    if (kilohertz || number.endsWithIgnoreCase ("Hz"))
+        number = number.dropLastCharacters (kilohertz ? 3 : 2).trimEnd();
+    const auto string = number.toStdString();
+    char* end = nullptr;
+    const auto frequency = std::strtod (string.c_str(), &end) * (kilohertz ? 1000.0 : 1.0);
+    if (string.empty() || end != string.c_str() + string.size() || ! std::isfinite (frequency)) return fallback;
+    const float hz = static_cast<float> (std::clamp (frequency, 20.0, static_cast<double> (noise::maximumColorHz)));
+    const auto& knots = noiseDisplayKnots();
+    if (hz <= knots.front()) return 20.0;
+    if (hz >= noise::maximumColorHz) return noise::maximumColorHz;
+    const auto hi = std::upper_bound (knots.begin(), knots.end(), hz);
+    const auto lo = std::prev (hi);
+    const float scalar = static_cast<float> (lo - knots.begin()) + (hz - *lo) / (*hi - *lo);
+    const float position = scalar <= 64.0f ? scalar / 128.0f : .5f + (scalar - 64.0f) / 126.0f;
+    return effectProportionToValue (Session::EffectKind::polySynth, instruments::poly::noiseColorHz, position);
+}
+
 // MIDI Monitor's keyboard: all 128 notes, held ones lit by their velocity.
 class MonitorKeyboard final : public juce::Component
 {
@@ -81,8 +137,9 @@ public:
             else
             {
                 auto& control = sliders[i]; control.setName (spec.key); control.setTitle (juce::String (effectName (kind)) + " " + spec.label);
+                const bool isNoiseColor = kind == Session::EffectKind::polySynth && i == instruments::poly::noiseColorHz;
                 control.setRange (spec.minimum, spec.maximum, spec.integer ? 1.0 : 0.0);
-                if (kind == Session::EffectKind::polySynth && i == instruments::poly::noiseColorHz)
+                if (isNoiseColor)
                     control.setNormalisableRange ({ spec.minimum, spec.maximum,
                         [this, i] (double, double, double position) -> double { return effectProportionToValue (kind, static_cast<int> (i), static_cast<float> (position)); },
                         [this, i] (double, double, double hz) -> double { return effectValueToProportion (kind, static_cast<int> (i), static_cast<float> (hz)); } });
@@ -99,9 +156,17 @@ public:
                 const auto unit = juce::String (spec.unit);
                 const bool percent = effectShowsPercent (spec);
                 if (showAutomation) control.addMouseListener (this, false);
-                control.setTextValueSuffix (percent ? juce::String() : unit); control.setDoubleClickReturnValue (true, spec.initial);
+                control.setTextValueSuffix (percent || isNoiseColor ? juce::String() : unit); control.setDoubleClickReturnValue (true, spec.initial);
                 control.semitones = unit.trim() == "st";
-                if (percent)
+                if (isNoiseColor)
+                {
+                    control.textFromValueFunction = noiseColorText;
+                    control.valueFromTextFunction = [this, i] (const juce::String& text)
+                    {
+                        return noiseColorFromText (text, sliders[i].getValue());
+                    };
+                }
+                else if (percent)
                 {
                     control.textFromValueFunction = [] (double v) { return juce::String (v*100, 1) + "%"; };
                     control.valueFromTextFunction = [] (const juce::String& t) { return t.getDoubleValue()/100; };
