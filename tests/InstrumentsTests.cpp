@@ -1,7 +1,10 @@
 #include "NativeEffects.h"
+#include "UnisonVoicing.h"
+#include <juce_cryptography/juce_cryptography.h>
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <cstdint>
 #include <functional>
 #include <tuple>
 #include <iostream>
@@ -143,12 +146,163 @@ void polyTests()
     const auto tremolo = play (with (Kind::polySynth, { { "osc1Shape", 3 }, { "osc2Level", 0 }, { "filterType", 0 }, { "ampAttack", 0 }, { "ampSustain", 1 }, { "velocityAmp", 0 },
                                                         { "lfoAmp", 1 }, { "lfoRateHz", 5 } }), { { 0, 0, 69, 127 } }, 9600);
     check (maxError (tremolo, [] (int, int n) { return .25 * std::sin (2 * pi * 440 * n / rate) * (1 + std::sin (2 * pi * 5 * n / rate)) / 2; }, 0, 9600) < 3e-6, "LFO tremolo follows its closed form");
-    const auto wide = play (with (Kind::polySynth, { { "osc1Shape", 3 }, { "osc2Level", 0 }, { "filterType", 0 }, { "unison", 1 }, { "unisonDetune", 20 }, { "ampAttack", 0 }, { "ampSustain", 1 } }),
-                            { { 0, 0, 69, 127 } }, 48000);
-    double stereo = 0; for (int n = 0; n < 48000; ++n) stereo = std::max (stereo, (double) std::abs (wide.getSample (0, n) - wide.getSample (1, n)));
-    check (amplitudeAt (wide, 0, hz (68.8), 0, 48000) > .05 && amplitudeAt (wide, 0, hz (69.2), 0, 48000) > .05 && stereo > .01, "unison detunes and spreads its voices");
     const std::vector<Event> phrase { { 0, 0, 60, 100 }, { 700, 0, 64, 90 }, { 3000, 1, 60, 0 }, { 4100, 3, 12000, 0 }, { 6000, 1, 64, 0 } };
     check (identical (play (defaultEffectSettings (Kind::polySynth), phrase, 12000, 1), play (defaultEffectSettings (Kind::polySynth), phrase, 12000, 509)), "render is independent of block size");
+}
+
+Settings unisonSine (Kind kind, int mode, int layers)
+{
+    auto s = pureSine (kind);
+    s.values[(size_t) effectParameterIndex (kind, "voiceMode")] = static_cast<float> (mode);
+    s.values[(size_t) effectParameterIndex (kind, "unison")] = static_cast<float> (layers - 1);
+    s.values[(size_t) effectParameterIndex (kind, "unisonDetune")] = 37.5f;
+    s.values[(size_t) effectParameterIndex (kind, "ampRelease")] = 30;
+    return s;
+}
+
+void checkGroupLimit (const Settings& s, int expected, const juce::String& label)
+{
+    InstrumentDSP dsp;
+    dsp.prepare (rate, s.kind);
+    dsp.configure (s);
+    for (int key = 0; key < expected + 2; ++key)
+    {
+        dsp.noteOn (1, 36 + key, 1);
+        if (dsp.activeVoices() != std::min (key + 1, expected))
+            throw std::runtime_error ((label + " allocated the wrong number of note groups at key " + juce::String (key + 1)).toStdString());
+    }
+    check (dsp.activeVoices() == expected, label + " plays at most " + juce::String (expected) + " simultaneous notes");
+}
+
+// Compare both channels to an independently summed sine chord. Linking each pitch to its pan
+// makes the ordering observable even in the four-layer case, where exchanging layers would
+// leave the mono spectrum unchanged. Stereo width and level are Halftrack's existing settings.
+void checkLayerPitches (const Settings& s, std::initializer_list<int> pitchSteps, double width, const juce::String& label)
+{
+    const auto actual = play (s, { { 0, 0, 69, 127 } }, 9600);
+    const int count = static_cast<int> (pitchSteps.size());
+    juce::AudioBuffer<double> expected (2, actual.getNumSamples());
+    expected.clear();
+    int index = 0;
+    for (const auto step : pitchSteps)
+    {
+        const double frequency = 440.0 * std::exp2 (step * 37.5 / 1200.0);
+        const double pan = count == 1 ? 0 : width * (2.0 * index / (count - 1) - 1);
+        for (int channel = 0; channel < 2; ++channel)
+        {
+            const auto gain = count == 1 ? .25 : .25 * std::sqrt ((1 + (channel == 0 ? -pan : pan)) / (2 * count));
+            for (int n = 0; n < expected.getNumSamples(); ++n)
+                expected.addSample (channel, n, gain * std::sin (2 * pi * frequency * n / rate));
+        }
+        ++index;
+    }
+    const auto error = maxError (actual, [&] (int channel, int n) { return expected.getSample (channel, n); }, 0, actual.getNumSamples());
+    check (error < 2e-5, label + " produces the specified layer pitches and stereo order");
+}
+
+void capturedUnisonTables()
+{
+    // Digests of the original ARM64 routines' outputs. Both sides serialize bytes in the
+    // same order, so this compares every measured value independently of native byte order.
+    juce::MemoryBlock layouts;
+    for (int polyphony = 1; polyphony <= 32; ++polyphony)
+    {
+        for (int layers = 1; layers <= 32; ++layers)
+        {
+            const auto plan = instruments::planUnisonVoicing (static_cast<float> (polyphony), static_cast<float> (layers));
+            const std::uint8_t pair[] { static_cast<std::uint8_t> (plan.noteGroups), static_cast<std::uint8_t> (plan.layers) };
+            layouts.append (pair, sizeof (pair));
+        }
+    }
+    check (juce::SHA256 (layouts).toHexString() == "8445d01430f864db3e0b3455cec382092c8e65ed32e91ddd88f45edbd058705c",
+           "all 1,024 voice layouts match the captured allocator outputs");
+
+    juce::MemoryBlock pitchFactors;
+    for (int layers : { 1, 2, 4 })
+    {
+        for (int slot = 0; slot < 32; ++slot)
+        {
+            const int layer = slot / (32 / layers);
+            const auto factor = static_cast<std::uint8_t> (instruments::unisonPitchFactor (layer));
+            pitchFactors.append (&factor, sizeof (factor));
+        }
+    }
+    check (juce::SHA256 (pitchFactors).toHexString() == "6ce61fdd91313162e8a1bb5b6b056ff108d99385ea6c629ebb19dbad07e64de9",
+           "all 96 slot pitch coefficients match the captured outputs");
+}
+
+void unisonTests()
+{
+    capturedUnisonTables();
+    for (int mode = 2; mode <= 4; ++mode)
+    {
+        const int pool = 8 << (mode - 2);
+        for (int layers : { 1, 2, 4 })
+            checkGroupLimit (unisonSine (Kind::polySynth, mode, layers), pool / layers,
+                             juce::String (pool) + "-voice Poly Synth with " + juce::String (layers) + " layers");
+    }
+    for (int mode : { 0, 1 })
+    {
+        const auto s = unisonSine (Kind::polySynth, mode, 4);
+        const juce::String label = mode == 0 ? "Mono" : "Legato";
+        checkGroupLimit (s, 1, label);
+        checkLayerPitches (s, { 0, 1, -1, 2 }, .7, label);
+    }
+    checkLayerPitches (unisonSine (Kind::polySynth, 3, 2), { 0, 1 }, .7, "two-layer Poly Synth");
+    checkLayerPitches (unisonSine (Kind::polySynth, 3, 4), { 0, 1, -1, 2 }, .7, "four-layer Poly Synth");
+    const auto three = unisonSine (Kind::polySynth, 2, 3);
+    checkGroupLimit (three, 8, "Halftrack three-layer Poly Synth");
+    checkLayerPitches (three, { -1, 0, 1 }, .7, "Halftrack three-layer Poly Synth");
+    const auto table = unisonSine (Kind::wavetableSynth, 2, 2);
+    checkGroupLimit (table, 8, "two-layer Wavetable");
+    checkLayerPitches (table, { -1, 1 }, .5, "two-layer Wavetable");
+
+    auto eight = unisonSine (Kind::polySynth, 2, 4);
+    eight.values[instruments::poly::unisonDetune] = 0;
+    // At zero detune all four layers of a key have its fundamental. Each analysed window spans
+    // an integer number of periods for every test key, so a surviving key cannot mask a stolen one.
+    const auto chord = play (eight, { { 0, 0, 45, 127 }, { 4800, 0, 69, 127 }, { 24000, 0, 81, 127 } }, 48000);
+    for (int channel = 0; channel < 2; ++channel)
+        check (amplitudeAt (chord, channel, 110, 9600, 24000) > .1 && amplitudeAt (chord, channel, 440, 9600, 24000) > .1
+               && amplitudeAt (chord, channel, 110, 24000, 48000) < 1e-5 && amplitudeAt (chord, channel, 440, 24000, 48000) > .1
+               && amplitudeAt (chord, channel, 880, 24000, 48000) > .1, "third key steals the oldest four-layer note on channel " + juce::String (channel + 1));
+}
+
+void unisonLayoutEdits()
+{
+    constexpr int changeAt = 1200, frames = 7200;
+    for (bool changeLayers : { false, true })
+    {
+        auto s = unisonSine (Kind::polySynth, 3, 2);
+        InstrumentDSP dsp;
+        dsp.prepare (rate, s.kind);
+        dsp.configure (s);
+        juce::AudioBuffer<float> actual (2, frames); actual.clear();
+        dsp.noteOn (1, 69, 1);
+        dsp.controlChange (1, 64, 127);
+        dsp.noteOn (1, 76, 1);
+        dsp.noteOff (1, 76); // One physically held key, one held by the pedal.
+        dsp.render (actual.getWritePointer (0), actual.getWritePointer (1), changeAt);
+        const auto released = play (s, { { 0, 0, 69, 127 }, { 0, 0, 76, 127 }, { changeAt, 1, 69, 0 }, { changeAt, 1, 76, 0 } }, frames);
+        if (changeLayers) s.values[instruments::poly::unison] = 3;
+        else s.values[instruments::poly::voiceMode] = 2;
+        dsp.configure (s);
+        dsp.render (actual.getWritePointer (0, changeAt), actual.getWritePointer (1, changeAt), frames - changeAt);
+        check (identical (actual, released) && actual.getMagnitude (0, changeAt, 128) > .01 && dsp.activeVoices() == 0,
+               juce::String (changeLayers ? "layer count" : "polyphony") + " edit releases held and pedalled keys through their original layer pitches");
+    }
+    auto s = unisonSine (Kind::polySynth, 3, 2);
+    InstrumentDSP dsp;
+    dsp.prepare (rate, s.kind);
+    dsp.configure (s);
+    dsp.noteOn (1, 69, 1);
+    juce::AudioBuffer<float> actual (2, frames); actual.clear();
+    dsp.render (actual.getWritePointer (0), actual.getWritePointer (1), changeAt);
+    const auto uninterrupted = play (s, { { 0, 0, 69, 127 } }, frames);
+    s.values[instruments::poly::cutoff] = 8000; // Filter is bypassed.
+    dsp.configure (s);
+    dsp.render (actual.getWritePointer (0, changeAt), actual.getWritePointer (1, changeAt), frames - changeAt);
+    check (identical (actual, uninterrupted) && dsp.activeVoices() == 1, "an unrelated edit preserves a held unison note sample for sample");
 }
 
 void fmTests()
@@ -305,7 +459,7 @@ int runInstrumentsTests (const juce::File& artifacts)
     try
     {
         const auto root = artifacts.getChildFile ("instruments-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
-        polyTests(); fmTests(); drumTests(); wavetableTests(); engineTests (root);
+        polyTests(); unisonTests(); unisonLayoutEdits(); fmTests(); drumTests(); wavetableTests(); engineTests (root);
         std::cout << "Instruments passed: " << root.getFullPathName() << std::endl; return 0;
     }
     catch (const std::exception& e) { std::cerr << "FAIL instruments: " << e.what() << std::endl; return 1; }
