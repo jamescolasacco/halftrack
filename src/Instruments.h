@@ -1,6 +1,7 @@
 #pragma once
 #include "EffectProcessors.h"
 #include "Session.h"
+#include "SmartVoicing.h"
 #include "UnisonVoicing.h"
 #include <array>
 #include <cstdint>
@@ -100,10 +101,10 @@ public:
     void setPadSample (int pad, const SampleData*) noexcept;
     int activeVoices() const noexcept;
 private:
-    struct Voice
+    struct Voice : SmartVoiceSlot
     {
-        bool active = false, held = false, sustained = false;
-        int channel = 0, note = 0, polyLayers = 1;
+        bool active = false;
+        int polyLayers = 1;
         uint64_t age = 0;
         double velocity = 0, pitch = 60, targetPitch = 60;
         Envelope amp, filter;
@@ -142,6 +143,7 @@ private:
     static double readSample (const SampleData&, bool right, double position) noexcept;
     double rate = 48000, glideCoefficient = 0, gain = 1;
     uint64_t clock = 0;
+    uint32_t nextPolySerial = 1;
     uint32_t lfoSeed = 0x6d2b79f5u;
     effects::Lfo lfo;
     std::array<Voice, maximumVoices> voices;

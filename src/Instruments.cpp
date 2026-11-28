@@ -248,7 +248,7 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
             if (layout != polyVoicing)
             {
                 for (auto& voice : voices)
-                    if (voice.active && (voice.held || voice.sustained)) release (voice);
+                    if (voice.held || voice.sustained) release (voice);
                 keyCount = 0;
                 polyVoicing = layout;
             }
@@ -303,6 +303,7 @@ void InstrumentDSP::reset() noexcept
 {
     for (auto& v : voices) { v = Voice {}; }
     configure (settings);
+    nextPolySerial = 1;
     sustainPedal = {}; wheel = {}; keyCount = 0; clock = 0; lfo.reset(); lfoSeed = 0x6d2b79f5u;
     bendSensitivity.fill (-1); rpnMsb.fill (127); rpnLsb.fill (127);
 }
@@ -333,7 +334,11 @@ InstrumentDSP::Voice* InstrumentDSP::allocate() noexcept
 void InstrumentDSP::start (Voice& v, int channel, int note, double velocity, bool retrigger) noexcept
 {
     const bool wasActive = v.active;
-    if (kind == Kind::polySynth) v.polyLayers = polyVoicing.layers;
+    if (kind == Kind::polySynth)
+    {
+        v.polyLayers = polyVoicing.layers;
+        v.serial = nextPolySerial++;
+    }
     v.active = true; v.held = true; v.sustained = false; v.channel = channel; v.note = note; v.velocity = velocity;
     v.age = clock++; v.targetPitch = note;
     if (! wasActive || glideCoefficient == 0) v.pitch = note;
@@ -363,6 +368,7 @@ void InstrumentDSP::start (Voice& v, int channel, int note, double velocity, boo
 }
 void InstrumentDSP::release (Voice& v) noexcept
 {
+    if (kind == Kind::polySynth && (v.held || v.sustained)) v.serial = nextPolySerial++;
     v.held = false; v.sustained = false;
     v.amp.release(); v.filter.release(); for (auto& op : v.operators) op.release();
 }
@@ -415,6 +421,17 @@ void InstrumentDSP::noteOn (int channel, int note, float velocity) noexcept
         else start (v, channel, note, level, true);
         return;
     }
+    if (kind == Kind::polySynth && polyVoicing.layers != 3)
+    {
+        const auto slots = std::span { voices }.first (static_cast<size_t> (polyVoicing.noteGroups));
+        auto& v = slots[static_cast<size_t> (selectSmartVoice (slots, channel, note))];
+        // The selector sends a release before reassigning an occupied MIDI slot.
+        if (v.held || v.sustained) release (v);
+        // Keep Halftrack's oscillator retrigger on the same key and restart it for a different key.
+        if (v.channel != channel || v.note != note) v.active = false;
+        start (v, channel, note, level, true);
+        return;
+    }
     const auto retriggerLimit = kind == Kind::polySynth ? static_cast<size_t> (polyVoicing.noteGroups) : voices.size();
     for (size_t i = 0; i < retriggerLimit; ++i)
     {
@@ -448,7 +465,7 @@ void InstrumentDSP::noteOff (int channel, int note) noexcept
         return;
     }
     for (auto& v : voices)
-        if (v.active && v.held && v.channel == channel && v.note == note)
+        if (v.held && v.channel == channel && v.note == note && (v.active || kind == Kind::polySynth))
         {
             if (sustainPedal[static_cast<size_t> (channel - 1)]) { v.held = false; v.sustained = true; }
             else release (v);
@@ -462,7 +479,7 @@ void InstrumentDSP::controlChange (int channel, int controller, int value) noexc
     {
         const bool down = controller == 64 && value >= 64;
         if (sustainPedal[c] && ! down)
-            for (auto& v : voices) if (v.active && v.sustained && v.channel == channel) release (v);
+            for (auto& v : voices) if (v.sustained && v.channel == channel && (v.active || kind == Kind::polySynth)) release (v);
         sustainPedal[c] = down;
         if (controller == 121) wheel[c] = 0;
     }
@@ -479,7 +496,7 @@ void InstrumentDSP::controlChange (int channel, int controller, int value) noexc
     {
         if (monophonic()) keyCount = 0;
         for (auto& v : voices)
-            if (v.active && v.held && v.channel == channel && kind != Kind::drumKit)
+            if (v.held && v.channel == channel && kind != Kind::drumKit && (v.active || kind == Kind::polySynth))
             { if (sustainPedal[c]) { v.held = false; v.sustained = true; } else release (v); }
     }
 }
