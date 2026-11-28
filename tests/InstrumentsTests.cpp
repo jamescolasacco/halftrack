@@ -1,6 +1,7 @@
 #include "NativeEffects.h"
 #include "SmartVoicing.h"
 #include "NoiseSource.h"
+#include "NoiseColorReference.h"
 #include "UnisonVoicing.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <algorithm>
@@ -518,6 +519,89 @@ void polyNoiseColorEdits()
            "audible cutoff ramps retain their clock and history across re-targets, repeated values, retrigger, and disabling");
 }
 
+void normalizedNoiseColor()
+{
+    const auto field = effectParameterIndex (Kind::polySynth, "noiseColorHz");
+    std::vector<float> positions { -1.f, -.01f };
+    for (int i = 0; i <= 1024; ++i) positions.push_back (i / 1024.f);
+    positions.insert (positions.end(), { 1.01f, 2.f, std::nextafter (.5f, 0.f), std::nextafter (.5f, 1.f) });
+    check (positions.size() == testdata::noiseColorHzBits.size(), "normalized noise color fixture is complete");
+    std::uint32_t worstUlps = 0;
+    float worstPosition = 0;
+    for (size_t i = 0; i < positions.size(); ++i)
+    {
+        const auto normalized = positions[i];
+        const auto hz = effectProportionToValue (Kind::polySynth, field, normalized);
+        // At maximum, the original cutoff lies one float above the public 22 kHz limit.
+        const auto expected = std::min (std::bit_cast<std::uint32_t> (22000.f), testdata::noiseColorHzBits[i]);
+        const auto actual = std::bit_cast<std::uint32_t> (hz);
+        worstUlps = std::max (worstUlps, std::max (expected, actual) - std::min (expected, actual));
+        const auto back = effectValueToProportion (Kind::polySynth, field, hz);
+        worstPosition = std::max (worstPosition, std::abs (std::clamp (normalized, 0.f, 1.f) - back));
+    }
+    // The capture used the ARM macOS implementation of expf.
+   #if JUCE_MAC && JUCE_ARM
+    check (worstUlps == 0, "all 1,031 normalized Noise Color positions match captured float frequencies");
+   #else
+    check (worstUlps <= 3, "all 1,031 normalized Noise Color positions match within three float steps");
+   #endif
+    check (worstPosition < 2e-6f, "physical frequencies round-trip across the full Noise Color control");
+}
+
+void noiseColorProject (const juce::File& root)
+{
+    Session s (false);
+    ok (s.addMidiTrack ("Noise"), "add noise instrument track");
+    const auto track = s.snapshot().tracks.back().id;
+    const auto field = effectParameterIndex (Kind::polySynth, "noiseColorHz");
+    const auto index = static_cast<size_t> (field);
+    ok (s.setTrackInstrument (track, Kind::polySynth), "insert a new Poly Synth");
+    const auto info = [&] { return s.snapshot().tracks.back().instrument; };
+    constexpr float factoryHz = 681.8681640625f;
+    check (info().effect.values[index] == factoryHz, "new instruments use the measured factory Noise Color");
+    {
+        auto editor = makeNativeEffectEditor (s, info().id);
+        juce::Slider* slider = nullptr;
+        for (auto* child : editor->getChildren())
+            if (child->getName() == "noiseColorHz") slider = dynamic_cast<juce::Slider*> (child);
+        check (slider && slider->getDoubleClickReturnValue() == factoryHz && slider->getValue() == factoryHz,
+               "Noise Color opens at its factory setting and resets there on double click");
+        bool matches = true;
+        for (float norm : { .125f, .25f, .5f, .75f, .875f })
+        {
+            const auto hz = effectProportionToValue (Kind::polySynth, field, norm);
+            matches = matches && std::abs (slider->proportionOfLengthToValue (norm) - hz) < .001
+                              && std::abs (slider->valueToProportionOfLength (hz) - norm) < 2e-6;
+        }
+        check (matches && slider->getTextFromValue (2500).containsIgnoreCase ("Hz"),
+               "the editor uses the measured control curve and displays Hz");
+        slider->onDragStart();
+        slider->setValue (slider->getValueFromText ("2500 Hz"), juce::sendNotificationSync);
+        slider->onDragEnd();
+        check (info().effect.values[index] == 2500.f, "typing frequency into the editor changes the instrument in Hz");
+    }
+    ok (s.setDeviceAutomation (info().id, field, { false, { { 0, 100 }, { 4, 8000 } } }), "set two Noise Color automation frequencies");
+    const auto project = root.getChildFile ("noise-color.halftrack");
+    ok (s.saveProject (project), "save noise color and automation");
+    ok (s.loadProject (project), "reopen noise color and automation");
+    const auto recalled = info();
+    check (recalled.effect.values[index] == 2500.f && recalled.automation.size() == 1
+           && recalled.automation[0].parameter == field && recalled.automation[0].lane.points.size() == 2
+           && std::abs (recalled.automation[0].lane.points[0].value - 100) < .002
+           && std::abs (recalled.automation[0].lane.points[1].value - 8000) < .02,
+           "manual Hz and normalized automation positions round-trip through a saved project");
+    auto xml = juce::XmlDocument::parse (project);
+    check (xml && xml->getChildByName ("EDIT"), "read saved XML for the legacy project fixture");
+    int removed = 0;
+    for (auto* t : xml->getChildByName ("EDIT")->getChildWithTagNameIterator ("TRACK"))
+        for (auto* device : t->getChildWithTagNameIterator ("PLUGIN"))
+            if (device->hasAttribute ("noiseColorHz")) { device->removeAttribute ("noiseColorHz"); ++removed; }
+    const auto legacy = root.getChildFile ("legacy-noise-color.halftrack");
+    check (removed == 1 && xml->writeTo (legacy), "write a legacy project with the original missing Color property");
+    ok (s.loadProject (legacy), "load a legacy synth project");
+    check (info().effect.values[index] == 22000.f, "a missing Noise Color retains the legacy unfiltered setting");
+}
+
 void smartSlotPlayback()
 {
     auto patch = unisonSine (Kind::polySynth, 2, 4); // Only two keys can own slots.
@@ -776,6 +860,7 @@ int runInstrumentsTests (const juce::File& artifacts)
         const auto root = artifacts.getChildFile ("instruments-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
         polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();
         capturedNoiseSamples(); polyNoisePlayback(); capturedNoiseColorSteps(); polyNoiseColorEdits();
+        normalizedNoiseColor(); noiseColorProject (root);
         fmTests(); drumTests(); wavetableTests(); engineTests (root);
         std::cout << "Instruments passed: " << root.getFullPathName() << std::endl; return 0;
     }
