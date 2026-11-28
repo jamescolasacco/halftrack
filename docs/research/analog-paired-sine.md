@@ -18,6 +18,12 @@ Two fresh Halftrack processes also produced identical audio. Its earlier PCM SHA
 
 The baseline fundamental was 11.9744 dB louder in Halftrack. The complete instruments differed in level, phase, harmonic content, onset and release. Samples of silence outside the note would inflate a whole-file percentage, so the instrument is tracked using its measured behavior and the waveform difference while sounding.
 
+## After the native oscillator pitch calculation
+
+Halftrack's production Poly Synth rendered the same twelve notes through its ordinary Session exporter after the base-period and keyboard calculations changed in `cceb20e`. The worst absolute frequency difference was 0.000668 Hz at 48 kHz and 0.000610 Hz at 44.1 kHz. The four-second A4 changed from 440.000000000 Hz to 440.093678858 Hz, against 440.093941576 Hz in the original. This reduced that pitch error by 99.72%. The underlying native code also matched both measured oscillator periods in all 9,216 combinations and all 1,080 tuning-change outputs.
+
+The frequency comparison does not assess the whole sample stream. At this revision the six-note fundamentals still ran 11.9350–11.9384 dB louder in Halftrack. The long A4 attack and release had the same timing differences as the baseline. Every sample in the 96,000-frame sustain comparison differed. Correcting gain and phase for analysis left a residual 37.47 dB below the original sustain. The oscillator-shape and amplifier stages are tracked separately.
+
 ## Independent controls
 
 A second four-bar set used A4, A3, C4, C♯4, G4 and A5. Notes lasted one second each. Two exports held the patch fixed and changed only the sample rate. A4 measured 440.093942 Hz at 48 kHz and 440.192658 Hz at 44.1 kHz. At the same rates C4 measured 261.478181 and 261.537105 Hz. Source inspection of the physical oscillator identified distinct approximations for the base period and the key's frequency ratio. A numerical model derived before listening to these captures predicted all 12 frequencies within 0.00062 Hz. The error changes direction across the keyboard, precluding a global tuning correction.
@@ -25,3 +31,44 @@ A second four-bar set used A4, A3, C4, C♯4, G4 and A5. Notes lasted one second
 A separate A4 set changed only the original first amplifier's normalized level from 0.474311769 to 0.7. Its measured fundamental rose 10.32314148 dB, within 0.0000015 dB of the stage-specific gain prediction. This locates one original gain control in the audible path. The two patches still differ in routing, envelopes and distortion.
 
 The test builds can reproduce the Halftrack arrangements with `--render-poly-sine-fixture` and the additional `--pitch-sweep` option. Both require a new output folder and use the production Session instrument and audio exporter. [Fixture and instrument tests](../../tests/InstrumentsTests.cpp) · [Voice and noise measurements](analog-voice-noise.md)
+
+## After the sine source reconstruction
+
+Poly Synth played the source recovered in `c173502`. The scalar source matched 4,608 original sample/phase pairs. The complete isolated oscillator also matched 12,336 successive samples across three sample rates, changes to pitch, gate events and irregular block sizes. These measurements cover the sine with sub-oscillator mix zero and hard sync off.
+
+Twelve notes newly exported from the complete Halftrack application at 44.1 and 48 kHz were within 0.00000010 Hz of the original recordings under the same estimator. For the sustained A4, the second harmonic was −37.8620 dBc versus −37.8635 dBc in the original. The harmonic measurements use a two-second Hann window to reduce spectral leakage. The A4 fundamental at this revision was 8.8618 dB louder. Optimizing a single positive gain and fractional time shift for analysis brought the residual to −55.59 dB relative to the original sustain, compared with −37.47 dB before the waveform change. This fit used a radius-16 Blackman-windowed sinc and shifted the signal by 28.04 samples. The two applications' exported files themselves kept their actual timing and level. Halftrack's note first sounded at frame 48,000, and its final nonzero release sample was 240,078.
+
+## Independent amplifier, oscillator-level and output controls
+
+Eight additional original four-second A4 exports changed a single control each from the same project as the reference sine. The fixture kept the other oscillator and noise source off. Mid-note fundamental levels are relative to the center-pan stock-level A4 recorded above. “Silent” means every sample in that channel of the eight-second output was zero.
+
+| Change in the original patch | Left | Right |
+| --- | ---: | ---: |
+| Amp 1 off | Silent | Silent |
+| Amp 1 pan at 0 | +2.868442 dB | Silent |
+| Amp 1 pan at 0.25 | +2.264944 dB | −5.339704 dB |
+| Amp 1 pan at 1 | Silent | +2.868442 dB |
+| Oscillator 1 level from 0.8062000275 to 0.5 | −15.050425 dB | −15.050425 dB |
+| Oscillator 1 level to 1 | +9.525717 dB | +9.525717 dB |
+| Instrument output from 0.7047889829 to 0.5 | −6.020766 dB | −6.020766 dB |
+| Instrument output to 1 | +6.020434 dB | +6.020434 dB |
+
+The first amplifier's standalone sample transform was also measured directly at 1,037 knob positions and 4,032 combinations of signal, pan, gain, envelope depth and enable state. Halftrack's `VoiceAmplifier.h` matched all 5,069 results. The source and master gain ratios in the table independently matched predictions from the two control laws. The stock oscillator and output settings are distinct from the per-voice amplifier's normalized level of 0.474311769, approximately −18 dB physical gain. None of these gains was fitted to the whole file.
+
+## After the amplifier, source and master gain changes
+
+With the independently measured oscillator level, amplifier and instrument output on their recorded settings, the sustained A4 fundamental in Halftrack measured 0.050041 dB above the reference. Before the waveform and stage changes the difference had been 11.9744 dB. Raising only the first amplifier from 0.474311769 to 0.7 changed the original by 10.32314148 dB and Halftrack by 10.32314153 dB. The first and last nonzero frames still depend on the host's note scheduling and the envelope. The comparison uses the different native filter implementations in the two synths.
+
+## Output at high levels
+
+In two original PCM24 exports of the same loud patch, setting oscillator, amplifier and instrument output levels to one pushed the file against the integer limits. Floating-point exports of the quiet, loud center and loud quarter-pan notes exposed the signal above those limits. During the center sustain, the original reached 3.823531. At quarter pan the channel peaks were 3.912404 and 3.160713.
+
+The instrument divides the summed signal by four before the output module and multiplies its result by four at the host boundary. This puts the soft knee at ±2.8, with an asymptote at ±4, in the host's amplitude units. Normal steady samples between the tiny-value gate and this knee pass through at unity. The control-derived ratios predict the loud original from its quiet recording. Including the scaled output curve gives residuals of −137.9 dB relative to the center signal and −139.8/−130.7 dB for the quarter-pan channels over 96,000 frames. Straight linear gain gives −8.25, −3.27 and −36.42 dB respectively. These particular residuals compare two recordings from the original to isolate its transfer. Full Halftrack instrument exports also include source, filter, timing and envelope differences.
+
+The direct output test compared 40,832 individual native outputs across 11 block layouts, including scalar tails and values on each side of the knee. The shared C++ output function matched all of them. The native path applies it after summing amplifier outputs and applying the instrument master, before Halftrack's separate output trim. Older saved mix-mode instruments retain their earlier gain path.
+
+In three new full-instrument float exports, Halftrack reached 3.824893 at center and 3.913098/3.166605 at quarter pan. Those peaks differ from the reference by 0.001362, 0.000695 and 0.005892 respectively. Across the nine single-control PCM24 comparisons, each non-silent channel’s relative level change was within 0.000022 dB. The disabled amplifier and the silent channel at each pan endpoint matched every zero sample. These are working-instrument comparisons through the Session exporter.
+
+## Note timing
+
+At each of 44.1 and 48 kHz the original rendered 28 separate A4 notes with irregular starts and durations from the same four-bar arrangement. The first nonzero frame of all 56 notes fell at frame 33 modulo 44 for these two renders. Relative to the requested start rounded to the nearest output frame, errors ranged from −39 to +22 frames at 48 kHz and −42 to +6 frames at 44.1 kHz. A repeat 48 kHz export was identical. The separate long-A4 fixture started at a different residue within a 44-frame period. These observations do not justify shifting every MIDI note by a constant number of samples.
