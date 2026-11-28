@@ -6,7 +6,7 @@ The coordinator owns the crossfader gain correction in `Session.cpp`, `LevelScal
 
 The native macOS mixer now matches the original on all 2,304,000 channel samples across three PCM24 exports and all 768,000 on the separate quiet float32 export. The original WAV, AIFF and FLAC exports agreed across both integer depths on separate 98-level probes. Every full and selected export path passed the native Mac suite. Track-gain changes during playback, the remaining crossfade settings and other rates still need paired audio. [Mixer exports](research/paired-mixer-render.md)
 
-Poly Synth's Smart selector matched 2,864 original allocation decisions. The noise stage matched 17,920 fixed-color and 100,800 moving-color sample frames from the original instructions using known inputs. The Mac instrument suite passed. The noise generator, envelopes, physical routing and whole-instrument output still need separate verification. [Instrument measurements](research/analog-voice-noise.md) · [Tools and progress methodology](research/reconstruction-tooling.md)
+Poly Synth's Smart selector matched 2,864 original allocation decisions. The noise stage matched 17,920 fixed-color and 100,800 moving-color sample frames from the original instructions using known inputs. The native Mac editor also matched 1,031 knob positions and 1,031 display strings, and passed typed-entry, automation, new-preset and old-project tests. The noise generator, envelopes, physical routing and whole-instrument output still need separate verification. [Instrument measurements](research/analog-voice-noise.md) · [Tools and progress methodology](research/reconstruction-tooling.md)
 
 ## November 28, 2026 · Poly Synth unison
 
