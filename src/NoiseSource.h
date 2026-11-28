@@ -6,6 +6,30 @@
 
 namespace halftrack::noise
 {
+constexpr float stockColorHz = 681.8681640625f;
+constexpr float maximumColorHz = 22000.0f;
+
+// The knob spans 0..64..127 across two equal halves of its travel. Its receiver
+// evaluates the exponential in float before scaling it to Hz.
+inline float colorFromPosition (float position) noexcept
+{
+    const float u = std::clamp (position, 0.0f, 1.0f);
+    const float scalar = u <= .5f ? 128.0f * u : std::fma (126.0f, u, 1.0f);
+    constexpr auto reciprocal127 = std::bit_cast<float> (std::uint32_t { 0x3c010204 });
+    constexpr auto log1100 = std::bit_cast<float> (std::uint32_t { 0x40e0191d });
+    const float exponential = std::exp ((scalar * reciprocal127) * log1100);
+    return std::fma (21980.0f, (exponential - 1.0f) / 1099.0f, 20.0f);
+}
+
+inline float positionFromColor (float hz) noexcept
+{
+    if (hz <= 20.0f) return 0.0f;
+    if (hz >= maximumColorHz) return 1.0f;
+    if (hz == stockColorHz) return .5f;
+    const double scalar = 127.0 * std::log (static_cast<double> (hz) / 20.0) / std::log (1100.0);
+    return static_cast<float> (scalar <= 64.0 ? scalar / 128.0 : (scalar - 1.0) / 126.0);
+}
+
 struct Coefficients
 {
     float feedforward = 1.0f, feedback = 0.0f;

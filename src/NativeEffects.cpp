@@ -407,7 +407,7 @@ constexpr EffectParameter polySynthFields[] {
     { "unison", "Unison", 0, 3, 0, 0, "", "1|2|3|4" }, { "unisonDetune", "Unison detune", 0, 50, 10, 0, " ct" },
     { "velocityAmp", "Velocity to amp", 0, 1, .7f, 0, "%" }, { "velocityCutoff", "Velocity to cutoff", 0, 1, 0, 0, "%" },
     { "bendRange", "Bend range", 0, 24, 2, 0, " st", nullptr, true }, { "volumeDb", "Volume", -36, 6, 0, 0, " dB" },
-    { "noiseColorHz", "Noise color", 20, 22000, 22000, 1000, " Hz" } };
+    { "noiseColorHz", "Noise color", 20, noise::maximumColorHz, noise::stockColorHz, 0, " Hz" } };
 #define OPERATOR(N, L, D, S) { "op" N "Coarse", "Op " N " coarse", 0, 48, 1, 0, "", nullptr, true }, { "op" N "Fine", "Op " N " fine", 0, 1, 0, 0, "" }, \
     { "op" N "Level", "Op " N " level", 0, 1, L, 0, "%" }, { "op" N "Attack", "Op " N " attack", 0, 10000, 1, 100, " ms" }, \
     { "op" N "Decay", "Op " N " decay", 1, 10000, D, 300, " ms" }, { "op" N "Sustain", "Op " N " sustain", 0, 1, S, 0, "%" }, \
@@ -577,6 +577,8 @@ double effectTailSeconds (Kind kind, double rate) noexcept
 }
 float effectValueToProportion (Kind kind, int parameter, float value) noexcept
 {
+    if (kind == Kind::polySynth && parameter == instruments::poly::noiseColorHz)
+        return noise::positionFromColor (value);
     const auto fields = effectParameters (kind);
     if (parameter < 0 || parameter >= (int) fields.size()) return 0;
     const auto& f = fields[(size_t) parameter];
@@ -586,6 +588,8 @@ float effectValueToProportion (Kind kind, int parameter, float value) noexcept
 }
 float effectProportionToValue (Kind kind, int parameter, float proportion) noexcept
 {
+    if (kind == Kind::polySynth && parameter == instruments::poly::noiseColorHz)
+        return std::min (noise::maximumColorHz, noise::colorFromPosition (proportion));
     const auto fields = effectParameters (kind);
     if (parameter < 0 || parameter >= (int) fields.size()) return 0;
     const auto& f = fields[(size_t) parameter];
@@ -1081,6 +1085,8 @@ Settings NativeEffectPlugin::readSettings() const
     auto s = defaultEffectSettings (kind); const auto fields = effectParameters (kind);
     if (effectUsesTempo (kind)) s.tempoBpm = static_cast<float> (edit.tempoSequence.getTempo (0)->getBpm());
     for (size_t i = 0; i < fields.size(); ++i) s.values[i] = state.getProperty (fields[i].key, fields[i].initial);
+    if (kind == Kind::polySynth && ! state.hasProperty ("noiseColorHz"))
+        s.values[instruments::poly::noiseColorHz] = noise::maximumColorHz;
     return validEffectSettings (s) ? s : defaultEffectSettings (kind);
 }
 void NativeEffectPlugin::writeSettings (const Settings& s)

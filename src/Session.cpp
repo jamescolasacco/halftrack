@@ -8974,6 +8974,8 @@ Result Session::readDevicePreset (const File& file, DevicePreset& preset)
             || effectIsRack (static_cast<EffectKind> ((int) kind))) return fail();
         result.effect = defaultEffectSettings (static_cast<EffectKind> ((int) kind));
         const auto fields = effectParameters (result.effect.kind);
+        if (result.effect.kind == EffectKind::polySynth && ! values->hasAttribute ("noiseColorHz"))
+            result.effect.values[instruments::poly::noiseColorHz] = noise::maximumColorHz;
         for (size_t i = 0; i < fields.size(); ++i)
             if (values->hasAttribute (fields[i].key))
             {
@@ -12683,6 +12685,7 @@ Result Session::setTrackInstrument (const String& trackId, std::optional<EffectK
     {
         state.setProperty (te::IDs::type, NativeEffectPlugin::xmlTypeName, nullptr);
         state.setProperty ("effectKind", static_cast<int> (*kind), nullptr);
+        if (*kind == EffectKind::polySynth) state.setProperty ("noiseColorHz", noise::stockColorHz, nullptr);
     }
     else state.setProperty (te::IDs::type, SubtractiveSynthPlugin::xmlTypeName, nullptr);
     return impl->replaceInstrument (*track, state, "Change instrument");
@@ -18552,6 +18555,7 @@ juce::ValueTree newDeviceState (te::Edit& edit, Session::EffectKind kind)
     juce::ValueTree state (te::IDs::PLUGIN);
     state.setProperty (te::IDs::type, NativeEffectPlugin::xmlTypeName, nullptr);
     state.setProperty ("effectKind", static_cast<int> (kind), nullptr);
+    if (kind == Session::EffectKind::polySynth) state.setProperty ("noiseColorHz", noise::stockColorHz, nullptr);
     edit.createNewItemID().writeID (state, nullptr);
     return state;
 }

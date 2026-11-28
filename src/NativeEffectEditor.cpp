@@ -82,7 +82,11 @@ public:
             {
                 auto& control = sliders[i]; control.setName (spec.key); control.setTitle (juce::String (effectName (kind)) + " " + spec.label);
                 control.setRange (spec.minimum, spec.maximum, spec.integer ? 1.0 : 0.0);
-                if (spec.midpoint > spec.minimum && spec.midpoint < spec.maximum && spec.midpoint != 0)
+                if (kind == Session::EffectKind::polySynth && i == instruments::poly::noiseColorHz)
+                    control.setNormalisableRange ({ spec.minimum, spec.maximum,
+                        [this, i] (double, double, double position) -> double { return effectProportionToValue (kind, static_cast<int> (i), static_cast<float> (position)); },
+                        [this, i] (double, double, double hz) -> double { return effectValueToProportion (kind, static_cast<int> (i), static_cast<float> (hz)); } });
+                else if (spec.midpoint > spec.minimum && spec.midpoint < spec.maximum && spec.midpoint != 0)
                     control.setSkewFactorFromMidPoint (spec.midpoint);
                 control.setSliderStyle (kind == Session::EffectKind::equalizer && ! compact ? juce::Slider::LinearHorizontal : juce::Slider::RotaryHorizontalVerticalDrag);
                 if (compact)
