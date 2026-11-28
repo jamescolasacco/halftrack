@@ -3,6 +3,7 @@
 #include "SmartVoicing.h"
 #include "NoiseSource.h"
 #include "OscillatorPitch.h"
+#include "OscillatorSine.h"
 #include "NoiseColorReference.h"
 #include "UnisonVoicing.h"
 #include <juce_cryptography/juce_cryptography.h>
@@ -161,6 +162,95 @@ void capturedOscillatorPeriods()
            "270 combined tunings match separate octave, semitone, fine and reset events");
 }
 
+// The unit-input source's fundamental was measured over one complete 16,384-frame cycle.
+constexpr double polySineLevel = .25 * .6988298576686033;
+
+void capturedSineWaves()
+{
+    using instruments::vco::SineSource;
+    const auto push = [] (auto& words, float x)
+    {
+        words.push_back (juce::ByteOrder::swapIfBigEndian (std::bit_cast<std::uint32_t> (x)));
+    };
+    const auto digest = [] (const auto& words)
+    {
+        return juce::SHA256 (words.data(), words.size() * sizeof (words.front())).toHexString();
+    };
+    std::vector<std::uint32_t> words;
+    for (const auto period : { 0x43485dc2u, 0x42da229fu, 0x425a22a1u, 0x44960000u, 0x41800000u, 0x44800000u })
+        for (float initialPhase : { 0.f, .125f, .9375f })
+        {
+            SineSource source { initialPhase };
+            for (int frame = 0; frame < 256; ++frame)
+            {
+                const auto sample = source.next (std::bit_cast<float> (period));
+                push (words, source.phase);
+                push (words, sample);
+            }
+        }
+    check (digest (words) == "de6a60a9ee737f8c4359f2acbca4a4c0984d5578914febe302761eee4596961d",
+           "4,608 sine samples and post-step phases match six captured periods and three starting phases");
+    // These captures start from an already settled note period with synthetic phase zero.
+    for (const auto& [period, expected] : { std::pair { 0x42da22a8u, "87d1685263762dc29f12a0d575cca0302d2f89fdbb9d4a7cbe2881c4250bf7b1" },
+                                           { 0x435a22a8u, "8302c5b0577149c08024bdda8eff3010b6884f14c1bec30706ee2c66bc9d89eb" },
+                                           { 0x43379244u, "bebfc2156398ed9067cf1274ca472012389dbb4bb816e7490d283583f60f43e9" },
+                                           { 0x4311aadeu, "bc3807e91acd6a9913376e09f60681bcfd8d356ad7bc6ebdcbd5f46ea88784a5" },
+                                           { 0x42f4e015u, "e80f48764a2a54329e3eb60d9cf21821d7911edb9b5ede0739bd278890f6e091" } })
+    {
+        words.clear();
+        SineSource source;
+        for (int frame = 0; frame < 4800; ++frame) push (words, .25f * source.next (std::bit_cast<float> (period)));
+        check (digest (words) == expected, "settled note period " + juce::String (std::bit_cast<float> (period))
+                                     + " reproduces its complete captured sine");
+    }
+    words.clear();
+    const auto middleC = play (pureSine(), { { 0, 0, 60, 127 } }, 4800);
+    for (int n = 0; n < middleC.getNumSamples(); ++n) push (words, middleC.getSample (0, n));
+    check (digest (words) == "bebfc2156398ed9067cf1274ca472012389dbb4bb816e7490d283583f60f43e9",
+           "4,800 middle-C instrument samples match the native source and quarter-scale output");
+    words.clear();
+    for (const int sr : { 44100, 48000, 96000 })
+        for (const float phase : { 0.f, .3125f })
+            for (const bool changingPitch : { false, true })
+            {
+                // The reference module emitted identical PCM for steady and changing gates and both block layouts.
+                const auto base = instruments::vco::basePeriod (instruments::vco::sampleRateOctaves (sr),
+                                                                 0, 0, 0, instruments::vco::TuneUpdate::fineOrReset);
+                SineSource source { phase };
+                instruments::vco::SinePitchClock clock;
+                clock.reset (base);
+                for (int frame = 0; frame < 257; ++frame)
+                {
+                    float cv = .75f;
+                    if (changingPitch && frame >= 88) cv = frame < 175 ? 1.5f : -.5f;
+                    const auto target = instruments::vco::period (base, instruments::vco::ratio (cv));
+                    push (words, source.next (clock.advance (target)));
+                }
+            }
+    check (digest (words) == "973b5c71ab152577a77a7916e97ac21492a87cfc099f91cd356a7736324cb032",
+           "3,084 distinct source samples match startup, settled notes, and midstream pitch changes");
+    // Reference module attack buffers include the initial transition away from middle C.
+    for (const auto& [sr, expected] : { std::pair { 44100, "dd806ff57c8f442ed6557b10a4af9127f8c6f1e31828eeac161f7256cd78b010" },
+                                      { 48000, "e318d5e5ebd17b45e84da5520b39761bec065307c6162ac3b67fabae5b0427dd" },
+                                      { 96000, "ed9b7d76d757f73ed20138e46c9e15ef0cf54f43a15c70d9f97c957be4e72af5" } })
+    {
+        words.clear();
+        const auto attack = play (pureSine(), { { 0, 0, 69, 127 } }, 257, 7, sr);
+        for (int n = 0; n < attack.getNumSamples(); ++n) push (words, attack.getSample (0, n));
+        check (digest (words) == expected, "Poly Synth A4 onset reproduces the captured 257 frames at " + juce::String (sr) + " Hz");
+    }
+    constexpr std::array harmonicDb { -37.86045, -52.51984, -54.39265, -58.47612, -62.41417, -65.97593, -69.17247 };
+    const auto tone = play (pureSine(), { { 0, 0, 69, 127 } }, 48000);
+    const auto fundamental = windowedLevel (tone, 0, polyA4Hz, 0, 48000);
+    bool matches = std::abs (fundamental - polySineLevel) < 1e-5;
+    for (size_t i = 0; i < harmonicDb.size(); ++i)
+    {
+        const auto amplitude = windowedLevel (tone, 0, polyA4Hz * (i + 2), 0, 48000);
+        matches = matches && std::abs (20 * std::log10 (amplitude / fundamental) - harmonicDb[i]) < .10;
+    }
+    check (matches, "rendered Poly Synth sine reproduces the captured fundamental and harmonics two through eight");
+}
+
 void measuredOscillatorNotes()
 {
     // Frequencies from independent sustained notes in two eight-second reference WAV exports.
@@ -214,20 +304,22 @@ double besselJ (int order, double x)
 
 void polyTests()
 {
-    const auto sine = play (pureSine(), { { 0, 0, 69, 127 } }, 4800);
-    check (maxError (sine, [] (int, int n) { return .25 * std::sin (2 * pi * polyA4Hz * n / rate); }, 0, 4800) < 2e-6, "sine voice equals a quarter-scale sine at the captured A4 oscillator period");
+    const auto sine = play (pureSine(), { { 0, 0, 69, 127 } }, 24000);
     for (const auto& [key, value, expected] : std::vector<std::tuple<const char*, float, double>> { { "osc1Octave", 1, polyA5Hz }, { "osc1Semitone", 7, capturedHz (0x42918e8au) }, { "osc1Detune", 50, capturedHz (0x42d3e8d3u) } })
     {
         auto s = pureSine(); s.values[(size_t) effectParameterIndex (Kind::polySynth, key)] = value;
         const auto out = play (s, { { 0, 0, 69, 127 } }, 48000); // One second keeps 12.9 Hz neighbours resolvable.
-        check (std::abs (windowedLevel (out, 0, expected, 0, 48000) - .25) < 2e-3 && windowedLevel (out, 0, polyA4Hz, 0, 48000) < .01, juce::String (key) + " moves the oscillator to the exact pitch");
+        check (std::abs (windowedLevel (out, 0, expected, 0, 48000) - polySineLevel) < 2e-3 && windowedLevel (out, 0, polyA4Hz, 0, 48000) < .01, juce::String (key) + " moves the oscillator to the exact pitch");
     }
     const auto saw = play (with (Kind::polySynth, { { "osc2Level", 0 }, { "filterType", 0 }, { "ampAttack", 0 }, { "ampSustain", 1 }, { "velocityAmp", 0 } }), { { 0, 0, 57, 127 } }, 48000);
     bool harmonics = true;
     for (int k = 1; k <= 6; ++k) harmonics = harmonics && std::abs (windowedLevel (saw, 0, polyA3Hz * k, 24000, 48000) / (.25 * 2 / (pi * k)) - 1) < .03;
     check (harmonics, "band-limited saw harmonics follow 2/(pi k)");
     const auto chord = play (pureSine(), { { 0, 0, 60, 127 }, { 0, 0, 64, 127 }, { 0, 0, 67, 127 } }, 4800);
-    check (maxError (chord, [] (int, int n) { double v = 0; for (const auto period : { 0x43379244u, 0x4311aadeu, 0x42f4e015u }) v += .25 * std::sin (2 * pi * capturedHz (period) * n / rate); return v; }, 0, 4800) < 5e-6,
+    const auto c4 = play (pureSine(), { { 0, 0, 60, 127 } }, 4800);
+    const auto e4 = play (pureSine(), { { 0, 0, 64, 127 } }, 4800);
+    const auto g4 = play (pureSine(), { { 0, 0, 67, 127 } }, 4800);
+    check (maxError (chord, [&] (int c, int n) { return c4.getSample (c, n) + e4.getSample (c, n) + g4.getSample (c, n); }, 0, 4800) < 5e-7,
            "polyphonic voices sum independently");
     {
         auto s = pureSine(); s.values[(size_t) effectParameterIndex (Kind::polySynth, "voiceMode")] = 2;
@@ -241,27 +333,27 @@ void polyTests()
     check (maxError (shaped, [&] (int, int n)
     {
         const double level = n < 9600 ? std::min (1.0, (n + 1) / 480.0) : std::pow (release, n - 9600 + 1);
-        return level * .25 * std::sin (2 * pi * polyA4Hz * n / rate);
+        return level * sine.getSample (0, n);
     }, 0, 16000) < 2e-6, "linear attack and -60 dB release follow their closed-form levels");
     check (shaped.getMagnitude (0, 9600 + 4800, 4800) < .25 * .0011, "release reaches -60 dB after its time");
     const auto filtered = play (with (Kind::polySynth, { { "osc1Shape", 3 }, { "osc2Level", 0 }, { "filterType", 1 }, { "cutoffHz", 1000 }, { "resonance", 0 },
                                                          { "filterEnvelope", 0 }, { "keyTracking", 0 }, { "ampAttack", 0 }, { "ampSustain", 1 }, { "velocityAmp", 0 } }), { { 0, 0, 81, 127 } }, 48000);
     const auto omega = std::tan (pi * polyA5Hz / rate) / std::tan (pi * 1000 / rate);
-    check (std::abs (windowedLevel (filtered, 0, polyA5Hz, 24000, 48000) - .25 / std::abs (std::complex<double> (1 - omega * omega, 2 * omega))) < 1e-4, "voice filter matches the analytic state-variable response");
+    check (std::abs (windowedLevel (filtered, 0, polyA5Hz, 24000, 48000) - polySineLevel / std::abs (std::complex<double> (1 - omega * omega, 2 * omega))) < 1e-4, "voice filter matches the analytic state-variable response");
     const auto glide = play (with (Kind::polySynth, { { "osc1Shape", 3 }, { "osc2Level", 0 }, { "filterType", 0 }, { "ampAttack", 50 }, { "ampSustain", 1 }, { "velocityAmp", 0 },
                                                       { "voiceMode", 1 }, { "glideMs", 100 } }), { { 0, 0, 60, 127 }, { 24000, 0, 72, 127 } }, 96000);
-    check (windowedLevel (glide, 0, capturedHz (0x42b79244u), 72000, 96000) > .24 && windowedLevel (glide, 0, capturedHz (0x43379244u), 72000, 96000) < .01
-           && glide.getMagnitude (0, 24000, 480) > .24, "legato glides to the new key without restarting its attack");
+    check (windowedLevel (glide, 0, capturedHz (0x42b79244u), 72000, 96000) > .96 * polySineLevel && windowedLevel (glide, 0, capturedHz (0x43379244u), 72000, 96000) < .01
+           && glide.getMagnitude (0, 24000, 480) > .96 * polySineLevel, "legato glides to the new key without restarting its attack");
     const auto mono = play (with (Kind::polySynth, { { "osc1Shape", 3 }, { "osc2Level", 0 }, { "filterType", 0 }, { "ampAttack", 0 }, { "ampSustain", 1 }, { "velocityAmp", 0 }, { "voiceMode", 0 } }),
                             { { 0, 0, 60, 127 }, { 4800, 0, 64, 127 }, { 24000, 1, 64, 0 } }, 48000);
-    check (windowedLevel (mono, 0, capturedHz (0x4311aadeu), 4800, 24000) > .24 && windowedLevel (mono, 0, capturedHz (0x43379244u), 28800, 48000) > .24, "mono mode returns to the earlier held key");
+    check (windowedLevel (mono, 0, capturedHz (0x4311aadeu), 4800, 24000) > .96 * polySineLevel && windowedLevel (mono, 0, capturedHz (0x43379244u), 28800, 48000) > .96 * polySineLevel, "mono mode returns to the earlier held key");
     const auto pedal = play (pureSine(), { { 0, 2, 64, 127 }, { 0, 0, 69, 127 }, { 4800, 1, 69, 0 }, { 24000, 2, 64, 0 } }, 48000);
-    check (pedal.getMagnitude (0, 20000, 2400) > .24 && pedal.getMagnitude (0, 40000, 2400) < 1e-4, "sustain pedal holds a released key until the pedal lifts");
+    check (pedal.getMagnitude (0, 20000, 2400) > .96 * polySineLevel && pedal.getMagnitude (0, 40000, 2400) < 1e-4, "sustain pedal holds a released key until the pedal lifts");
     const auto bent = play (pureSine(), { { 0, 3, 16383, 0 }, { 0, 0, 69, 127 } }, 24000);
-    check (std::abs (windowedLevel (bent, 0, capturedHz (0x42c26745u), 0, 24000) - .25) < 2e-3, "maximum wheel bends by the two-semitone default range");
+    check (std::abs (windowedLevel (bent, 0, capturedHz (0x42c26745u), 0, 24000) - polySineLevel) < 2e-3, "maximum wheel bends by the two-semitone default range");
     const auto tremolo = play (with (Kind::polySynth, { { "osc1Shape", 3 }, { "osc2Level", 0 }, { "filterType", 0 }, { "ampAttack", 0 }, { "ampSustain", 1 }, { "velocityAmp", 0 },
                                                         { "lfoAmp", 1 }, { "lfoRateHz", 5 } }), { { 0, 0, 69, 127 } }, 9600);
-    check (maxError (tremolo, [] (int, int n) { return .25 * std::sin (2 * pi * polyA4Hz * n / rate) * (1 + std::sin (2 * pi * 5 * n / rate)) / 2; }, 0, 9600) < 3e-6, "LFO tremolo follows its closed form");
+    check (maxError (tremolo, [&] (int c, int n) { return sine.getSample (c, n) * (1 + std::sin (2 * pi * 5 * n / rate)) / 2; }, 0, 9600) < 3e-6, "LFO tremolo follows its closed form");
     const std::vector<Event> phrase { { 0, 0, 60, 100 }, { 700, 0, 64, 90 }, { 3000, 1, 60, 0 }, { 4100, 3, 12000, 0 }, { 6000, 1, 64, 0 } };
     check (identical (play (defaultEffectSettings (Kind::polySynth), phrase, 12000, 1), play (defaultEffectSettings (Kind::polySynth), phrase, 12000, 509)), "render is independent of block size");
 }
@@ -309,8 +401,15 @@ void checkLayerPitches (const Settings& s, std::initializer_list<int> pitchSteps
         for (int channel = 0; channel < 2; ++channel)
         {
             const auto gain = count == 1 ? .25 : .25 * std::sqrt ((1 + (channel == 0 ? -pan : pan)) / (2 * count));
+            instruments::vco::SineSource source;
+            instruments::vco::SinePitchClock pitchClock;
+            pitchClock.reset (std::bit_cast<float> (std::uint32_t { 0x43379244 }));
             for (int n = 0; n < expected.getNumSamples(); ++n)
-                expected.addSample (channel, n, gain * std::sin (2 * pi * frequency * n / rate));
+            {
+                const auto sample = s.kind == Kind::polySynth ? source.next (pitchClock.advance (std::bit_cast<float> (periods.at (static_cast<size_t> (step + 1)))))
+                                                              : std::sin (2 * pi * frequency * n / rate);
+                expected.addSample (channel, n, gain * sample);
+            }
         }
         ++index;
     }
@@ -755,12 +854,12 @@ void smartSlotPlayback()
                                            { 6000, 1, 69, 0 }, { 9600, 0, 69, 127 } }, 19200);
     for (int c = 0; c < 2; ++c)
     {
-        check (amplitudeAt (byRelease, c, 110, 9600, 19200) > .12
+        check (amplitudeAt (byRelease, c, 110, 9600, 19200) > .48 * polySineLevel
                && amplitudeAt (byRelease, c, 440, 9600, 19200) < .004
-               && amplitudeAt (byRelease, c, 880, 9600, 19200) > .2,
+               && amplitudeAt (byRelease, c, 880, 9600, 19200) > .8 * polySineLevel,
                "new pitch takes the earliest released slot and preserves the more recent tail");
-        check (amplitudeAt (byIdentity, c, 110, 9600, 19200) > .1
-               && amplitudeAt (byIdentity, c, 440, 9600, 19200) > .2,
+        check (amplitudeAt (byIdentity, c, 110, 9600, 19200) > .4 * polySineLevel
+               && amplitudeAt (byIdentity, c, 440, 9600, 19200) > .8 * polySineLevel,
                "re-pressing a released key reuses its slot and preserves the other key's tail");
     }
 }
@@ -796,7 +895,7 @@ void monoPriorityPlayback()
                     {
                         const int start = static_cast<int> (n) * window;
                         const auto level = amplitudeAt (out, channel, hz (key), start, start + window);
-                        matches = matches && (key == sounding[i][n] ? level > .24 : level < .002);
+                        matches = matches && (key == sounding[i][n] ? level > .96 * polySineLevel : level < .022 * polySineLevel);
                     }
                 matches = matches && out.getMagnitude (channel, 7 * window + 1000, 3000) < 1e-6f;
             }
@@ -893,7 +992,7 @@ void monoPriorityTransitions()
         const int winning = mode == 0 ? 81 : 45, suppressed = mode == 0 ? 45 : 81;
         const auto sound = play (patch, { { 0, 0, 57, 24 }, { window, 0, winning, 110 },
                                          { 2 * window, 0, suppressed, 70 }, { 3 * window, 1, winning, 10 } }, 4 * window);
-        check (std::abs (windowedLevel (sound, 0, polyA3Hz, 3 * window, 4 * window) - .25 * 70 / 127.0) < 1e-5,
+        check (std::abs (windowedLevel (sound, 0, polyA3Hz, 3 * window, 4 * window) - polySineLevel * 70 / 127.0) < 1e-5,
                "a resumed mono note uses the most recent attack velocity, including a suppressed key");
     }
     patch.values[priority] = 2;
@@ -903,7 +1002,7 @@ void monoPriorityTransitions()
         const auto sound = play (patch, { { 0, 0, 45, 127, 1 }, { window, 0, 57, 127, 2 },
                                          { 2 * window, 0, 69, 127, 2 }, { 3 * window, 2, controller, 0, 2 },
                                          { 4 * window, 1, 45, 10, 1 } }, 5 * window);
-        check (amplitudeAt (sound, 0, 110, 3 * window, 4 * window) > .24
+        check (amplitudeAt (sound, 0, 110, 3 * window, 4 * window) > .96 * polySineLevel
                && sound.getMagnitude (0, 4 * window + 1000, 3000) < 1e-6,
                "channel-specific panic restores the other held channel and clears the addressed channel");
     }
@@ -920,7 +1019,7 @@ void monoPriorityTransitions()
     patch.values[priority] = 0;
     dsp.configure (patch);
     render (2 * window);
-    check (amplitudeAt (output, 0, 440, window, 2 * window) > .24 && output.getMagnitude (0, 2 * window + 1000, 3000) < 1e-6,
+    check (amplitudeAt (output, 0, 440, window, 2 * window) > .96 * polySineLevel && output.getMagnitude (0, 2 * window + 1000, 3000) < 1e-6,
            "changing the mono priority flushes the held note while repeating the setting preserves it");
 }
 
@@ -1100,7 +1199,8 @@ void engineTests (const juce::File& root)
     ok (s.setNativeEffectSettings (snapshot.tracks.back().instrument.id, pureSine()), "configure a sine voice");
     ok (s.exportWav (native, 48000, 24, .5), "render Poly Synth");
     const auto rendered = read (native);
-    check (maxError (rendered, [] (int, int n) { return .25 * std::sin (2 * pi * polyA4Hz * n / rate); }, 0, 23900) < 2e-6, "engine render matches the closed-form sine sample for sample");
+    const auto directA4 = play (pureSine(), { { 0, 0, 69, 127 } }, 24000);
+    check (maxError (rendered, [&] (int c, int n) { return directA4.getSample (c, n); }, 0, 23900) < 2e-7, "engine render reproduces the direct Poly Synth samples");
     const auto history = s.canUndo(); ok (s.setTrackInstrument (trackId, Kind::polySynth), "re-choosing the same instrument is a no-op");
     check (history == s.canUndo() && ! s.canRedo(), "no-op instrument choice leaves history unchanged");
     s.undo(); s.undo(); ok (s.exportWav (other, 48000, 24, .5), "render after undoing the instrument change");
@@ -1116,7 +1216,8 @@ void engineTests (const juce::File& root)
            "instrument changes keep MIDI effects before and audio devices after the instrument");
     ok (s.setNativeEffectSettings (snapshot.tracks.back().instrument.id, pureSine()), "configure the new instance");
     ok (s.exportWav (other, 48000, 24, .5), "render through the MIDI effect");
-    check (maxError (read (other), [] (int, int n) { return .25 * std::sin (2 * pi * polyA3Hz * n / rate); }, 0, 23900) < 2e-6, "MIDI effects feed the native instrument");
+    const auto directA3 = play (pureSine(), { { 0, 0, 57, 127 } }, 24000);
+    check (maxError (read (other), [&] (int c, int n) { return directA3.getSample (c, n); }, 0, 23900) < 2e-7, "MIDI effects feed the native instrument");
     const auto project = root.getChildFile ("instrument.halftrack"); ok (s.saveProject (project), "save instrument project"); ok (s.loadProject (project), "reopen instrument project");
     snapshot = s.snapshot();
     check (snapshot.tracks.back().instrument.effect.kind == Kind::polySynth && snapshot.tracks.back().instrument.effect.values == pureSine().values, "instrument and settings reopen");
@@ -1207,7 +1308,7 @@ int runInstrumentsTests (const juce::File& artifacts)
     try
     {
         const auto root = artifacts.getChildFile ("instruments-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
-        capturedOscillatorPeriods(); measuredOscillatorNotes(); polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();
+        capturedOscillatorPeriods(); capturedSineWaves(); measuredOscillatorNotes(); polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();
         capturedNoiseSamples(); polyNoisePlayback(); capturedNoiseColorSteps(); polyNoiseColorEdits();
         normalizedNoiseColor(); noiseColorProject (root); capturedMonoNoteChanges(); monoPriorityPlayback();
         monoPriorityTransitions(); monoPriorityProject (root);
