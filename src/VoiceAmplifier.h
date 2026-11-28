@@ -20,15 +20,38 @@ inline float controlScalar (float position) noexcept
     const float u = std::fmax (0.0f, std::fmin (position, 1.0f));
     return u <= 0.5f ? 128.0f * u : std::fma (126.0f, u, 1.0f);
 }
+
+inline float exponentialLevel (float position, float logRatio, float ratio, float span) noexcept
+{
+    const float exponent = (controlScalar (position) * (1.0f / 127.0f)) * logRatio;
+    const float fraction = (std::exp (exponent) - 1.0f) / (ratio - 1.0f);
+    return std::fma (span, fraction, 0.01f);
+}
 }
 
-// These two functions convert the saved knob positions to physical values.
+// The source level and the amplifier level have the same lower bound but
+// different upper bounds. The source gain is applied before the voice filter.
+inline float oscillatorLevelFromNormalized (float position) noexcept
+{
+    constexpr auto log300 = std::bit_cast<float> (std::uint32_t { 0x40b68563 });
+    return detail::exponentialLevel (position, log300, 300.0f, 2.99f);
+}
+
 inline float levelFromNormalized (float position) noexcept
 {
     constexpr auto log200 = std::bit_cast<float> (std::uint32_t { 0x40a98bd1 });
-    const float exponent = (detail::controlScalar (position) * (1.0f / 127.0f)) * log200;
-    const float fraction = (std::exp (exponent) - 1.0f) / 199.0f;
-    return std::fma (1.99f, fraction, 0.01f);
+    return detail::exponentialLevel (position, log200, 200.0f, 1.99f);
+}
+
+// The stereo output gain follows voice summing. Its middle controller step
+// holds exactly half gain throughout the interval [64, 65).
+inline float masterLevelFromNormalized (float position) noexcept
+{
+    const float scalar = detail::controlScalar (position);
+    if (scalar >= 64.0f && scalar < 65.0f)
+        return 0.5f;
+    const float amount = scalar * (1.0f / 127.0f);
+    return 2.0f * (amount * amount);
 }
 
 inline float panFromNormalized (float position) noexcept
