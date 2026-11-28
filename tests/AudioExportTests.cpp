@@ -172,6 +172,58 @@ void pcmQuantization (const juce::File& root, int bits)
     }
 }
 
+void pairedDitherExports (const juce::File& root)
+{
+    constexpr int rate = 48000, frames = 8 * rate;
+    juce::AudioBuffer<float> source (2, frames);
+    for (int frame = 0; frame < frames; ++frame)
+    {
+        const auto phase = 2.0 * juce::MathConstants<double>::pi * 997 * frame / rate;
+        const float level = static_cast<float> (std::round (4194304.0 * std::sin (phase))) / 8388608.0f;
+        for (int ch = 0; ch < 2; ++ch) source.setSample (ch, frame, level);
+    }
+    const auto input = root.getChildFile ("paired-dither-input.wav");
+    writeFloat (input, source);
+    Session session (false);
+    ok (session.importAudio (input, 0), "import the generated paired dither tone");
+    const auto clip = session.snapshot().tracks.at (0).clips.at (0).id;
+    ok (session.setAudioClipWarp (clip, {}), "use the original sample clock");
+    ok (session.setAudioClipSettings (clip, {}), "render the tone at unity including clip edges");
+
+    using Dither = Session::ExportDither;
+    struct Capture { Dither mode; int depth; std::uint32_t hostSeed; bool range; const char* pcmHash; };
+    // The first 128 frames identify each capture's noise phase. Its remaining 383,872 frames
+    // independently test the prediction. The process seed gives that phase to the real writer.
+    const Capture captures[] {
+        { Dither::rectangular, 16, 1062063850u, false, "3df66e92f76345e348ef9f34c6d6826e7b13f7c75fe805a8d9ff5a580e791dfb" },
+        { Dither::triangular,  16, 1557794411u, true,  "dffba4f70b3e9b0a73e122520418e7c445e0126e2c05220c3b5de1cf12fee2b1" },
+        { Dither::rectangular, 24, 1990752343u, true,  "c11a3a7f77e28d47e23b15ec4ad89762d93fe08a922716445d64794ec290941b" },
+        { Dither::triangular,  24, 735788249u,  false, "33f11b77698d228e382659d96aad2afea05c324352d24034a9d7fc2abdcc0421" }
+    };
+    const auto output = root.getChildFile ("paired-dither-output.wav");
+    for (const auto& capture : captures)
+    {
+        Session::AudioExportSettings settings;
+        settings.dither = capture.mode;
+        settings.bitDepth = capture.depth;
+        if (capture.range) settings.timeRange = juce::Range<double> (0, 8);
+        Session::seedColourGenerator (capture.hostSeed);
+        ok (session.exportAudio (output, settings), "render a seeded full or selected mix");
+        const auto result = read (output, Session::ExportFormat::wav, rate, capture.depth, frames);
+        juce::MemoryOutputStream pcm;
+        const auto scale = static_cast<float> (1 << (capture.depth - 1));
+        for (int frame = 0; frame < frames; ++frame)
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const auto word = static_cast<std::uint32_t> (static_cast<std::int32_t> (result.getSample (ch, frame) * scale));
+                for (int shift = 0; shift < capture.depth; shift += 8)
+                    pcm.writeByte (static_cast<char> ((word >> shift) & 0xffu));
+            }
+        check (juce::SHA256 (pcm.getData(), pcm.getDataSize()).toHexString() == capture.pcmHash,
+               "all 768,000 decoded samples match the captured dithered export");
+    }
+}
+
 void rangeExportTests (const juce::File& root, Session& session, const juce::AudioBuffer<float>& source, double masterGain)
 {
     using Format = Session::ExportFormat;
@@ -432,6 +484,7 @@ int runAudioExportTests (const juce::File& artifacts)
         ok (ditherTest::checkDither(), "seeded dither matches 28,784 reference floats and 21,588 mono/stereo signed PCM samples across block sizes");
         pcmQuantization (root, 16);
         pcmQuantization (root, 24);
+        pairedDitherExports (root);
         rangeExportTests (root, session, source, gain);
         rangeHistoryTests (root);
         ok (runRangeExportTaskCancellationTests (root), "cancel deterministically during peak scan, between passes, and both output conversion modes");

@@ -21,4 +21,19 @@ A separate floating-point input visited 98 values per bit depth, including negat
 
 A second probe used the four neighboring representable floats on either side of selected integers and half steps. It covered 930 distinct inputs at 16 bits and 772 at 24 bits. The three formats again agreed on every sample. One subtlety matters near digital silence. If the scaled sample equals the closest float below 0.5, the original still writes +1. The corresponding negative input writes −1. Its signed half-step addition rounds in single precision before truncation. Conventional real-number rounding would miss 1,792 of the 768,000 channel samples in each probe export. The tests pin the observed codes for every unique input and exercise them in actual full and selected exports. The PCM16 and PCM24 edge-file hashes are `42926b6edc072d03a61c095963e7da63b7feee89557a63935dff398bc0508b46` and `96685d470cbc533d1901c8b835050ae3e13f013f45d504b9768025f98a6626c5`.
 
-The native crossfade test checks the gain threshold, a real floating-point render, both channel outputs and the unassigned case. The export tests cover full and selected renders at the sampled word depths. The host comparison does not establish all crossfader curves, moving controls, other sample rates, dither or audio-interface output. [Crossfader behavior](crossfader-contract.md) · [Render setup](../../tests/CrossfadeRenderFixture.cpp) · [Integer export tests](../../tests/AudioExportTests.cpp)
+The native crossfade test checks the gain threshold, a real floating-point render, both channel outputs and the unassigned case. The export tests cover full and selected renders at the sampled word depths. The mixer comparison covers fixed settings at 48 kHz. Other crossfader curves, moving controls and physical interface output need their own measurements. [Crossfader behavior](crossfader-contract.md) · [Render setup](../../tests/CrossfadeRenderFixture.cpp) · [Integer export tests](../../tests/AudioExportTests.cpp)
+
+## Dither
+
+The export menu offers No Dither, Rectangular and Triangular. The final integer writer adds the selected noise after resampling, normalization and mono mixing. It uses the same sequence for successive left and right samples. An ordinary new export starts from a fresh process-generated seed. Selecting either measured shape for 32-bit floating-point WAV leaves the audio unchanged, as confirmed by the original app. Noise-shaped modes remain unimplemented.
+
+The original recorder's 16- and 24-bit methods dispatch through `0x101fa6c1c` in the main ARM64 image. The two ordinary shapes use the methods at `0x101fa6e84`, `0x101fa6ec4`, `0x101fa6f20` and `0x101fa6f7c`. Original instruction execution covered 56 settings, 28,784 floating outputs, 14,392 sequence states and 21,588 stored values, including one- and two-channel configurations. The separate native host comparison used the eight-second generated 997 Hz tone. For each file, the first 128 stereo frames uniquely identified the dither sequence phase. The remaining 383,872 frames independently tested it.
+
+| Original GUI export | SHA-256 of the decoded PCM |
+| --- | --- |
+| Rectangular, 16 bits | `3df66e92f76345e348ef9f34c6d6826e7b13f7c75fe805a8d9ff5a580e791dfb` |
+| Triangular, 16 bits | `dffba4f70b3e9b0a73e122520418e7c445e0126e2c05220c3b5de1cf12fee2b1` |
+| Rectangular, 24 bits | `c11a3a7f77e28d47e23b15ec4ad89762d93fe08a922716445d64794ec290941b` |
+| Triangular, 24 bits | `33f11b77698d228e382659d96aad2afea05c324352d24034a9d7fc2abdcc0421` |
+
+With each starting phase fixed, Halftrack's normal full-project or selection exporter reproduced all four files exactly, including 3,070,976 channel samples held out from phase identification. New unseeded exports can differ at the level of the dither. The native export window tests also exercise the default, option names, selection transfer and floating-point behavior. [Noise generator](../../src/PcmDither.h) · [Seeded writer tests](../../tests/PcmDitherTests.h)

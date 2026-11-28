@@ -19004,10 +19004,12 @@ private:
             getComboBoxComponent ("sample-rate")->setSelectedItemIndex (1, juce::dontSendNotification);
             addComboBox ("bit-depth", { "16-bit", "24-bit", "32-bit" }, {});
             getComboBoxComponent ("bit-depth")->setSelectedItemIndex (1, juce::dontSendNotification);
+            addComboBox ("dither", { "No Dither", "Rectangular", "Triangular" }, {});
+            getComboBoxComponent ("dither")->setDescription ("Adds low-level noise when converting to 16-bit or 24-bit audio. Floating-point WAV keeps the mix unchanged.");
             addComboBox ("effect-tail", { "0 seconds (none)", "1 second", "2 seconds", "5 seconds", "10 seconds", "30 seconds", "60 seconds" }, {});
             getComboBoxComponent ("effect-tail")->setSelectedItemIndex (2, juce::dontSendNotification);
             // Create Video, after the reference: a movie of the video clip's picture with the exported sound.
-            addComboBox ("video", { "Audio only", "Create Video (the video clip's picture with this sound)" }, {});
+            addComboBox ("video", { "Audio only", "Create video with exported audio" }, {});
             getComboBoxComponent ("video")->setEnabled (hasVideo);
             getComboBoxComponent ("video")->setDescription (hasVideo ? "Also write a QuickTime movie beside the audio: the picture of the video clip under the export's start, with the exported sound."
                                                                      : "Create Video needs a video clip in the Arrangement.");
@@ -19015,14 +19017,14 @@ private:
             addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
             error.setName ("Export validation"); error.setColour (juce::Label::textColourId, orange);
             error.setJustificationType (juce::Justification::centredLeft); addAndMakeVisible (error);
-            const juce::StringArray order { "range", "rendered", "range-start", "range-end", "format", "channels", "sample-rate", "bit-depth", "normalization", "effect-tail", "video" };
-            const juce::StringArray titles { "Export range", "Rendered track", "Start in seconds", "End in seconds", "File format", "Output channels", "Sample rate", "Bit depth", "Normalize exported peak", "Extra reverb and delay tail", "Video" };
+            const juce::StringArray order { "range", "rendered", "range-start", "range-end", "format", "channels", "sample-rate", "bit-depth", "normalization", "dither", "effect-tail", "video" };
+            const juce::StringArray titles { "Export range", "Rendered track", "Start in seconds", "End in seconds", "File format", "Output channels", "Sample rate", "Bit depth", "Normalize exported peak", "Dither", "Extra reverb and delay tail", "Video" };
             getComboBoxComponent ("rendered")->setDescription ("Export the Main mix, or every track, group and return to its own file in a folder.");
             for (int i = 0; i < order.size(); ++i)
                 if (auto* control = controlNamed (order[i])) { control->setExplicitFocusOrder (i + 1); control->setTitle (titles[i]); }
             getComboBoxComponent ("range")->setDescription ("Export the entire arrangement, captured loop endpoints, or a custom time interval.");
             getTextEditor ("range-end")->setDescription ("End time, up to 172800 seconds. Selected ranges add no extra tail.");
-            getButton (0)->setExplicitFocusOrder (12); getButton (1)->setExplicitFocusOrder (13);
+            getButton (0)->setExplicitFocusOrder (order.size() + 1); getButton (1)->setExplicitFocusOrder (order.size() + 2);
             getComboBoxComponent ("range")->onChange = [this] { updateRangeControls(); };
             getComboBoxComponent ("format")->onChange = [this]
             {
@@ -19050,7 +19052,7 @@ private:
             label ("range", "Export range"); label ("rendered", "Rendered track"); label ("range-start", "Start (seconds)"); label ("range-end", "End (seconds)");
             label ("format", "File format"); label ("channels", "Output channels"); label ("sample-rate", "Sample rate");
             label ("bit-depth", "Bit depth"); label ("normalization", "Normalize exported peak"); label ("effect-tail", "Extra reverb / delay tail");
-            label ("video", "Video");
+            label ("dither", "Dither"); label ("video", "Video");
             const auto range = getComboBoxComponent ("range")->getSelectedItemIndex();
             g.drawFittedText (range == 0 ? "Extra tail time is added after the arrangement ends."
                 : range == 1 ? "Uses the loop endpoints captured when this window opened. No extra tail is added."
@@ -19065,13 +19067,13 @@ private:
         void layoutControls()
         {
             const auto width = getWidth(); const int half = (width - 60) / 2;
-            auto place = [&] (const char* name, int column, int y, bool full = false)
-            { if (auto* control = controlNamed (name)) control->setBounds (20 + column * (half + 20), y, full ? width - 40 : half, 28); };
+            auto place = [&] (const char* name, int column, int y)
+            { if (auto* control = controlNamed (name)) control->setBounds (20 + column * (half + 20), y, half, 28); };
             place ("range", 0, 120); place ("rendered", 1, 120); place ("range-start", 0, 182); place ("range-end", 1, 182);
             place ("format", 0, 278); place ("channels", 1, 278);
             place ("sample-rate", 0, 338); place ("bit-depth", 1, 338);
-            place ("normalization", 0, 398); place ("effect-tail", 1, 398);
-            place ("video", 0, 458, true);
+            place ("normalization", 0, 398); place ("dither", 1, 398);
+            place ("effect-tail", 0, 458); place ("video", 1, 458);
             error.setBounds (20, 498, width - 40, 49);
             if (getNumButtons() >= 2)
             {
@@ -19123,6 +19125,7 @@ private:
         settings.format = static_cast<Session::ExportFormat> (juce::jlimit (0, 2, dialog.getComboBoxComponent ("format")->getSelectedItemIndex()));
         settings.sampleRate = rates[juce::jlimit (0, 4, dialog.getComboBoxComponent ("sample-rate")->getSelectedItemIndex())];
         settings.bitDepth = depths[juce::jlimit (0, 2, dialog.getComboBoxComponent ("bit-depth")->getSelectedItemIndex())];
+        settings.dither = static_cast<Session::ExportDither> (dialog.getComboBoxComponent ("dither")->getSelectedItemIndex());
         settings.tailSeconds = tails[juce::jlimit (0, 6, dialog.getComboBoxComponent ("effect-tail")->getSelectedItemIndex())];
         settings.mono = dialog.getComboBoxComponent ("channels")->getSelectedItemIndex() == 1;
         const auto normalization = dialog.getComboBoxComponent ("normalization")->getSelectedItemIndex();
@@ -21508,6 +21511,17 @@ void MainComponent::Impl::runExportInteractionChecks (const juce::File& audioFix
     auto* format = dialog->getComboBoxComponent ("format"); auto* depth = dialog->getComboBoxComponent ("bit-depth");
     check (format->getNumItems() == 3 && dialog->getComboBoxComponent ("channels")->getNumItems() == 2
         && dialog->getComboBoxComponent ("normalization")->getNumItems() == 4, "format, channels and peak options remain available");
+    auto* dither = dialog->getComboBoxComponent ("dither");
+    check (dither->getTitle() == "Dither" && dither->getNumItems() == 3 && settings.dither == Session::ExportDither::none,
+           "integer export defaults to no dither and exposes both measured choices");
+    dither->setSelectedId (2, juce::sendNotificationSync);
+    check (readAudioExportSettings (*dialog, settings).wasOk() && settings.dither == Session::ExportDither::rectangular,
+           "the export dialog passes rectangular dither to the audio engine");
+    dither->setSelectedId (3, juce::sendNotificationSync);
+    depth->setSelectedId (3, juce::sendNotificationSync);
+    check (dither->isEnabled() && readAudioExportSettings (*dialog, settings).wasOk() && settings.bitDepth == 32
+           && settings.dither == Session::ExportDither::triangular, "float export retains the user's dither selection");
+    dither->setSelectedId (1, juce::sendNotificationSync);
     depth->setSelectedId (3, juce::dontSendNotification); format->setSelectedId (2, juce::sendNotificationSync);
     check (! depth->isItemEnabled (3) && depth->getSelectedId() == 2, "AIFF changes unsupported 32-bit WAV depth to 24-bit");
     format->setSelectedId (3, juce::sendNotificationSync); check (! depth->isItemEnabled (3), "FLAC disables unsupported 32-bit output");
