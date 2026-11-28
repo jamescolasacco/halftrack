@@ -1,4 +1,5 @@
 #include "NativeEffects.h"
+#include "MonoKeyPriority.h"
 #include "SmartVoicing.h"
 #include "NoiseSource.h"
 #include "NoiseColorReference.h"
@@ -51,7 +52,7 @@ Settings pureSine (Kind kind = Kind::polySynth)
         return with (kind, { { "filterType", 0 }, { "ampAttack", 0 }, { "ampSustain", 1 }, { "velocityAmp", 0 } });
     return with (kind, { { "osc1Shape", 3 }, { "osc2Level", 0 }, { "filterType", 0 }, { "ampAttack", 0 }, { "ampSustain", 1 }, { "velocityAmp", 0 } });
 }
-struct Event { int sample; int type; int a, b; }; // type 0 on, 1 off, 2 controller, 3 wheel
+struct Event { int sample; int type; int a, b; int channel = 1; }; // type 0 on, 1 off, 2 controller, 3 wheel
 juce::AudioBuffer<float> play (const Settings& s, const std::vector<Event>& events, int frames, int block = 256)
 {
     InstrumentDSP dsp; dsp.prepare (rate, s.kind); dsp.configure (s);
@@ -64,10 +65,10 @@ juce::AudioBuffer<float> play (const Settings& s, const std::vector<Event>& even
         {
             const auto& e = events[next++];
             dsp.render (out.getWritePointer (0, position), out.getWritePointer (1, position), e.sample - position); position = e.sample;
-            if (e.type == 0) dsp.noteOn (1, e.a, e.b / 127.0f);
-            else if (e.type == 1) dsp.noteOff (1, e.a);
-            else if (e.type == 2) dsp.controlChange (1, e.a, e.b);
-            else dsp.pitchWheel (1, e.a);
+            if (e.type == 0) dsp.noteOn (e.channel, e.a, e.b / 127.0f);
+            else if (e.type == 1) dsp.noteOff (e.channel, e.a);
+            else if (e.type == 2) dsp.controlChange (e.channel, e.a, e.b);
+            else dsp.pitchWheel (e.channel, e.a);
         }
         dsp.render (out.getWritePointer (0, position), out.getWritePointer (1, position), end - position);
     }
@@ -698,6 +699,120 @@ void monoPriorityPlayback()
     check (identical (high, play (poly, phrase, 8 * window)), "mono key priority leaves a multi-voice chord unchanged");
 }
 
+void capturedMonoNoteChanges()
+{
+    using Priority = instruments::MonoKeyPriority;
+    const auto record = [] (juce::MemoryBlock& bytes, std::span<const Event> events)
+    {
+        for (const auto mode : { Priority::Mode::high, Priority::Mode::low, Priority::Mode::last })
+        {
+            Priority state;
+            for (const auto& e : events)
+            {
+                const Priority::Key key { e.channel, e.a };
+                const auto change = e.type == 0 ? state.press (mode, key, e.b / 127.f) : state.lift (mode, key);
+                const std::array<int, 5> fields { change.stopped.channel, change.stopped.note, change.started.channel,
+                                                 change.started.note, static_cast<int> (std::lround (127 * change.velocity)) };
+                for (int field : fields)
+                {
+                    const auto byte = static_cast<std::uint8_t> (field);
+                    bytes.append (&byte, 1);
+                }
+            }
+        }
+    };
+    juce::MemoryBlock histories, ties, overflow;
+    constexpr std::array vocabulary { Event { 0, 0, 57, 41, 2 }, Event { 0, 0, 68, 81, 3 },
+                                      Event { 0, 1, 57, 17, 2 }, Event { 0, 1, 68, 21, 3 } };
+    for (int pattern = 0; pattern < 256; ++pattern)
+    {
+        std::array<Event, 4> phrase;
+        for (int i = 0; i < 4; ++i)
+            phrase[static_cast<size_t> (i)] = vocabulary[static_cast<size_t> ((pattern >> (6 - 2 * i)) & 3)];
+        record (histories, phrase);
+    }
+    constexpr std::array pitches { 60, 60, 63 };
+    constexpr std::array channels { 2, 3, 1 };
+    std::array order { 0, 1, 2 };
+    do
+    {
+        std::array release { 0, 1, 2 };
+        do
+        {
+            std::vector<Event> phrase;
+            for (auto i : order) phrase.push_back ({ 0, 0, pitches[i], 45 + i * 27, channels[i] });
+            for (auto i : release) phrase.push_back ({ 0, 1, pitches[i], 10 + i * 7, channels[i] });
+            record (ties, phrase);
+        } while (std::next_permutation (release.begin(), release.end()));
+    } while (std::next_permutation (order.begin(), order.end()));
+    for (bool descending : { false, true })
+    {
+        std::vector<Event> phrase;
+        for (int i = 0; i < 19; ++i)
+        {
+            const int note = descending ? 58 - i : 40 + i;
+            phrase.push_back ({ 0, 0, note, 30 + note % 50, 1 + note % 3 });
+        }
+        for (int i = 0; i < 19; ++i)
+        {
+            const int note = descending ? 40 + i : 58 - i;
+            phrase.push_back ({ 0, 1, note, 55, 1 + note % 3 });
+        }
+        record (overflow, phrase);
+    }
+    check (juce::SHA256 (histories).toHexString() == "0ce89f350818f009896c27070f33af49d88de75c5adc97e817f28941a4fcca52",
+           "3,072 captured mono note changes agree across repeated notes and stray releases");
+    check (juce::SHA256 (ties).toHexString() == "111cf758bf719e3ced867d6aca7e0d1aad8b88af5bf0cdc4da286c60f7bf2ef5",
+           "648 captured equal-pitch transitions agree across MIDI channels and press/release order");
+    check (juce::SHA256 (overflow).toHexString() == "8590b022e358901ca1814ce11bc99db1ad6b36477d155230691f4f50b11c0a69",
+           "228 captured note changes agree when the sixteen-key memory overflows");
+}
+
+void monoPriorityTransitions()
+{
+    auto patch = pureSine();
+    patch.values[instruments::poly::voiceMode] = 0;
+    patch.values[instruments::poly::ampRelease] = 1;
+    patch.values[instruments::poly::velocityAmp] = 1;
+    const auto priority = static_cast<size_t> (effectParameterIndex (Kind::polySynth, "keyPriority"));
+    constexpr int window = 4800;
+    for (int mode : { 0, 1 })
+    {
+        patch.values[priority] = static_cast<float> (mode);
+        const int winning = mode == 0 ? 81 : 45, suppressed = mode == 0 ? 45 : 81;
+        const auto sound = play (patch, { { 0, 0, 57, 24 }, { window, 0, winning, 110 },
+                                         { 2 * window, 0, suppressed, 70 }, { 3 * window, 1, winning, 10 } }, 4 * window);
+        check (std::abs (amplitudeAt (sound, 0, 220, 3 * window, 4 * window) - .25 * 70 / 127.0) < 1e-5,
+               "a resumed mono note uses the most recent attack velocity, including a suppressed key");
+    }
+    patch.values[priority] = 2;
+    patch.values[instruments::poly::velocityAmp] = 0;
+    for (int controller : { 120, 123 })
+    {
+        const auto sound = play (patch, { { 0, 0, 45, 127, 1 }, { window, 0, 57, 127, 2 },
+                                         { 2 * window, 0, 69, 127, 2 }, { 3 * window, 2, controller, 0, 2 },
+                                         { 4 * window, 1, 45, 10, 1 } }, 5 * window);
+        check (amplitudeAt (sound, 0, 110, 3 * window, 4 * window) > .24
+               && sound.getMagnitude (0, 4 * window + 1000, 3000) < 1e-6,
+               "channel-specific panic restores the other held channel and clears the addressed channel");
+    }
+    InstrumentDSP dsp;
+    dsp.prepare (rate, patch.kind);
+    dsp.configure (patch);
+    dsp.noteOn (1, 69, 1);
+    juce::AudioBuffer<float> output (2, 3 * window);
+    output.clear();
+    const auto render = [&] (int at) { dsp.render (output.getWritePointer (0, at), output.getWritePointer (1, at), window); };
+    render (0);
+    dsp.configure (patch);
+    render (window);
+    patch.values[priority] = 0;
+    dsp.configure (patch);
+    render (2 * window);
+    check (amplitudeAt (output, 0, 440, window, 2 * window) > .24 && output.getMagnitude (0, 2 * window + 1000, 3000) < 1e-6,
+           "changing the mono priority flushes the held note while repeating the setting preserves it");
+}
+
 void monoPriorityProject (const juce::File& root)
 {
     Session session (false);
@@ -968,7 +1083,8 @@ int runInstrumentsTests (const juce::File& artifacts)
         const auto root = artifacts.getChildFile ("instruments-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
         polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();
         capturedNoiseSamples(); polyNoisePlayback(); capturedNoiseColorSteps(); polyNoiseColorEdits();
-        normalizedNoiseColor(); noiseColorProject (root); monoPriorityPlayback(); monoPriorityProject (root);
+        normalizedNoiseColor(); noiseColorProject (root); capturedMonoNoteChanges(); monoPriorityPlayback();
+        monoPriorityTransitions(); monoPriorityProject (root);
         fmTests(); drumTests(); wavetableTests(); engineTests (root);
         std::cout << "Instruments passed: " << root.getFullPathName() << std::endl; return 0;
     }
