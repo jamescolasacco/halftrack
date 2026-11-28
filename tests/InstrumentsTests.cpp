@@ -1034,7 +1034,7 @@ void engineTests (const juce::File& root)
     check (! drums.snapshot().tracks.back().instrument.isNativeEffect, "built-in synth is restored");
 }
 }
-int renderPolySineFixture (const juce::File& directory)
+int renderPolySineFixture (const juce::File& directory, bool pitchSweep)
 {
     try
     {
@@ -1059,18 +1059,33 @@ int renderPolySineFixture (const juce::File& directory)
                 { "ampSustain", 1 }, { "ampRelease", 1 }, { "volumeDb", 0 } });
         ok (session.setNativeEffectSettings (session.snapshot().tracks.back().instrument.id, synth), "configure single oscillator and low-pass filter");
         ok (session.addMidiClip (id, 0, 16), "add four-bar clip");
-        ok (session.addMidiNote (session.snapshot().tracks.back().clips.at (0).id, 69, 2, 8, 1), "add A4 at beat two for eight beats");
+        const auto clip = session.snapshot().tracks.back().clips.at (0).id;
+        constexpr std::array notes { 69, 57, 60, 61, 67, 81 };
+        if (pitchSweep)
+            for (size_t i = 0; i < notes.size(); ++i)
+                ok (session.addMidiNote (clip, notes[i], .5 + 2.5 * i, 2, 1), "add pitch fixture note " + juce::String (notes[i]));
+        else
+            ok (session.addMidiNote (clip, 69, 2, 8, 1), "add A4 at beat two for eight beats");
         Session::AudioExportSettings settings;
-        settings.sampleRate = rate;
         settings.bitDepth = 24;
         settings.timeRange = juce::Range<double> (0., 8.);
-        const auto file = directory.getChildFile ("Single-sine-halftrack.wav");
-        ok (session.exportAudio (file, settings), "export eight-second stereo WAV");
-        const auto signal = read (file);
-        check (signal.getNumSamples() == 384000 && signal.getMagnitude (0, 0, 40000) == 0
-               && signal.getMagnitude (0, 96000, 96000) > .05f && signal.getMagnitude (0, 288000, 48000) == 0,
-               "sine is audible during the note and silent before and after it");
-        std::cout << file.getFullPathName() << " (SHA-256 " << juce::SHA256 (file).toHexString() << ")" << std::endl;
+        for (int sampleRate : { 48000, 44100 })
+        {
+            if (! pitchSweep && sampleRate != 48000) continue;
+            settings.sampleRate = sampleRate;
+            const auto name = pitchSweep ? "Pitch-" + juce::String (sampleRate) + "-halftrack.wav" : "Single-sine-halftrack.wav";
+            const auto file = directory.getChildFile (name);
+            ok (session.exportAudio (file, settings), "export eight-second stereo WAV");
+            const auto signal = read (file);
+            check (signal.getNumSamples() == 8 * sampleRate && signal.getMagnitude (0, 0, sampleRate / 5) == 0
+                   && signal.getMagnitude (0, 31 * sampleRate / 4, sampleRate / 4) == 0, "fixture length and surrounding silence agree");
+            for (size_t i = 0; i < (pitchSweep ? notes.size() : 1u); ++i)
+            {
+                const int start = static_cast<int> ((pitchSweep ? .5 + 1.25 * i : 2.) * sampleRate);
+                check (signal.getMagnitude (0, start, sampleRate / 4) > .05f, "sine is audible in the note window");
+            }
+            std::cout << file.getFullPathName() << " (SHA-256 " << juce::SHA256 (file).toHexString() << ")" << std::endl;
+        }
         return 0;
     }
     catch (const std::exception& e) { std::cerr << "Sine fixture failed: " << e.what() << std::endl; return 1; }

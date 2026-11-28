@@ -35,7 +35,7 @@ int runClipActivationTests (const juce::File&);
 int runRealtimeTests();
 int runMidiEffectsTests (const juce::File&);
 int runInstrumentsTests (const juce::File&);
-int renderPolySineFixture (const juce::File& outputDirectory);
+int renderPolySineFixture (const juce::File& outputDirectory, bool pitchSweep);
 int runWarpTests (const juce::File&);
 int runLaunchModeTests (const juce::File&);
 int runSamplerTests (const juce::File&);
@@ -896,11 +896,12 @@ public:
         {
             if (i + 1 >= args.size())
             {
-                std::cerr << "Usage: --render-poly-sine-fixture <new-output-directory>" << std::endl;
+                std::cerr << "Usage: --render-poly-sine-fixture <new-output-directory> [--pitch-sweep]" << std::endl;
                 setApplicationReturnValue (2);
             }
             else
-                setApplicationReturnValue (renderPolySineFixture (juce::File::getCurrentWorkingDirectory().getChildFile (args[i + 1])));
+                setApplicationReturnValue (renderPolySineFixture (juce::File::getCurrentWorkingDirectory().getChildFile (args[i + 1]),
+                                                                  args.contains ("--pitch-sweep")));
             quit(); return;
         }
         if (args.contains ("--self-test-instruments"))
