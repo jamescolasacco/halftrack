@@ -1,5 +1,6 @@
 #include "Session.h"
 #include "NativeEffects.h"
+#include "PcmDitherTests.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <algorithm>
 #include <bit>
@@ -428,6 +429,7 @@ int runAudioExportTests (const juce::File& artifacts)
             && ! rejected.exists(), "invalid format, rate and tail reject before touching a destination");
         session.undo(); check (std::abs (session.snapshot().masterGainDb) < 1e-4, "export and rejected exports retain edit history");
         session.redo(); check (std::abs (session.snapshot().masterGainDb + 6) < 1e-4, "export retains redo");
+        ok (ditherTest::checkDither(), "seeded dither matches 28,784 reference floats and 21,588 mono/stereo signed PCM samples across block sizes");
         pcmQuantization (root, 16);
         pcmQuantization (root, 24);
         rangeExportTests (root, session, source, gain);
