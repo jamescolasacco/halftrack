@@ -519,12 +519,18 @@ void polyNoiseColorEdits()
            "audible cutoff ramps retain their clock and history across re-targets, repeated values, retrigger, and disabling");
 }
 
-void normalizedNoiseColor()
+std::vector<float> noiseColorPositions()
 {
-    const auto field = effectParameterIndex (Kind::polySynth, "noiseColorHz");
     std::vector<float> positions { -1.f, -.01f };
     for (int i = 0; i <= 1024; ++i) positions.push_back (i / 1024.f);
     positions.insert (positions.end(), { 1.01f, 2.f, std::nextafter (.5f, 0.f), std::nextafter (.5f, 1.f) });
+    return positions;
+}
+
+void normalizedNoiseColor()
+{
+    const auto field = effectParameterIndex (Kind::polySynth, "noiseColorHz");
+    const auto positions = noiseColorPositions();
     check (positions.size() == testdata::noiseColorHzBits.size(), "normalized noise color fixture is complete");
     std::uint32_t worstUlps = 0;
     float worstPosition = 0;
@@ -575,6 +581,17 @@ void noiseColorProject (const juce::File& root)
         }
         check (matches && slider->getTextFromValue (2500).containsIgnoreCase ("Hz"),
                "the editor uses the measured control curve and displays Hz");
+        juce::String labels;
+        for (const auto normalized : noiseColorPositions())
+        {
+            const auto hz = effectProportionToValue (Kind::polySynth, field, normalized);
+            labels << slider->getTextFromValue (hz) << '\n';
+        }
+        check (juce::SHA256 (labels.toRawUTF8(), labels.getNumBytesAsUTF8()).toHexString()
+                   == "8b0adb5e5a6f3368af3711653c2b96308f394be7ae0d37fe87e46e2f7bd4ac51",
+               "all 1,031 Noise Color labels preserve the captured rounding, units and spacing");
+        check (slider->getValueFromText ("1.25 kHz") == 1250 && slider->getValueFromText ("1250 Hz") == 1250,
+               "Noise Color accepts typed frequencies in Hz and kHz");
         slider->onDragStart();
         slider->setValue (slider->getValueFromText ("2500 Hz"), juce::sendNotificationSync);
         slider->onDragEnd();
