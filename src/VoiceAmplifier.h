@@ -1,0 +1,60 @@
+#pragma once
+
+#include "OscillatorSine.h"
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <cstdint>
+
+namespace halftrack::instruments::amplifier
+{
+struct Stereo
+{
+    float left, right;
+};
+
+namespace detail
+{
+inline float controlScalar (float position) noexcept
+{
+    const float u = std::fmax (0.0f, std::fmin (position, 1.0f));
+    return u <= 0.5f ? 128.0f * u : std::fma (126.0f, u, 1.0f);
+}
+}
+
+// These two functions convert the saved knob positions to physical values.
+inline float levelFromNormalized (float position) noexcept
+{
+    constexpr auto log200 = std::bit_cast<float> (std::uint32_t { 0x40a98bd1 });
+    const float exponent = (detail::controlScalar (position) * (1.0f / 127.0f)) * log200;
+    const float fraction = (std::exp (exponent) - 1.0f) / 199.0f;
+    return std::fma (1.99f, fraction, 0.01f);
+}
+
+inline float panFromNormalized (float position) noexcept
+{
+    const float scalar = detail::controlScalar (position);
+    if (scalar >= 63.9999f && scalar < 64.0001f)
+        return 0.5f;
+    return scalar * (1.0f / 127.0f);
+}
+
+// A quarter-cycle of the measured waveform sets each channel's settled gain.
+inline Stereo panGains (float level, float pan) noexcept
+{
+    const float rightPhase = std::clamp (pan, 0.0f, 1.0f) * 0.25f;
+    return { vco::sineWaveAtPhase (0.25f - rightPhase) * level,
+             vco::sineWaveAtPhase (rightPhase) * level };
+}
+
+inline Stereo apply (float input, float envelope, float envelopeDepth, Stereo gains,
+                     bool enabled = true) noexcept
+{
+    if (! enabled)
+        return {};
+
+    const float amplitude = std::fma (envelope, envelopeDepth, 1.0f - envelopeDepth);
+    const float sample = input * amplitude;
+    return { sample * gains.left, sample * gains.right };
+}
+}
