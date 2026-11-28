@@ -392,10 +392,10 @@ constexpr EffectParameter noteLengthFields[] {
 constexpr EffectParameter polySynthFields[] {
     { "osc1Shape", "Osc 1 shape", 0, 3, 0, 0, "", OSC_SHAPES }, { "osc1Octave", "Osc 1 octave", -3, 3, 0, 0, " oct", nullptr, true },
     { "osc1Semitone", "Osc 1 semitone", -12, 12, 0, 0, " st", nullptr, true }, { "osc1Detune", "Osc 1 detune", -50, 50, 0, 0, " ct" },
-    { "osc1Level", "Osc 1 level", 0, 1, 1, 0, "%" }, { "osc1Width", "Osc 1 pulse width", .05f, .95f, .5f, 0, "%" },
+    { "osc1Level", "Osc 1 trim", 0, 1, 1, 0, "%" }, { "osc1Width", "Osc 1 pulse width", .05f, .95f, .5f, 0, "%" },
     { "osc2Shape", "Osc 2 shape", 0, 3, 1, 0, "", OSC_SHAPES }, { "osc2Octave", "Osc 2 octave", -3, 3, 0, 0, " oct", nullptr, true },
     { "osc2Semitone", "Osc 2 semitone", -12, 12, 0, 0, " st", nullptr, true }, { "osc2Detune", "Osc 2 detune", -50, 50, 7, 0, " ct" },
-    { "osc2Level", "Osc 2 level", 0, 1, .5f, 0, "%" }, { "osc2Width", "Osc 2 pulse width", .05f, .95f, .5f, 0, "%" },
+    { "osc2Level", "Osc 2 trim", 0, 1, 1, 0, "%" }, { "osc2Width", "Osc 2 pulse width", .05f, .95f, .5f, 0, "%" },
     { "noiseLevel", "Noise", 0, 1, 0, 0, "%" },
     { "filterType", "Filter", 0, 5, 2, 0, "", FILTER_TYPES }, { "cutoffHz", "Cutoff", 20, 20000, 2000, 1000, " Hz" },
     { "resonance", "Resonance", 0, 1, .2f, 0, "%" }, { "filterEnvelope", "Filter envelope", -1, 1, .3f, 0, "%" },
@@ -411,7 +411,11 @@ constexpr EffectParameter polySynthFields[] {
     { "keyPriority", "Key priority", 0, 2, 2, 0, "", "High|Low|Last" },
     { "ampPathMode", "Amp 1", 0, 2, 1, 0, "", "Legacy mix|On|Off" },
     { "ampPathLevel", "Amp 1 level", 0, 1, instruments::poly::stockAmpLevel, 0, "%" },
-    { "ampPathPan", "Amp 1 pan", 0, 1, .5f, 0, "%" } };
+    { "ampPathPan", "Amp 1 pan", 0, 1, .5f, 0, "%" },
+    { "osc1Enabled", "Osc 1", 0, 1, 1, 0, "", "Off|On" }, { "osc2Enabled", "Osc 2", 0, 1, 1, 0, "", "Off|On" },
+    { "osc1SourceLevel", "Osc 1 level", 0, 1, instruments::poly::stockOscillatorLevel, 0, "%" },
+    { "osc2SourceLevel", "Osc 2 level", 0, 1, instruments::poly::stockOscillatorLevel, 0, "%" },
+    { "sourceMasterLevel", "Synth master", 0, 1, instruments::poly::stockMasterLevel, 0, "%" } };
 #define OPERATOR(N, L, D, S) { "op" N "Coarse", "Op " N " coarse", 0, 48, 1, 0, "", nullptr, true }, { "op" N "Fine", "Op " N " fine", 0, 1, 0, 0, "" }, \
     { "op" N "Level", "Op " N " level", 0, 1, L, 0, "%" }, { "op" N "Attack", "Op " N " attack", 0, 10000, 1, 100, " ms" }, \
     { "op" N "Decay", "Op " N " decay", 1, 10000, D, 300, " ms" }, { "op" N "Sustain", "Op " N " sustain", 0, 1, S, 0, "%" }, \
@@ -1092,7 +1096,10 @@ Settings NativeEffectPlugin::readSettings() const
     if (kind == Kind::polySynth && ! state.hasProperty ("noiseColorHz"))
         s.values[instruments::poly::noiseColorHz] = noise::maximumColorHz;
     if (kind == Kind::polySynth && ! state.hasProperty ("ampPathMode"))
+    {
         s.values[instruments::poly::ampPathMode] = static_cast<float> (instruments::poly::AmpPathMode::legacyMix);
+        if (! state.hasProperty ("osc2Level")) s.values[instruments::poly::osc2Level] = 0.5f;
+    }
     return validEffectSettings (s) ? s : defaultEffectSettings (kind);
 }
 void NativeEffectPlugin::writeSettings (const Settings& s)

@@ -8994,7 +8994,10 @@ Result Session::readDevicePreset (const File& file, DevicePreset& preset)
         if (result.effect.kind == EffectKind::polySynth && ! values->hasAttribute ("noiseColorHz"))
             result.effect.values[instruments::poly::noiseColorHz] = noise::maximumColorHz;
         if (result.effect.kind == EffectKind::polySynth && ! values->hasAttribute ("ampPathMode"))
+        {
             result.effect.values[instruments::poly::ampPathMode] = static_cast<float> (instruments::poly::AmpPathMode::legacyMix);
+            if (! values->hasAttribute ("osc2Level")) result.effect.values[instruments::poly::osc2Level] = 0.5f;
+        }
         for (size_t i = 0; i < fields.size(); ++i)
             if (values->hasAttribute (fields[i].key))
             {
@@ -18484,7 +18487,10 @@ static Session::EffectSettings otherCompareState (const NativeEffectPlugin& devi
     const auto fields = effectParameters (shown.kind);
     if (stored.isValid()) for (size_t i = 0; i < fields.size(); ++i) other.values[i] = static_cast<float> (static_cast<double> (stored.getProperty (fields[i].key, shown.values[i])));
     if (stored.isValid() && shown.kind == Session::EffectKind::polySynth && ! stored.hasProperty ("ampPathMode"))
+    {
         other.values[instruments::poly::ampPathMode] = static_cast<float> (instruments::poly::AmpPathMode::legacyMix);
+        if (! stored.hasProperty ("osc2Level")) other.values[instruments::poly::osc2Level] = 0.5f;
+    }
     return validEffectSettings (other) ? other : shown;
 }
 static juce::ValueTree compareState (const Session::EffectSettings& settings)

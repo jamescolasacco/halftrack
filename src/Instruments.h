@@ -23,9 +23,11 @@ enum : size_t { osc1Shape, osc1Octave, osc1Semitone, osc1Detune, osc1Level, osc1
     filterType, cutoff, resonance, filterEnvelope, keyTracking, filterAttack, filterDecay, filterSustain, filterRelease,
     ampAttack, ampDecay, ampSustain, ampRelease, lfoShape, lfoRate, lfoPitch, lfoCutoff, lfoAmp,
     glide, voiceMode, unison, unisonDetune, velocityAmp, velocityCutoff, bendRange, volume, noiseColorHz, keyPriority,
-    ampPathMode, ampPathLevel, ampPathPan, count };
+    ampPathMode, ampPathLevel, ampPathPan, osc1Enabled, osc2Enabled, osc1SourceLevel, osc2SourceLevel, sourceMasterLevel, count };
 enum class AmpPathMode { legacyMix, on, off };
 constexpr float stockAmpLevel = 0.474311769f;
+constexpr float stockOscillatorLevel = 0.8062000275f;
+constexpr float stockMasterLevel = 0.7047889829f;
 }
 namespace fm
 {
@@ -148,6 +150,8 @@ private:
     std::array<float, 2> polyBasePeriods {};
     float polyRateOctaves = 0;
     amplifier::Stereo polyAmpGains {};
+    std::array<float, 2> polySourceGains { 1.0f, 1.0f };
+    float polyMasterGain = 1.0f;
     MonoKeyPriority polyKeys;
     MonoKeyPriority::Mode polyPriority = MonoKeyPriority::Mode::last;
     struct SineSlot

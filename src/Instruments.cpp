@@ -265,6 +265,7 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
     }
     settings = next; const auto& v = settings.values;
     double glideMs = 0, volume = 0;
+    double outputScale = kind == Kind::sampler || kind == Kind::drumSampler ? 1.0 : 0.25;
     switch (kind)
     {
         case Kind::polySynth:
@@ -287,6 +288,16 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
             glideMs = v[poly::glide]; volume = v[poly::volume];
             polyAmpGains = amplifier::panGains (amplifier::levelFromNormalized (v[poly::ampPathLevel]),
                                                 amplifier::panFromNormalized (v[poly::ampPathPan]));
+            const auto mode = static_cast<poly::AmpPathMode> (rounded (v[poly::ampPathMode]));
+            if (mode != poly::AmpPathMode::legacyMix)
+            {
+                for (size_t osc = 0; osc < polySourceGains.size(); ++osc)
+                    polySourceGains[osc] = v[poly::osc1Enabled + osc] > 0
+                        ? amplifier::oscillatorLevelFromNormalized (v[poly::osc1SourceLevel + osc]) : 0.0f;
+                polyMasterGain = amplifier::masterLevelFromNormalized (v[poly::sourceMasterLevel]);
+                outputScale = 1.0;
+            }
+            else polySourceGains.fill (1.0f);
             if (previousColor != v[poly::noiseColorHz])
                 for (auto& slot : polySlots)
                 {
@@ -336,8 +347,7 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
         default: volume = v[drums::volume]; break;
     }
     glideCoefficient = glideMs > 0 ? std::exp (-1.0 / (glideMs * .001 * rate)) : 0.0;
-    // The sampler plays its source at unity; synthesized sources leave headroom.
-    gain = decibels (volume) * (kind == Kind::sampler || kind == Kind::drumSampler ? 1.0 : .25);
+    gain = decibels (volume) * outputScale;
 }
 void InstrumentDSP::reset() noexcept
 {
@@ -671,13 +681,20 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
                     sine.sample = sine.source.next (sine.pitch.advance (vco::period (polyBasePeriods[osc], ratio)));
                     sine.lastFrame = polyFrame;
                 }
-                sumL += level * sine.sample * gainL;
-                sumR += level * sine.sample * gainR;
+                const float source = sine.sample * polySourceGains[osc];
+                sumL += level * source * gainL;
+                sumR += level * source * gainR;
                 phase = sine.source.phase;
                 continue;
             }
             const auto dt = std::min (1.0 / vco::period (polyBasePeriods[osc], keyRatio), .49);
-            if (level > 0) { const auto s = level * oscillator (rounded (p[base]), phase, dt, p[base + 5]); sumL += s * gainL; sumR += s * gainR; }
+            if (level > 0 && polySourceGains[osc] > 0)
+            {
+                const auto source = oscillator (rounded (p[base]), phase, dt, p[base + 5]);
+                const auto s = level * (source * polySourceGains[osc]);
+                sumL += s * gainL;
+                sumR += s * gainR;
+            }
             phase = wrap (phase + dt);
         }
         if (p[noiseLevel] > 0)
@@ -711,8 +728,9 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
         sumR = second.right;
     }
     const double envelopeGain = mode == AmpPathMode::legacyMix ? amp : 1.0;
-    const auto level = envelopeGain * ((1 - p[velocityAmp]) + p[velocityAmp] * v.velocity)
-                       * (1 - p[lfoAmp] * (1 - modulation) * .5) * gain;
+    auto level = envelopeGain * ((1 - p[velocityAmp]) + p[velocityAmp] * v.velocity)
+                 * (1 - p[lfoAmp] * (1 - modulation) * .5);
+    if (mode == AmpPathMode::legacyMix) level *= gain;
     left += sumL * level; right += sumR * level;
 }
 
@@ -992,6 +1010,7 @@ void InstrumentDSP::chokeAll() noexcept
 void InstrumentDSP::render (float* left, float* right, int samples) noexcept
 {
     const bool isPoly = kind == Kind::polySynth;
+    const bool usePolyMaster = isPoly && settings.values[poly::ampPathMode] == static_cast<float> (poly::AmpPathMode::on);
     if (isPoly && samples > 0) polyRenderStarted = true;
     for (int i = 0; i < samples; ++i)
     {
@@ -1006,6 +1025,13 @@ void InstrumentDSP::render (float* left, float* right, int samples) noexcept
             v.fade = std::max (0.0, v.fade - v.fadeStep);
             l += vl * v.fade; r += vr * v.fade;
             if (v.fade <= 0) v = Voice {};
+        }
+        if (usePolyMaster)
+        {
+            // The master follows the sum of voice amplifiers. Volume (dB) is
+            // Halftrack's additional user trim after the instrument.
+            l = (static_cast<float> (l) * polyMasterGain) * gain;
+            r = (static_cast<float> (r) * polyMasterGain) * gain;
         }
         lfo.advance();
         if (left) left[i] += static_cast<float> (effects::finite (l));
