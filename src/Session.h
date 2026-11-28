@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PcmDither.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <array>
 #include <bitset>
@@ -23,6 +24,7 @@ public:
     enum class MonitorMode { off, automatic, on };
     enum class SendMode { pre, post };
     enum class ExportFormat { wav, aiff, flac };
+    using ExportDither = halftrack::ExportDither;
     static constexpr double maximumExportRangeSeconds = 172800;
     struct AudioExportSettings
     {
@@ -42,6 +44,7 @@ public:
         // the video clip under the export's start for the exported time, with the exported sound. An
         // existing movie there is kept unless replaceVideo says to replace it.
         bool video = false, replaceVideo = false;
+        ExportDither dither = ExportDither::none;
     };
     // A Follow Action's choices, in the reference's chooser order (static reading of its code; see the follow actions contract).
     enum class FollowAction { noAction, stop, again, previous, next, first, last, any, other, jump };

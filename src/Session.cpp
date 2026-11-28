@@ -68,14 +68,14 @@ const juce::Identifier loopIsSongStartProperty { "halftrackLoopIsSongStart" };
 // (ColorSequenceIndex), the slots its two pickers take next (NextColorIndex), and the Main's colour.
 const juce::Identifier colourSequenceProperty { "halftrackColourSequence" }, nextTrackColourProperty { "halftrackNextTrackColour" },
                        nextReturnColourProperty { "halftrackNextReturnColour" }, mainColourProperty { "halftrackMainColour" };
-// The generator automatic colours are drawn from: as the reference's, minstd (48271, 2^31 - 1), one for the
-// run, seeded from the system.
-std::minstd_rand& colourGenerator()
+// Both automatic colours and export-dither seeds draw from the process's
+// system-seeded Park–Miller sequence. All draws occur on the message thread.
+std::minstd_rand& sessionRandomGenerator()
 {
     static std::minstd_rand generator { std::random_device {}() };
     return generator;
 }
-int drawColour() { return static_cast<int> (colourGenerator()()); }
+int drawColour() { return static_cast<int> (sessionRandomGenerator()()); }
 const juce::Identifier locatorSongStartProperty { "halftrackSongStart" }; // On the locator that is the song's start.
 // A track's first clip's name, which its automatic name can show, and that clip while it is the only one.
 const juce::Identifier firstClipNameProperty { "halftrackFirstClipName" }, firstClipIdProperty { "halftrackFirstClipId" };
@@ -2662,6 +2662,23 @@ private:
     bool showProgressWindow;
     te::ThreadPoolJobWithProgress* activeTask = nullptr;
 };
+
+Result validateExportEncoding (const Session::AudioExportSettings& settings)
+{
+    using Format = Session::ExportFormat;
+    if (settings.format != Format::wav && settings.format != Format::aiff && settings.format != Format::flac)
+        return Result::fail ("Choose a supported export format.");
+    if (settings.bitDepth != 16 && settings.bitDepth != 24
+        && ! (settings.bitDepth == 32 && settings.format == Format::wav))
+        return Result::fail ("The selected format does not support this bit depth.");
+    switch (settings.dither)
+    {
+        case Session::ExportDither::none:
+        case Session::ExportDither::rectangular:
+        case Session::ExportDither::triangular: return Result::ok();
+    }
+    return Result::fail ("Choose a supported export dither mode.");
+}
 
 // A selected export renders from time zero before slicing: starting a native
 // render at the selection would cold-start instruments and effect history.
@@ -9934,7 +9951,7 @@ std::vector<int> Session::automaticColours (int sequenceIndex, bool reduced)
     const auto& chosen = sequences[juce::jmax (0, sequenceIndex) % 8];
     return { std::begin (chosen), std::end (chosen) };
 }
-void Session::seedColourGenerator (std::uint32_t seed) { colourGenerator().seed (seed); }
+void Session::seedColourGenerator (std::uint32_t seed) { sessionRandomGenerator().seed (seed); }
 Result Session::addAudioTrack (String name, const String& after)
 {
     if (impl->exporting) return Result::fail ("Finish or cancel the current export first.");
@@ -18136,6 +18153,7 @@ Result Session::exportStems (const File& folder, const AudioExportSettings& sett
     written.clear();
     if (impl->exporting) return Result::fail ("Finish or cancel the current export first.");
     if (impl->anyRecording()) return Result::fail ("Stop recording before exporting.");
+    if (auto r = validateExportEncoding (settings); r.failed()) return r;
     const auto snapshot = this->snapshot();
     const juce::String extension = settings.format == ExportFormat::aiff ? ".aiff" : settings.format == ExportFormat::flac ? ".flac" : ".wav";
     // Stems in display order: a group before its members, returns after the tracks, then Master.
@@ -18214,20 +18232,8 @@ Result Session::exportAudio (const File& file, const AudioExportSettings& settin
     const int bits = settings.bitDepth;
     if (impl->exporting) return Result::fail ("Finish or cancel the current export first.");
     if (impl->anyRecording()) return Result::fail ("Stop recording before exporting.");
-    if (rate < 8000 || rate > 384000 || ! std::isfinite (rate) || (bits != 16 && bits != 24 && bits != 32)) return Result::fail ("Unsupported export format.");
-    auto& formats = impl->engine.getAudioFileFormatManager();
-    PcmExportFormat<juce::WavAudioFormat> wavFormat;
-    PcmExportFormat<juce::AiffAudioFormat> aiffFormat;
-    PcmExportFormat<juce::FlacAudioFormat> flacFormat;
-    juce::AudioFormat* audioFormat = nullptr;
-    switch (format)
-    {
-        case ExportFormat::wav: audioFormat = &wavFormat; break;
-        case ExportFormat::aiff: audioFormat = &aiffFormat; break;
-        case ExportFormat::flac: audioFormat = &flacFormat; break;
-    }
-    if (audioFormat == nullptr || ! audioFormat->getPossibleBitDepths().contains (bits))
-        return Result::fail ("The selected format does not support this bit depth.");
+    if (rate < 8000 || rate > 384000 || ! std::isfinite (rate)) return Result::fail ("Unsupported export format.");
+    if (auto r = validateExportEncoding (settings); r.failed()) return r;
     if (! std::isfinite (tailSeconds) || tailSeconds < 0 || tailSeconds > 60) return Result::fail ("Export tail must be between 0 and 60 seconds.");
     if (! std::isfinite (settings.peakCeilingDb) || settings.peakCeilingDb < -60 || settings.peakCeilingDb > 0)
         return Result::fail ("Choose a peak ceiling from -60 to 0 dB.");
@@ -18250,6 +18256,20 @@ Result Session::exportAudio (const File& file, const AudioExportSettings& settin
     for (auto* t : te::getAudioTracks (*impl->edit)) for (auto* c : t->getClips()) end = juce::jmax (end, c->getPosition().time.getEnd().inSeconds());
     if (end <= 0) return Result::fail ("Add audio or MIDI clips before exporting.");
     end = settings.timeRange ? static_cast<double> (lastFrame) / rate : end + tailSeconds;
+    const auto seed = settings.dither == ExportDither::none || bits == 32 ? 0u
+        : static_cast<std::uint32_t> (sessionRandomGenerator()());
+    PcmExportFormat<juce::WavAudioFormat> wavFormat (settings.dither, seed);
+    PcmExportFormat<juce::AiffAudioFormat> aiffFormat (settings.dither, seed);
+    PcmExportFormat<juce::FlacAudioFormat> flacFormat (settings.dither, seed);
+    juce::AudioFormat* audioFormat = nullptr;
+    switch (format)
+    {
+        case ExportFormat::wav: audioFormat = &wavFormat; break;
+        case ExportFormat::aiff: audioFormat = &aiffFormat; break;
+        case ExportFormat::flac: audioFormat = &flacFormat; break;
+    }
+    if (audioFormat == nullptr || ! audioFormat->getPossibleBitDepths().contains (bits))
+        return Result::fail ("The selected format does not support this bit depth.");
     auto r = file.getParentDirectory().createDirectory(); if (r.failed()) return r;
     juce::TemporaryFile output (file);
     juce::TemporaryFile prefix (".wav");
@@ -18272,7 +18292,7 @@ Result Session::exportAudio (const File& file, const AudioExportSettings& settin
     }
     te::Renderer::Parameters p (*impl->edit);
     p.destFile = settings.timeRange ? prefix.getFile() : output.getFile();
-    p.audioFormat = settings.timeRange ? formats.getWavFormat() : audioFormat;
+    p.audioFormat = settings.timeRange ? impl->engine.getAudioFileFormatManager().getWavFormat() : audioFormat;
     p.bitDepth = settings.timeRange ? 32 : bits; p.sampleRateForAudio = rate; p.blockSizeForAudio = 512;
     p.time = { te::TimePosition::fromSeconds (0), te::TimePosition::fromSeconds (end) };
     p.tracksToDo = te::toBitSet (te::getAllTracks (*impl->edit));
