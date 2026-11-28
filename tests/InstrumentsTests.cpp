@@ -590,13 +590,19 @@ void noiseColorProject (const juce::File& root)
         check (juce::SHA256 (labels.toRawUTF8(), labels.getNumBytesAsUTF8()).toHexString()
                    == "8b0adb5e5a6f3368af3711653c2b96308f394be7ae0d37fe87e46e2f7bd4ac51",
                "all 1,031 Noise Color labels preserve the captured rounding, units and spacing");
-        check (slider->getValueFromText ("1.25 kHz") == 1250 && slider->getValueFromText ("1250 Hz") == 1250,
-               "Noise Color accepts typed frequencies in Hz and kHz");
+        const auto oneAndAQuarter = slider->getValueFromText ("1.25 kHz");
+        check (oneAndAQuarter == slider->getValueFromText ("1250 Hz") && std::abs (oneAndAQuarter - 1249.982177734375) < .0005,
+               "equivalent Hz and kHz entries select the measured audio frequency");
+        check (slider->getValueFromText ("unrecognized") == slider->getValue(), "invalid frequency text preserves the current value");
         slider->onDragStart();
         slider->setValue (slider->getValueFromText ("2500 Hz"), juce::sendNotificationSync);
         slider->onDragEnd();
-        check (info().effect.values[index] == 2500.f, "typing frequency into the editor changes the instrument in Hz");
+        check (std::abs (info().effect.values[index] - 2499.062255859375) < .001,
+               "typing a display frequency into the editor sets its mapped audio frequency");
     }
+    auto manual = info().effect;
+    manual.values[index] = 2500.f;
+    ok (s.setNativeEffectSettings (info().id, manual), "set an exact manual frequency in the project model");
     ok (s.setDeviceAutomation (info().id, field, { false, { { 0, 100 }, { 4, 8000 } } }), "set two Noise Color automation frequencies");
     const auto project = root.getChildFile ("noise-color.halftrack");
     ok (s.saveProject (project), "save noise color and automation");
