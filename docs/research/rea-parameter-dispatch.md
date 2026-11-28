@@ -38,3 +38,7 @@ New setter dossier: `ev_ae1af937c5d4e3f4f1e116d2dccdff188937dd20e2bb26ebe76a5cc0
 The ignored manifest `artifacts/tools/rea/evidence/parameter-dispatch/manifest.json` has SHA-256 `e79e66d055f332baf43549c81de87700a5b8a62037bdb58ced958127a1a36176`. It binds 12 bounded LLVM ranges, five pointer locations with rebase rows, the exact switch byte, seven reused pseudocode hashes, the new dossier, prior evidence-manifest hashes and unchanged input hashes.
 
 This narrows the previous unresolved forwarding edge and provides a specific parameter-transform contract for future paired measurements. Halftrack has not gained this unnamed control or a verified equivalent receiver from this investigation. No DSP implementation, sound-equivalence claim or feature-completion credit follows.
+
+## November 28 follow-up
+
+The graph constructor and receiver registration identify index 6 as the unison voice count. The [receiver and measurement report](analog-unison.md) follows it into voice allocation and pitch processing, and records which calculations now run in Halftrack.

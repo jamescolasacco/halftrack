@@ -1,6 +1,6 @@
 # Native instruments implementation contract
 
-Halftrack implements four original instruments as native device kinds 24–27: Poly Synth, FM Synth, Drum Kit and Wavetable. They replace a MIDI track's built-in Halftrack Synth through `Session::setTrackInstrument`. The reference manual describes comparable workflows (Analog/Drift-style subtractive synthesis, Operator-style frequency modulation, drum synthesis, wavetable morphing; [instrument reference](https://www.ableton.com/en/live-manual/12/live-instrument-reference/), consulted 2026-10-20). It does not specify their algorithms, so every formula below is a Halftrack default. No reference binary output is used.
+Halftrack implements four original instruments as native device kinds 24–27: Poly Synth, FM Synth, Drum Kit and Wavetable. They replace a MIDI track's built-in Halftrack Synth through `Session::setTrackInstrument`. The reference manual describes comparable workflows (Analog/Drift-style subtractive synthesis, Operator-style frequency modulation, drum synthesis, wavetable morphing; [instrument reference](https://www.ableton.com/en/live-manual/12/live-instrument-reference/), consulted 2026-10-20). The oscillators, envelopes, filters and stereo gain laws described here are Halftrack implementations. The Poly Synth voice budget and layer pitch order were subsequently reconstructed from the installed instrument and checked against its compiled instructions. [Unison trace](analog-unison.md)
 
 ## Shared engine
 
