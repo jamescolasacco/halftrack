@@ -554,6 +554,17 @@ void normalizedNoiseColor()
     check (worstPosition < 2e-6f, "physical frequencies round-trip across the full Noise Color control");
 }
 
+void writeProjectWithoutControl (const juce::File& file, const juce::File& legacy, const juce::String& property)
+{
+    auto xml = juce::XmlDocument::parse (file);
+    check (xml && xml->getChildByName ("EDIT"), "read saved XML for missing " + property + " fixture");
+    int removed = 0;
+    for (auto* track : xml->getChildByName ("EDIT")->getChildWithTagNameIterator ("TRACK"))
+        for (auto* device : track->getChildWithTagNameIterator ("PLUGIN"))
+            if (device->hasAttribute (property)) { device->removeAttribute (property); ++removed; }
+    check (removed == 1 && xml->writeTo (legacy), "write legacy project without " + property);
+}
+
 void noiseColorProject (const juce::File& root)
 {
     Session s (false);
@@ -613,14 +624,8 @@ void noiseColorProject (const juce::File& root)
            && std::abs (recalled.automation[0].lane.points[0].value - 100) < .002
            && std::abs (recalled.automation[0].lane.points[1].value - 8000) < .02,
            "manual Hz and normalized automation positions round-trip through a saved project");
-    auto xml = juce::XmlDocument::parse (project);
-    check (xml && xml->getChildByName ("EDIT"), "read saved XML for the legacy project fixture");
-    int removed = 0;
-    for (auto* t : xml->getChildByName ("EDIT")->getChildWithTagNameIterator ("TRACK"))
-        for (auto* device : t->getChildWithTagNameIterator ("PLUGIN"))
-            if (device->hasAttribute ("noiseColorHz")) { device->removeAttribute ("noiseColorHz"); ++removed; }
     const auto legacy = root.getChildFile ("legacy-noise-color.halftrack");
-    check (removed == 1 && xml->writeTo (legacy), "write a legacy project with the original missing Color property");
+    writeProjectWithoutControl (project, legacy, "noiseColorHz");
     ok (s.loadProject (legacy), "load a legacy synth project");
     check (info().effect.values[index] == 22000.f, "a missing Noise Color retains the legacy unfiltered setting");
 }
@@ -646,6 +651,86 @@ void smartSlotPlayback()
                && amplitudeAt (byIdentity, c, 440, 9600, 19200) > .2,
                "re-pressing a released key reuses its slot and preserves the other key's tail");
     }
+}
+
+void monoPriorityPlayback()
+{
+    const auto field = effectParameterIndex (Kind::polySynth, "keyPriority");
+    check (field >= 0, "Poly Synth exposes mono key priority");
+    const auto priority = static_cast<size_t> (field);
+    constexpr int window = 4800;
+    const std::vector<Event> phrase {
+        { 0, 0, 69, 127 }, { window, 0, 45, 127 }, { 2 * window, 0, 57, 127 }, { 3 * window, 0, 81, 127 },
+        { 4 * window, 1, 57, 0 }, { 5 * window, 1, 81, 0 }, { 6 * window, 1, 45, 0 }, { 7 * window, 1, 69, 0 }
+    };
+    constexpr std::array<std::array<int, 7>, 3> sounding {{
+        { 69, 69, 69, 81, 81, 69, 69 }, // High
+        { 69, 45, 45, 45, 45, 45, 69 }, // Low
+        { 69, 45, 57, 81, 81, 45, 69 }  // Last
+    }};
+    for (int mode : { 0, 1 })
+        for (size_t i = 0; i < sounding.size(); ++i)
+        {
+            auto patch = pureSine();
+            patch.values[instruments::poly::voiceMode] = static_cast<float> (mode);
+            patch.values[instruments::poly::ampRelease] = 1;
+            patch.values[priority] = static_cast<float> (i);
+            const auto out = play (patch, phrase, 8 * window);
+            bool matches = true;
+            for (int channel = 0; channel < 2; ++channel)
+            {
+                for (size_t n = 0; n < sounding[i].size(); ++n)
+                    for (int key : { 45, 57, 69, 81 })
+                    {
+                        const int start = static_cast<int> (n) * window;
+                        const auto level = amplitudeAt (out, channel, hz (key), start, start + window);
+                        matches = matches && (key == sounding[i][n] ? level > .24 : level < .002);
+                    }
+                matches = matches && out.getMagnitude (channel, 7 * window + 1000, 3000) < 1e-6f;
+            }
+            check (matches, "held-key priority " + juce::String (static_cast<int> (i))
+                    + " selects the audible pitch through overlapping notes and releases in voice mode " + juce::String (mode));
+        }
+    auto poly = pureSine();
+    poly.values[priority] = 0;
+    const auto high = play (poly, phrase, 8 * window);
+    poly.values[priority] = 1;
+    check (identical (high, play (poly, phrase, 8 * window)), "mono key priority leaves a multi-voice chord unchanged");
+}
+
+void monoPriorityProject (const juce::File& root)
+{
+    Session session (false);
+    ok (session.addMidiTrack ("Key priority"), "add key priority track");
+    const auto track = session.snapshot().tracks.back().id;
+    ok (session.setTrackInstrument (track, Kind::polySynth), "insert key priority instrument");
+    const auto instrument = [&] { return session.snapshot().tracks.back().instrument; };
+    const auto field = effectParameterIndex (Kind::polySynth, "keyPriority");
+    const auto index = static_cast<size_t> (field);
+    {
+        auto editor = makeNativeEffectEditor (session, instrument().id);
+        juce::ComboBox* control = nullptr;
+        for (auto* child : editor->getChildren())
+            if (child->getName() == "keyPriority") control = dynamic_cast<juce::ComboBox*> (child);
+        check (control && control->getNumItems() == 3 && control->getItemText (0) == "High"
+               && control->getItemText (1) == "Low" && control->getItemText (2) == "Last"
+               && control->getSelectedId() == 3 && instrument().effect.values[index] == 2.f,
+               "the instrument editor opens on the factory Last key priority");
+        control->setSelectedId (2, juce::sendNotificationSync);
+        check (instrument().effect.values[index] == 1.f, "selecting Low updates the instrument state");
+    }
+    session.undo();
+    check (instrument().effect.values[index] == 2.f, "undo restores Last priority");
+    session.redo();
+    check (instrument().effect.values[index] == 1.f, "redo restores Low priority");
+    const auto file = root.getChildFile ("key-priority.halftrack");
+    ok (session.saveProject (file), "save Low key priority");
+    ok (session.loadProject (file), "reopen Low priority project");
+    check (instrument().effect.values[index] == 1.f, "Low priority reopens on the project instrument");
+    const auto legacy = root.getChildFile ("legacy-key-priority.halftrack");
+    writeProjectWithoutControl (file, legacy, "keyPriority");
+    ok (session.loadProject (legacy), "load legacy key priority project");
+    check (instrument().effect.values[index] == 2.f, "older projects reopen with Last key priority");
 }
 
 void unisonLayoutEdits()
@@ -883,7 +968,7 @@ int runInstrumentsTests (const juce::File& artifacts)
         const auto root = artifacts.getChildFile ("instruments-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
         polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();
         capturedNoiseSamples(); polyNoisePlayback(); capturedNoiseColorSteps(); polyNoiseColorEdits();
-        normalizedNoiseColor(); noiseColorProject (root);
+        normalizedNoiseColor(); noiseColorProject (root); monoPriorityPlayback(); monoPriorityProject (root);
         fmTests(); drumTests(); wavetableTests(); engineTests (root);
         std::cout << "Instruments passed: " << root.getFullPathName() << std::endl; return 0;
     }
