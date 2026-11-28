@@ -240,6 +240,7 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
 {
     if (next.kind != kind || ! validEffectSettings (next)) return;
     const auto previousColor = settings.values[poly::noiseColorHz];
+    const auto previousAmpMode = settings.values[poly::ampPathMode];
     if (kind == Kind::polySynth)
     {
         for (size_t osc = 0; osc < polyBasePeriods.size(); ++osc)
@@ -286,9 +287,13 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
                 polyPriority = priority;
             }
             glideMs = v[poly::glide]; volume = v[poly::volume];
-            polyAmpGains = amplifier::panGains (amplifier::levelFromNormalized (v[poly::ampPathLevel]),
-                                                amplifier::panFromNormalized (v[poly::ampPathPan]));
+            polyAmpLevel = amplifier::levelFromNormalized (v[poly::ampPathLevel]);
+            polyAmpPan = amplifier::panFromNormalized (v[poly::ampPathPan]);
             const auto mode = static_cast<poly::AmpPathMode> (rounded (v[poly::ampPathMode]));
+            if (previousAmpMode == static_cast<float> (poly::AmpPathMode::legacyMix)
+                && mode != poly::AmpPathMode::legacyMix)
+                for (auto& voice : voices)
+                    if (voice.active) voice.ampControls.startSettled (rate, polyAmpLevel, polyAmpPan);
             if (mode != poly::AmpPathMode::legacyMix)
             {
                 for (size_t osc = 0; osc < polySourceGains.size(); ++osc)
@@ -402,6 +407,9 @@ void InstrumentDSP::start (Voice& v, int channel, int note, double velocity, boo
     {
         v.polyLayers = polyVoicing.layers;
         v.serial = nextPolySerial++;
+        // Keep Halftrack's fresh-note onset. Only running amplifiers need to
+        // interpolate a change to their level or pan.
+        if (! wasActive) v.ampControls.startSettled (rate, polyAmpLevel, polyAmpPan);
     }
     v.active = true; v.held = true; v.sustained = false; v.channel = channel; v.note = note; v.velocity = velocity;
     v.age = clock++; v.targetPitch = note;
@@ -721,9 +729,10 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
     {
         // The first filter feeds this amplifier and its envelope. Halftrack's
         // stereo unison keeps the corresponding filtered side for each output.
-        const auto first = amplifier::apply (static_cast<float> (sumL), static_cast<float> (amp), 1.0f, polyAmpGains);
+        const auto gains = v.ampControls.advance (polyAmpLevel, polyAmpPan);
+        const auto first = amplifier::apply (static_cast<float> (sumL), static_cast<float> (amp), 1.0f, gains);
         const auto second = unisonVoices == 1 ? first :
-            amplifier::apply (static_cast<float> (sumR), static_cast<float> (amp), 1.0f, polyAmpGains);
+            amplifier::apply (static_cast<float> (sumR), static_cast<float> (amp), 1.0f, gains);
         sumL = first.left;
         sumR = second.right;
     }

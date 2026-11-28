@@ -3069,3 +3069,9 @@ Engine and UI areas. MIDI Ports now shows each input's Track, Sync, Remote and M
 ## Resampling — 2026-10-26
 
 Engine and UI areas. As the reference's manual describes (section 17.4), audio tracks' Audio From offers Resampling after Ext. In: the main output, recorded as it plays and placed at its own time, while the recording track plays nothing so it is not in the recording and nothing feeds back. An engine patch adds the input (`cmake/PatchResampling.cmake`). Audio From and UI suites pass.
+
+## Poly Synth amplifier automation
+
+Engine owns the isolated amplifier-control timing change and the matching offline sample regressions. QA continues to own the release tests for the fixed gain settings.
+
+A sounding note now interpolates changes to the first amplifier’s level and pan. Four sample rates and two block layouts reproduce all 81,336 reference stereo frames. In the original application, two automated A4 sets measured both directions of each change. Once the two control arrival times were aligned, the predicted transitions differed by at most 2.15 counts in 24-bit exports. The settled initial gain for newly started Halftrack voices is preserved. The original host’s exact delivery offsets and idle-voice scheduling are still unverified.

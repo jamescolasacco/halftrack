@@ -6,6 +6,7 @@
 #include "OscillatorSine.h"
 #include "NoiseColorReference.h"
 #include "UnisonVoicing.h"
+#include "VoiceAmplifierClockTests.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <algorithm>
 #include <bit>
@@ -1308,6 +1309,7 @@ int runInstrumentsTests (const juce::File& artifacts)
     try
     {
         const auto root = artifacts.getChildFile ("instruments-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
+        tests::amplifierClockSamples (check); tests::amplifierClockPlayback (check);
         capturedOscillatorPeriods(); capturedSineWaves(); measuredOscillatorNotes(); polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();
         capturedNoiseSamples(); polyNoisePlayback(); capturedNoiseColorSteps(); polyNoiseColorEdits();
         normalizedNoiseColor(); noiseColorProject (root); capturedMonoNoteChanges(); monoPriorityPlayback();
