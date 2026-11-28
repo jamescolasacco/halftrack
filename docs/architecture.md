@@ -423,9 +423,9 @@ Takes leave the transport out of recording, so `Impl::anyRecording()` (Arrangeme
 
 `LauncherGrid::masterX()` places the Master column after the last display column, clamped to the right edge when tracks scroll; scene hit testing, Stop All and the master strip use it. `mixerHeight()` grows the mixer by 40 px per three returns. Column-layout `TrackRow`s build one rotary send knob per return from `TrackInfo::sends` and call `setTrackSendGain`. The `MasterStrip` edits `setMasterGain` and shows the master peaks, disabled while master volume has automation.
 
-## WAV export precision
+## Integer export precision
 
-The full-project and selected-range renderers share `ExportWavFormat`. The integer writer quantizes the floating mix directly at the measured output precision, rounds half steps away from zero and clips at the signed limits. JUCE retains responsibility for container metadata and byte packing. Resampling, normalization and channel reduction precede the final sample conversion. [Measurement and scope](research/paired-mixer-render.md)
+The full-project and selected-range renderers use `PcmExportFormat` with WAV, AIFF and FLAC encoders. The integer writer quantizes the floating mix directly at the measured output precision, rounds half steps away from zero and clips at the signed limits. JUCE retains responsibility for container metadata and byte packing. Resampling, normalization and channel reduction precede the final sample conversion. [Measurement and scope](research/paired-mixer-render.md)
 
 ## Crossfader
 

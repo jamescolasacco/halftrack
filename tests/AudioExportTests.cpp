@@ -110,20 +110,26 @@ void pcmQuantization (const juce::File& root, int bits)
     const auto clip = session.snapshot().tracks.at (0).clips.at (0).id;
     ok (session.setAudioClipWarp (clip, {}), "play the float probe at native speed");
     ok (session.setAudioClipSettings (clip, {}), "keep the probe at unity through both clip edges");
-    for (const bool selected : { false, true })
+    using Format = Session::ExportFormat;
+    for (const auto format : { Format::wav, Format::aiff, Format::flac })
     {
-        Session::AudioExportSettings settings;
-        settings.bitDepth = bits;
-        const int first = selected ? 137 : 0, last = selected ? frames - 39 : frames;
-        if (selected) settings.timeRange = juce::Range<double> (first / 48000.0, last / 48000.0);
-        const auto output = root.getChildFile (label + (selected ? "-range.wav" : "-full.wav"));
-        ok (session.exportAudio (output, settings), "export " + label + " from the session");
-        const auto result = read (output, Session::ExportFormat::wav, 48000, bits, last - first);
-        for (int channel = 0; channel < 2; ++channel)
-            for (int frame = first; frame < last; ++frame)
-                if (result.getSample (channel, frame - first) * scale != at (channel, frame).code)
-                    throw std::runtime_error (label.toStdString() + " quantization mismatch at source frame " + std::to_string (frame));
-        check (true, juce::String (selected ? "selected frames match the captured " : "the full mix matches the captured ") + label + " codes");
+        const juce::String extension = format == Format::wav ? "wav" : format == Format::aiff ? "aif" : "flac";
+        for (const bool selected : { false, true })
+        {
+            Session::AudioExportSettings settings;
+            settings.bitDepth = bits;
+            settings.format = format;
+            const int first = selected ? 137 : 0, last = selected ? frames - 39 : frames;
+            if (selected) settings.timeRange = juce::Range<double> (first / 48000.0, last / 48000.0);
+            const auto output = root.getChildFile (label + (selected ? "-range." : "-full.") + extension);
+            ok (session.exportAudio (output, settings), "export " + label + " from the session");
+            const auto result = read (output, format, 48000, bits, last - first);
+            for (int channel = 0; channel < 2; ++channel)
+                for (int frame = first; frame < last; ++frame)
+                    if (result.getSample (channel, frame - first) * scale != at (channel, frame).code)
+                        throw std::runtime_error (label.toStdString() + " quantization mismatch at source frame " + std::to_string (frame));
+            check (true, juce::String (selected ? "selected frames match the captured " : "the full mix matches the captured ") + label + " codes in " + extension);
+        }
     }
 }
 
@@ -347,14 +353,13 @@ int runAudioExportTests (const juce::File& artifacts)
         const auto wave = root.getChildFile ("resampled.wav");
         ok (session.exportWav (wave, 44100, 32, .25), "legacy WAV API resamples the complete floating-point mix");
         auto reference = read (wave, Format::wav, 44100, 32, 22050);
-        // AIFF and FLAC use JUCE's shared integer conversion. Compare their
-        // exact PCM codes against the resampled floats before WAV quantization.
+        // Compare the decoded containers against the same independently rounded floating mix.
         for (int channel = 0; channel < reference.getNumChannels(); ++channel)
             for (int n = 0; n < reference.getNumSamples(); ++n)
             {
                 const double sample = reference.getSample (channel, n);
-                const int aligned = juce::roundToInt (sample * std::numeric_limits<int>::max());
-                reference.setSample (channel, n, static_cast<float> (aligned >> 8) / 8388608.0f);
+                const auto code = std::clamp (std::round (sample * 8388608.0), -8388608.0, 8388607.0);
+                reference.setSample (channel, n, static_cast<float> (code) / 8388608.0f);
             }
         for (const auto format : { Format::aiff, Format::flac })
         {

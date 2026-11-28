@@ -21,7 +21,7 @@
 #include "MetronomeSounds.h"
 #include "VideoMedia.h"
 #include "AudioToMidi.h"
-#include "ExportWavFormat.h"
+#include "PcmExportFormat.h"
 #include <tracktion_engine/tracktion_engine.h>
 #include <map>
 #include <array>
@@ -18216,13 +18216,15 @@ Result Session::exportAudio (const File& file, const AudioExportSettings& settin
     if (impl->anyRecording()) return Result::fail ("Stop recording before exporting.");
     if (rate < 8000 || rate > 384000 || ! std::isfinite (rate) || (bits != 16 && bits != 24 && bits != 32)) return Result::fail ("Unsupported export format.");
     auto& formats = impl->engine.getAudioFileFormatManager();
-    ExportWavFormat wavFormat;
+    PcmExportFormat<juce::WavAudioFormat> wavFormat;
+    PcmExportFormat<juce::AiffAudioFormat> aiffFormat;
+    PcmExportFormat<juce::FlacAudioFormat> flacFormat;
     juce::AudioFormat* audioFormat = nullptr;
     switch (format)
     {
         case ExportFormat::wav: audioFormat = &wavFormat; break;
-        case ExportFormat::aiff: audioFormat = formats.getAiffFormat(); break;
-        case ExportFormat::flac: audioFormat = formats.getFlacFormat(); break;
+        case ExportFormat::aiff: audioFormat = &aiffFormat; break;
+        case ExportFormat::flac: audioFormat = &flacFormat; break;
     }
     if (audioFormat == nullptr || ! audioFormat->getPossibleBitDepths().contains (bits))
         return Result::fail ("The selected format does not support this bit depth.");
