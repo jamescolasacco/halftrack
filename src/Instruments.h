@@ -1,5 +1,6 @@
 #pragma once
 #include "EffectProcessors.h"
+#include "NoiseSource.h"
 #include "Session.h"
 #include "SmartVoicing.h"
 #include "UnisonVoicing.h"
@@ -18,7 +19,7 @@ enum : size_t { osc1Shape, osc1Octave, osc1Semitone, osc1Detune, osc1Level, osc1
     osc2Shape, osc2Octave, osc2Semitone, osc2Detune, osc2Level, osc2Width, noiseLevel,
     filterType, cutoff, resonance, filterEnvelope, keyTracking, filterAttack, filterDecay, filterSustain, filterRelease,
     ampAttack, ampDecay, ampSustain, ampRelease, lfoShape, lfoRate, lfoPitch, lfoCutoff, lfoAmp,
-    glide, voiceMode, unison, unisonDetune, velocityAmp, velocityCutoff, bendRange, volume, count };
+    glide, voiceMode, unison, unisonDetune, velocityAmp, velocityCutoff, bendRange, volume, noiseColorHz, count };
 }
 namespace fm
 {
@@ -113,6 +114,8 @@ private:
         std::array<double, 4> feedback {};
         std::array<effects::StateVariable, 2> filters {};
         std::array<effects::StateVariable, 2> rightFilters {};
+        // Halftrack's three-layer option can play three layers on each of 32 keys.
+        std::array<noise::Source, 2> extraNoiseLayers;
         uint32_t noise = 1;
         double time = 0, choke = 1, drumState = 0, drumState2 = 0, position = 0;
         double fade = 1, fadeStep = 0; // A choked voice fades by fadeStep per sample.
@@ -124,6 +127,7 @@ private:
     Voice* allocate() noexcept;
     void renderVoice (Voice&, double& left, double& right) noexcept;
     void renderPoly (Voice&, double& left, double& right) noexcept;
+    float polyNoiseSample (Voice&, int layer) noexcept;
     void renderFm (Voice&, double& left, double& right) noexcept;
     void renderDrum (Voice&, double& left, double& right) noexcept;
     void renderWavetable (Voice&, double& left, double& right) noexcept;
@@ -137,6 +141,10 @@ private:
     Session::EffectKind kind = Session::EffectKind::polySynth;
     Session::EffectSettings settings;
     UnisonVoicing polyVoicing { 1, 1 };
+    struct NoiseSlot { noise::Source filter; float sample = 0.0f; };
+    std::array<NoiseSlot, maximumVoices> polyNoiseSlots;
+    noise::Coefficients noiseColor;
+    std::uint32_t renderedNoiseSlots = 0;
     const SampleData* sample = nullptr;
     std::array<const SampleData*, Session::drumPadCount> padSamples {};
     // Hermite read of a sample at a fractional frame; whole frames are exact.

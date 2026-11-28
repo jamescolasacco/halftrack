@@ -253,6 +253,7 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
                 polyVoicing = layout;
             }
             glideMs = v[poly::glide]; volume = v[poly::volume];
+            noiseColor = noise::Coefficients::from (rate, v[poly::noiseColorHz]);
             lfo.setRate (v[poly::lfoRate], rate);
             for (auto& voice : voices)
             {
@@ -302,6 +303,7 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
 void InstrumentDSP::reset() noexcept
 {
     for (auto& v : voices) { v = Voice {}; }
+    for (auto& slot : polyNoiseSlots) slot.filter.reset();
     configure (settings);
     nextPolySerial = 1;
     sustainPedal = {}; wheel = {}; keyCount = 0; clock = 0; lfo.reset(); lfoSeed = 0x6d2b79f5u;
@@ -506,6 +508,27 @@ void InstrumentDSP::pitchWheel (int channel, int value) noexcept
     wheel[static_cast<size_t> (channel - 1)] = value >= 8192 ? (value - 8192) / 8191.0 : (value - 8192) / 8192.0;
 }
 
+float InstrumentDSP::polyNoiseSample (Voice& v, int layer) noexcept
+{
+    if (v.polyLayers == 3 && layer > 0)
+        return v.extraNoiseLayers[static_cast<size_t> (layer - 1)].next (xorshift (v.noise) >> 1, noiseColor);
+
+    // Physical layers occupy consecutive banks of equal size, including when a
+    // lower note budget leaves unused slots in each bank.
+    const auto group = static_cast<size_t> (&v - voices.data());
+    const auto index = group + static_cast<size_t> (layer * (maximumVoices / v.polyLayers));
+    const auto mask = std::uint32_t { 1 } << index;
+    auto& slot = polyNoiseSlots[index];
+    // During a layout change Halftrack lets an old release tail ring. If its
+    // routing overlaps a new voice, both hear the same physical source this frame.
+    if ((renderedNoiseSlots & mask) == 0)
+    {
+        slot.sample = slot.filter.next (xorshift (v.noise) >> 1, noiseColor);
+        renderedNoiseSlots |= mask;
+    }
+    return slot.sample;
+}
+
 void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
 {
     using namespace poly;
@@ -531,10 +554,15 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
             if (level > 0) { const auto s = level * oscillator (rounded (p[base]), phase, dt, p[base + 5]); sumL += s * gainL; sumR += s * gainR; }
             phase = wrap (phase + dt);
         }
+        if (p[noiseLevel] > 0)
+        {
+            const auto sample = p[noiseLevel] * polyNoiseSample (v, u);
+            sumL += sample * gainL;
+            sumR += sample * gainR;
+        }
     }
     const auto norm = 1 / std::sqrt (static_cast<double> (unisonVoices));
     sumL *= norm; sumR *= norm;
-    if (p[noiseLevel] > 0) { const auto n = p[noiseLevel] * noiseSample (v.noise); sumL += n; sumR += n; }
     const int type = rounded (p[filterType]);
     if (type != 0)
     {
@@ -823,8 +851,10 @@ void InstrumentDSP::chokeAll() noexcept
 }
 void InstrumentDSP::render (float* left, float* right, int samples) noexcept
 {
+    const bool noiseEnabled = kind == Kind::polySynth && settings.values[poly::noiseLevel] > 0;
     for (int i = 0; i < samples; ++i)
     {
+        if (noiseEnabled) renderedNoiseSlots = 0;
         double l = 0, r = 0;
         for (auto& v : voices)
         {

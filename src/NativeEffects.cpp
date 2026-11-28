@@ -406,7 +406,8 @@ constexpr EffectParameter polySynthFields[] {
     { "glideMs", "Glide", 0, 2000, 0, 200, " ms" }, { "voiceMode", "Voices", 0, 4, 3, 0, "", VOICE_MODES },
     { "unison", "Unison", 0, 3, 0, 0, "", "1|2|3|4" }, { "unisonDetune", "Unison detune", 0, 50, 10, 0, " ct" },
     { "velocityAmp", "Velocity to amp", 0, 1, .7f, 0, "%" }, { "velocityCutoff", "Velocity to cutoff", 0, 1, 0, 0, "%" },
-    { "bendRange", "Bend range", 0, 24, 2, 0, " st", nullptr, true }, { "volumeDb", "Volume", -36, 6, 0, 0, " dB" } };
+    { "bendRange", "Bend range", 0, 24, 2, 0, " st", nullptr, true }, { "volumeDb", "Volume", -36, 6, 0, 0, " dB" },
+    { "noiseColorHz", "Noise color", 20, 22000, 22000, 1000, " Hz" } };
 #define OPERATOR(N, L, D, S) { "op" N "Coarse", "Op " N " coarse", 0, 48, 1, 0, "", nullptr, true }, { "op" N "Fine", "Op " N " fine", 0, 1, 0, 0, "" }, \
     { "op" N "Level", "Op " N " level", 0, 1, L, 0, "%" }, { "op" N "Attack", "Op " N " attack", 0, 10000, 1, 100, " ms" }, \
     { "op" N "Decay", "Op " N " decay", 1, 10000, D, 300, " ms" }, { "op" N "Sustain", "Op " N " sustain", 0, 1, S, 0, "%" }, \
