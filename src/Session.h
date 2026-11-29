@@ -820,6 +820,14 @@ public:
     // 120 BPM in 4/4. The interface starts and makes new projects from it unless a default set has
     // been saved; newProject keeps the plainer project of two audio tracks the suites build on.
     juce::Result newBuiltInDefaultProject();
+    struct ProjectView
+    {
+        bool session = false, detailVisible = true, clipDetail = false, stackedDevices = false;
+        juce::String trackId, sceneId, clipId;
+    };
+    std::optional<ProjectView> projectView() const;
+    void setProjectView (const ProjectView&);
+
     juce::Result loadProject (const juce::File&);
     juce::Result saveProject (const juce::File&);
     // Save a Copy, as the reference's File menu has it: writes the project to another file with its

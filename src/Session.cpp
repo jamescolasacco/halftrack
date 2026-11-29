@@ -8628,6 +8628,30 @@ Session::Snapshot Session::snapshot() const
     return s;
 }
 
+std::optional<Session::ProjectView> Session::projectView() const
+{
+    const auto view = impl->edit->state.getChildWithName ("HALFTRACKWORKSPACE");
+    if (! view.isValid()) return std::nullopt;
+    ProjectView result;
+    result.session = view.getProperty ("session", false);
+    result.detailVisible = view.getProperty ("detailVisible", true);
+    result.clipDetail = view.getProperty ("clipDetail", false);
+    result.stackedDevices = result.clipDetail && (bool) view.getProperty ("stackedDevices", false);
+    result.trackId = view["track"].toString(); result.sceneId = view["scene"].toString(); result.clipId = view["clip"].toString();
+    return result;
+}
+
+void Session::setProjectView (const ProjectView& selected)
+{
+    auto view = impl->edit->state.getOrCreateChildWithName ("HALFTRACKWORKSPACE", nullptr);
+    view.setProperty ("session", selected.session, nullptr);
+    view.setProperty ("detailVisible", selected.detailVisible, nullptr);
+    view.setProperty ("clipDetail", selected.clipDetail, nullptr);
+    view.setProperty ("stackedDevices", selected.stackedDevices, nullptr);
+    view.setProperty ("track", selected.trackId, nullptr); view.setProperty ("scene", selected.sceneId, nullptr);
+    view.setProperty ("clip", selected.clipId, nullptr);
+}
+
 Result Session::newProject() { return startProject (false); }
 Result Session::newBuiltInDefaultProject() { return startProject (true); }
 Result Session::startProject (bool builtInDefaultSet)
@@ -8680,6 +8704,10 @@ Result Session::startProject (bool builtInDefaultSet)
             // Leave the return's track name automatic. The factory devices supply the displayed names.
             impl->plugins (index).getFirst()->setCustomName (kind == EffectKind::reverb ? "Reverb" : "Delay");
         }
+        ProjectView factory;
+        factory.session = true;
+        factory.trackId = impl->track (0)->itemID.toString();
+        setProjectView (factory);
     }
     impl->edit->getSceneList().ensureNumberOfScenes (8);
     for (auto* scene : impl->edit->getSceneList().getScenes())
