@@ -12,11 +12,12 @@ namespace halftrack
 class ArrangementFader : public ValueSlider
 {
 public:
-    bool inArrangement = false;
+    // Timeline headers keep their horizontal value field; both vertical mixer views use the meter.
+    bool useMeterFader = false;
 
     void updateMeter (float left, float right, bool automation)
     {
-        if (! inArrangement || (left == peakL && right == peakR && automated == automation)) return;
+        if (! useMeterFader || (left == peakL && right == peakR && automated == automation)) return;
         peakL = left; peakR = right; automated = automation; repaint();
     }
 
@@ -24,7 +25,7 @@ public:
 
     double valueToProportionOfLength (double db) override
     {
-        if (! inArrangement) return ValueSlider::valueToProportionOfLength (db);
+        if (! useMeterFader) return ValueSlider::valueToProportionOfLength (db);
         if (db <= marks.front().db) return 0;
         for (size_t i = 1; i < marks.size(); ++i)
             if (db <= marks[i].db)
@@ -34,7 +35,7 @@ public:
 
     double proportionOfLengthToValue (double unit) override
     {
-        if (! inArrangement) return ValueSlider::proportionOfLengthToValue (unit);
+        if (! useMeterFader) return ValueSlider::proportionOfLengthToValue (unit);
         if (unit <= 0) return getMinimum();
         const auto step = unit * 105.0;
         for (size_t i = 1; i < marks.size(); ++i)
@@ -45,7 +46,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        if (! inArrangement) { ValueSlider::paint (g); return; }
+        if (! useMeterFader) { ValueSlider::paint (g); return; }
         const int h = getHeight(), width = getWidth(), meterX = width - 15;
         const auto row = [this] (double db) { return juce::roundToInt (getPositionOfValue (db)); };
         for (int db = 6; db >= -66; db -= 6)
@@ -69,7 +70,7 @@ public:
         g.setColour (themes::colour (0xff3e3e3e)); g.fillRect (meterX + 6, row (0), 1, 1);
 
         const float y = (float) row (getValue()) + 0.5f;
-        juce::Path thumb; thumb.addTriangle (2.0f, y - 6.5f, 2.0f, y + 6.5f, (float) meterX - 0.5f, y);
+        juce::Path thumb; thumb.addTriangle ((float) meterX - 12.0f, y - 6.5f, (float) meterX - 12.0f, y + 6.5f, (float) meterX - 0.5f, y);
         g.saveState(); g.reduceClipRegion (0, 2, width, juce::jmax (1, h - 4));
         g.setColour (automated ? findColour (juce::Slider::thumbColourId) : themes::colour (0xffb5b5b5));
         g.fillPath (thumb); g.restoreState();
