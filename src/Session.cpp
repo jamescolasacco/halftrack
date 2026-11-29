@@ -8993,6 +8993,8 @@ Result Session::readDevicePreset (const File& file, DevicePreset& preset)
         const auto fields = effectParameters (result.effect.kind);
         if (result.effect.kind == EffectKind::polySynth && ! values->hasAttribute ("noiseColorHz"))
             result.effect.values[instruments::poly::noiseColorHz] = noise::maximumColorHz;
+        if (result.effect.kind == EffectKind::polySynth && ! values->hasAttribute ("filter24Model"))
+            result.effect.values[instruments::poly::filter24Model] = 0;
         if (result.effect.kind == EffectKind::polySynth && ! values->hasAttribute ("ampSustainTimed"))
             result.effect.values[instruments::poly::ampSustainTimed] = 0;
         if (result.effect.kind == EffectKind::polySynth && ! values->hasAttribute ("ampPathMode"))
@@ -12714,6 +12716,7 @@ Result Session::setTrackInstrument (const String& trackId, std::optional<EffectK
             state.setProperty ("noiseColorHz", noise::stockColorHz, nullptr);
             state.setProperty ("ampPathMode", static_cast<int> (instruments::poly::AmpPathMode::on), nullptr);
             state.setProperty ("ampSustainTimed", 1, nullptr);
+            state.setProperty ("filter24Model", 1, nullptr);
         }
     }
     else state.setProperty (te::IDs::type, SubtractiveSynthPlugin::xmlTypeName, nullptr);
@@ -18603,6 +18606,7 @@ juce::ValueTree newDeviceState (te::Edit& edit, Session::EffectKind kind)
         state.setProperty ("noiseColorHz", noise::stockColorHz, nullptr);
         state.setProperty ("ampPathMode", static_cast<int> (instruments::poly::AmpPathMode::on), nullptr);
         state.setProperty ("ampSustainTimed", 1, nullptr);
+        state.setProperty ("filter24Model", 1, nullptr);
     }
     edit.createNewItemID().writeID (state, nullptr);
     return state;

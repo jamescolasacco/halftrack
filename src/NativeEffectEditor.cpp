@@ -406,6 +406,17 @@ public:
         if (value)
         {
             const auto& v = value->values;
+            if (kind == Session::EffectKind::polySynth)
+            {
+                namespace poly = instruments::poly;
+                const bool lowPass24 = v[poly::filterType] == 2;
+                const bool filter1 = lowPass24 && v[poly::filter24Model] != 0;
+                choices[poly::filter24Model].setEnabled (enabled && lowPass24 && ! mapped[poly::filter24Model]);
+                sliders[poly::filter1CutoffHz].setEnabled (enabled && filter1 && ! mapped[poly::filter1CutoffHz]);
+                sliders[poly::filter1Q].setEnabled (enabled && filter1 && ! mapped[poly::filter1Q]);
+                sliders[poly::cutoff].setEnabled (enabled && ! filter1 && ! mapped[poly::cutoff]);
+                sliders[poly::resonance].setEnabled (enabled && ! filter1 && ! mapped[poly::resonance]);
+            }
             if (kind == Session::EffectKind::arpeggiator) sliders[6].setEnabled (enabled && v[5] != 0);
             if (kind == Session::EffectKind::velocity) { sliders[6].setEnabled (enabled && v[0] == 2); for (size_t i = 3; i <= 5; ++i) sliders[i].setEnabled (enabled && v[0] != 2); }
             if (kind == Session::EffectKind::noteLength) { sliders[2].setEnabled (enabled && v[1] == 0); choices[3].setEnabled (enabled && v[1] != 0); }
