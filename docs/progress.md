@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## Opening workspace and window behavior
+
+The coordinator owns measurements at multiple window sizes, the control bar, browser layout and packaged Mac comparison. The UI contributors own View commands and the second editing window. QA owns the menu inventory and scale controls. Full visual and interaction parity remains open.
+
 ## November 28, 2026 · Continuing reconstruction
 
 The engine contributor owns the pulse oscillator, width editor, corresponding project migration and offline comparisons. Three single-note Session exports at independent width settings matched the original sustained fundamental within 0.00029 dB and relative harmonics 2–16 within 0.0000064 dB. Measured onset differs by up to 25 frames. Sub-oscillator, sync and width modulation remain open. [Measurements](research/analog-pulse.md)

@@ -2,7 +2,7 @@
 
 ## Product and authorization
 
-Halftrack is an independently implemented open-source DAW with its own visual identity. Original source and assets are AGPL-3.0-only. C++20, JUCE 8 under AGPLv3, Tracktion Engine under GPL, and CMake are the shared foundation. macOS comes first; Windows and Linux must stay buildable.
+Halftrack is an independently implemented open-source DAW whose interface and behavior target the installed macOS 12.2.1 reference. The application name is Halftrack. Original source and assets are AGPL-3.0-only. C++20, JUCE 8 under AGPLv3, Tracktion Engine under GPL, and CMake are the shared foundation. macOS comes first; Windows and Linux must stay buildable.
 
 The first runnable preview was handed off. The latest user instruction explicitly authorizes renewed work, extensive reverse-engineering research, and local decompilation of the installed reference application. The previous preview gate and no-inspection rule are superseded for this work. The user requests the closest achievable behavior, including investigating exact-output differences; never promise unmeasured zero differences.
 
@@ -10,7 +10,7 @@ The first runnable preview was handed off. The latest user instruction explicitl
 
 Local read-only binary inspection, disassembly and decompilation are now authorized by the owner. Retain exact hashes, architecture, tool versions, addresses and uncertainty in evidence. Use isolated copies/projects and keep raw binaries, extracted material and decompiler output in ignored local artifacts. Public commits contain original Halftrack implementations, generic tools, tests and factual research summaries. Keep third-party code/assets and their rights distinct from Halftrack's AGPL license. Do not describe binary-assisted work as a clean-room process.
 
-Reference product names may identify research subjects and measurements in documentation; Halftrack keeps its own identity. Dependency source retains its original notices. Historical commits are not rewritten to disguise earlier research. Do not silently expand account, hardware or cloud access while researching desktop behavior. Record any unresolved compatibility scope in docs/open-questions.md.
+Reference product names may identify research subjects and measurements in documentation; the product label is Halftrack. Reconstruct layout, control states, interactions, menus and sound from measurements. Keep visual redesigns and product extensions for after the reference behavior and appearance have been verified. Dependency source retains its original notices. Historical commits are not rewritten to disguise earlier research. Do not silently expand account, hardware or cloud access while researching desktop behavior. Record any unresolved compatibility scope in docs/open-questions.md.
 
 ## Architecture and audio
 
@@ -23,7 +23,7 @@ Protect user sessions and audio. Tests generate their own fixtures and never cap
 ## Ownership and working style
 
 - Engine agent: src/Session.*, src/SubtractiveSynth.*, tests/MidiTests.cpp; model API in docs/architecture.md.
-- UI agent: src/MainComponent.*; original native dark interface and piano editor.
+- UI agent: src/MainComponent.*; native reference-matched interface and piano editor.
 - Root/persistence: versioned project-format contract and persistence tests, src/Main.cpp, CMakeLists.txt, packaging, repository policy/docs and integration. Coordinate before editing Session persistence functions.
 - QA agent: CI, real-time audit, manual test script, independent validation. Coordinate with engine before changing engine tests.
 
