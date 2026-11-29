@@ -983,3 +983,7 @@ A Poly Synth instance prepares a shared 833-sample impulse table and holds its a
 ## Poly Synth pulse oscillator
 
 Pulse model selects Classic or Analog for both physical oscillators. Classic reads the existing oscillator width parameters. Analog reads the two normalized width positions, maps each to duty, and updates it on the oscillator’s period clock. The two models share the editor cells. Their parameters and automation lanes retain independent identities. Missing model fields load Classic. Each physical oscillator reuses one preallocated edge ring for its saw or pulse and shares a prepared impulse table across all voices. [Pulse measurements](research/analog-pulse.md)
+
+Serialized native device settings and presets are parsed as finite numbers. Discrete choices must be integral before conversion. Continuous bounds are evaluated at the float precision used by the device, so a decimal representation of the minimum resonance survives a save and reopen.
+
+New Project, track insertion, mapping and capture also require their registered keyboard modifiers. Extra modifiers cannot create a project or track as a side effect. The desktop UI suite checks both the original track identity and track count for those combinations.

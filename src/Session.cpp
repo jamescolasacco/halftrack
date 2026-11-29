@@ -9013,8 +9013,8 @@ Result Session::readDevicePreset (const File& file, DevicePreset& preset)
             if (values->hasAttribute (fields[i].key))
             {
                 double v = 0;
-                if (! parseNumber (values->getStringAttribute (fields[i].key), v)) return fail();
-                result.effect.values[i] = (float) v;
+                if (! parseNumber (values->getStringAttribute (fields[i].key), v) || ! validEffectParameterValue (fields[i], v)) return fail();
+                result.effect.values[i] = static_cast<float> (v);
             }
         if (! validEffectSettings (result.effect)) return fail();
     }

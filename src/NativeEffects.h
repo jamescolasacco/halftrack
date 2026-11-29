@@ -25,6 +25,7 @@ struct EffectParameter
 const char* effectName (Session::EffectKind) noexcept;
 std::span<const EffectParameter> effectParameters (Session::EffectKind) noexcept;
 Session::EffectSettings defaultEffectSettings (Session::EffectKind) noexcept;
+bool validEffectParameterValue (const EffectParameter&, double) noexcept;
 bool validEffectSettings (const Session::EffectSettings&) noexcept;
 // Browser grouping shown in the device menu.
 const char* effectCategory (Session::EffectKind) noexcept;
