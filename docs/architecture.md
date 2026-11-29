@@ -1015,3 +1015,5 @@ The control bar, piano roll and Fit to Scale chooser use the same 35 scale names
 The main editor reserves a lower-left Info View beside Device or Clip when the browser ends above Detail. Full Height Browser keeps Info below the sidebar. The audio-off status control observes the current output device and opens the existing Audio Settings page. Temporary project and error messages take priority over the notice.
 
 The macOS Edit menu registers character 8 as the Cocoa backward-delete key equivalent before JUCE's platform-specific event code. Keyboard event handlers continue to recognize backward and forward Delete in editable regions. Other platforms retain their native registrations. [Menu key observations](research/frontend-parity.md#native-key-and-enabled-state-inspection)
+
+The transport applies the six measured shrink allowances together. The shorter pair reaches its width limit after four rounds. The four larger inter-group gaps can give up nine further points. Compact time fields and alternate loop controls have separate visibility thresholds.
