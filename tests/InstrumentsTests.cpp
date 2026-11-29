@@ -1163,6 +1163,17 @@ void envelopeContours()
     }
     check (linear.getMagnitude (0, 206000, 2000) == 0 && exponential.getMagnitude (0, 206000, 2000) == 0,
            "the measured release ends in digital silence");
+    patch.values[poly::voiceMode] = 0;
+    patch.values[poly::ampContour] = 1;
+    patch.values[poly::amp1Attack] = .005f;
+    patch.values[poly::amp1Sustain] = 1;
+    const std::vector<Event> reattack { { 0, 0, 69, 127 }, { 4000, 1, 69, 0 }, { 4020, 0, 69, 127 } };
+    const auto repeated = play (patch, reattack, 4800, 113);
+    const float before = repeated.getMagnitude (0, 3872, 128);
+    check (before > .001f && repeated.getMagnitude (0, 4063, 7) < before * .018f
+               && repeated.getMagnitude (0, 4220, 240) > before * .8f,
+           "a second MIDI note during release fades the old envelope for one millisecond before the new attack");
+
 }
 
 void amplifierPlayback()
@@ -2012,6 +2023,7 @@ int runInstrumentsTests (const juce::File& artifacts)
         check (testdata::hostedOutputMatchesCapture(), "stereo output gain, knee, gate and scalar tail match native captures");
         capturedOscillatorPeriods(); capturedSineWaves(); capturedVoiceAmplifier(); measuredOscillatorNotes(); polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();
         capturedNoiseSamples(); polyNoisePlayback(); capturedNoiseColorSteps(); polyNoiseColorEdits();
+        check (testdata::amplifierEnvelopeEditsMatchCapture(), "55,656 output frames match the original during active timing, level and shape edits");
         check (testdata::amplifierEnvelopesMatchCapture(), "complete amplifier envelope graph agrees on 168,132 frames of notes, releases and re-triggers");
         normalizedNoiseColor(); noiseColorProject (root); capturedFilter24(); capturedSustain(); envelopeContours(); amplifierPlayback(); loudChord(); amplifierProject (root); capturedMonoNoteChanges(); monoPriorityPlayback();
         monoPriorityTransitions(); monoPriorityProject (root);
