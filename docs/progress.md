@@ -3123,3 +3123,5 @@ Amp 1 has per-voice linear and exponential contours with physical A/D/R times an
 The UI contributor owns the native second-window shell, shared editor placement, keyboard and menu behavior, and the corresponding interaction checks.
 
 The native Halftrack window opens from View or Shift+Command/Ctrl+W. It shows the other editor against the same tracks, MIDI clips, transport and undo history. Tab swaps their windows. The browser and Info view stay in the main window. The Mac UI regression exercised both initial editors, resizing, MIDI clip insertion, undo and redo across windows, and closing from the title bar or File menu. [Window behavior and remaining gaps](research/main-menu-contract.md#second-window-and-close-window)
+
+Navigate focuses the requested editor in place. Dragging a Session clip onto an Arrangement lane, or an Arrangement clip into an empty slot, copies it directly across the two windows. Physical displays with different scale factors still need a hands-on test.

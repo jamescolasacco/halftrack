@@ -14065,8 +14065,8 @@ private:
         headerFocus = false;
         switch (command)
         {
-            case menuFocusSession: showSessionView(); clickedArea = Area::session; launcher.grabKeyboardFocus(); break;
-            case menuFocusArrangement: showArrangementView(); clickedArea = Area::arrangement; canvas.grabKeyboardFocus(); break;
+            case menuFocusSession: focusWorkspace (true); break;
+            case menuFocusArrangement: focusWorkspace (false); break;
             case menuFocusClip:
                 showDetail = true; showClipView (true); resized();
                 if (currentMidiClip() != nullptr && pianoRoll.isVisible()) { clickedArea = Area::notes; pianoRoll.grabKeyboardFocus(); }
@@ -14753,6 +14753,20 @@ private:
         secondWindow->setVisible (open);
         if (open) secondWindow->toFront (true);
         menuItemsChanged();
+    }
+    void focusWorkspace (bool wantSession)
+    {
+        if (secondOpen)
+        {
+            const bool secondary = mainSessionWhenSplit != wantSession;
+            auto* target = secondary ? static_cast<juce::Component*> (secondWindow.get()) : getTopLevelComponent();
+            if (target->isOnDesktop()) target->toFront (true);
+            setWorkspaceFocus (secondary);
+        }
+        else if (wantSession) showSessionView();
+        else showArrangementView();
+        clickedArea = wantSession ? Area::session : Area::arrangement;
+        if (wantSession) launcher.grabKeyboardFocus(); else canvas.grabKeyboardFocus();
     }
     void toggleWorkspace()
     {
@@ -18002,6 +18016,12 @@ private:
     // A slot clip's drag: over the Arrangement's selector the view switches and the drag aims at the
     // Arrangement track and time under the pointer from then on; back over the Session's it returns.
     // Returns whether the drag is going on in the Arrangement.
+    bool splitDropOver (const juce::Component& target, juce::Point<int> at) const
+    {
+        if (! secondOpen) return false;
+        const auto* hit = juce::Desktop::getInstance().findComponentAt (localPointToGlobal (at));
+        return hit == &target || (hit != nullptr && target.isParentOf (hit));
+    }
     bool dragSlotClipAcross (std::pair<int, int> from, juce::Point<int> at)
     {
         if (overBrowser (at))
@@ -18012,18 +18032,24 @@ private:
         }
         else leaveBrowser();
         if (selectedSlots.size() > 1) return false; // Several slots move only within the grid.
-        if (crossViewDrag && crossViewDrag->fromSession && sessionTab.getBounds().contains (at)) { crossViewDrag.reset(); showSessionView(); return false; }
-        if (! crossViewDrag && arrangementTab.getBounds().contains (at))
+        const bool overArrangement = splitDropOver (viewport, at);
+        if (crossViewDrag && crossViewDrag->fromSession && (secondOpen ? splitDropOver (launcher, at) : sessionTab.getBounds().contains (at)))
+        {
+            crossViewDrag.reset();
+            if (! secondOpen) showSessionView();
+            return false;
+        }
+        if (! crossViewDrag && (secondOpen ? overArrangement : arrangementTab.getBounds().contains (at)))
         {
             const auto* slot = juce::isPositiveAndBelow (from.first, (int) state.tracks.size()) && juce::isPositiveAndBelow (from.second, (int) state.tracks[(size_t) from.first].slots.size())
                              ? &state.tracks[(size_t) from.first].slots[(size_t) from.second] : nullptr;
             if (slot == nullptr || ! slot->hasClip) return false;
             crossViewDrag = CrossViewDrag { true, from.first, from.second, {}, -1, -1, 0, slot->clip.length };
-            showArrangementView();
+            if (! secondOpen) showArrangementView();
         }
         if (! crossViewDrag || ! crossViewDrag->fromSession) return false;
         const auto p = canvas.getLocalPoint (this, at);
-        const bool inside = viewport.getBounds().contains (at) && p.x < canvas.timelineWidth();
+        const bool inside = (secondOpen ? overArrangement : viewport.getBounds().contains (at)) && p.x < canvas.timelineWidth();
         const int track = inside ? trackAtY (p.y) : -1;
         const auto& from_ = state.tracks[(size_t) crossViewDrag->track];
         const bool fits = juce::isPositiveAndBelow (track, (int) state.tracks.size()) && state.tracks[(size_t) track].isMidi == from_.isMidi && ! state.tracks[(size_t) track].isReturn;
@@ -18038,15 +18064,21 @@ private:
     {
         if (overBrowser (at) && clipId.isNotEmpty()) { if (! browserClipDrag) takeBack(); aimAtBrowser (clipId); return true; }
         leaveBrowser();
-        if (crossViewDrag && ! crossViewDrag->fromSession && arrangementTab.getBounds().contains (at)) { crossViewDrag.reset(); showArrangementView(); return false; }
-        if (! crossViewDrag && sessionTab.getBounds().contains (at) && clipId.isNotEmpty())
+        const bool overSession = splitDropOver (launcher, at);
+        if (crossViewDrag && ! crossViewDrag->fromSession && (secondOpen ? splitDropOver (viewport, at) : arrangementTab.getBounds().contains (at)))
+        {
+            crossViewDrag.reset();
+            if (! secondOpen) showArrangementView();
+            return false;
+        }
+        if (! crossViewDrag && (secondOpen ? overSession : sessionTab.getBounds().contains (at)) && clipId.isNotEmpty())
         {
             takeBack();
             crossViewDrag = CrossViewDrag { false, -1, -1, clipId };
-            showSessionView();
+            if (! secondOpen) showSessionView();
         }
         if (! crossViewDrag || crossViewDrag->fromSession) return false;
-        const auto cell = launcher.cellAt (launcher.getLocalPoint (this, at));
+        const auto cell = secondOpen && ! overSession ? std::pair { -1, -1 } : launcher.cellAt (launcher.getLocalPoint (this, at));
         crossViewDrag->dropTrack = cell.first; crossViewDrag->dropScene = cell.second;
         launcher.repaint();
         return true;
@@ -18054,7 +18086,10 @@ private:
     // A clip dragged onto the browser is saved there as a Live Clip when let go, as the reference's drag into its Places
     // saves one: into the folder a place shows, or the User Library, under the clip's name (numbered beside another).
     std::optional<juce::String> browserClipDrag;
-    bool overBrowser (juce::Point<int> at) const { return showBrowser && ! mapping() && browserBounds.contains (at); }
+    bool overBrowser (juce::Point<int> at) const
+    {
+        return showBrowser && ! mapping() && browserBounds.contains (at) && (! secondOpen || splitDropOver (*this, at));
+    }
     juce::File liveClipFolder() const { return browserCategory == BrowserCategory::place && browserFolder.isDirectory() ? browserFolder : userLibrary; }
     void aimAtBrowser (const juce::String& clipId)
     {
@@ -26849,6 +26884,31 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             check (! state.tracks[(size_t) track].slots[0].hasClip, "Undo from the Arrangement reverses the Session edit in the other window");
             menuItemSelected (21, 0); refresh();
             check (state.tracks[(size_t) track].slots[0].clip.id == clip, "Redo restores the same clip to the visible grid");
+            focusPart (menuFocusArrangement);
+            check (! showSession && viewport.getParentComponent() == &secondSurface, "Navigate focuses Arrangement without swapping windows");
+            const auto landing = getLocalPoint (&canvas, juce::Point<int> (80, laneY (track) + 12));
+            const auto bringTargetForward = [this] (juce::Component& target, juce::Point<int> point)
+            {
+                juce::Process::makeForegroundProcess();
+                secondWindow->toFront (true);
+                for (int attempt = 0; attempt < 100 && ! splitDropOver (target, point); ++attempt)
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+            };
+            bringTargetForward (viewport, landing);
+            check (dragSlotClipAcross ({ track, 0 }, landing) && dropAcross(),
+                   "drag a slot clip directly to the Arrangement in the other window");
+            check (state.tracks[(size_t) track].clips.size() == 1 && state.tracks[(size_t) track].slots[0].clip.id == clip,
+                   "the Arrangement receives a copy and the original slot survives");
+            const auto copied = state.tracks[(size_t) track].clips[0].id;
+            toggleWorkspace(); refresh();
+            const auto slotAt = getLocalPoint (&launcher, launcher.slotCentre (track, 1).toInt());
+            bringTargetForward (launcher, slotAt);
+            bool tookBackMove = false;
+            check (dragArrangementClipAcross (copied, slotAt, [&] { tookBackMove = true; }) && tookBackMove && dropAcross(),
+                   "drag an Arrangement clip directly to an empty slot in the other window");
+            check (state.tracks[(size_t) track].slots[1].hasClip && state.tracks[(size_t) track].clips[0].id == copied,
+                   "the grid receives a copy without moving the Arrangement source");
+            toggleWorkspace();
             setWorkspaceFocus (false); menuItemSelected (menuCloseWindow, 0);
             check (secondOpen, "Close Window leaves the project open when the main window has focus");
             setWorkspaceFocus (true); menuItemSelected (menuCloseWindow, 0);
