@@ -48,3 +48,7 @@ Halftrack preserves an explicit saved track height and uses 72 pixels for an uns
 The short generated set's tracks occupied 170 pixels of viewport height. The ordinary track started at the top. A gap separated it from the returns and Main at the bottom. Halftrack distributes spare viewport height into the gap before the returns. Tracks, take lanes and automation lanes keep their stored heights when the window grows or shrinks. Once the tracks exceed the available height, the gap closes and Main follows the final lane in the scrollable canvas. A scroll test against a large original set remains open.
 
 The compact Main header reuses the Session master and cue faders, hardware destination and channel meter bindings. Its disclosure opens the cue destination. Main pan automation, native collapsed routing submenus, the exact size of an expanded Main header and the display of sends on tall headers still need comparison.
+
+## Ruler controls
+
+In the two captured windows the Set Locator button began three pixels inside the header boundary, three below the ruler top. Its 31 by 15 pixel box sat above two 15 by 15 navigation arrows at x=3 and 19, y=21. Automation Mode and Lock Envelopes occupied 25 by 15 pixel boxes at x=43 and 70 on the first line. Halftrack positions all five controls relative to the same timeline boundary, including after browser and window resizing. Set adds a locator at the playhead and changes to Del at a locator. The automation and envelope lock buttons change their existing editing settings. The button glyphs are drawn locally.

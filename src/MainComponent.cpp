@@ -5353,10 +5353,50 @@ private:
     class Ruler final : public juce::Component
     {
     public:
+        class HeaderButton final : public juce::TextButton
+        {
+        public:
+            enum class Kind { locator, previous, next, automation, lock };
+            explicit HeaderButton (Kind k) : kind (k) {}
+            void paintButton (juce::Graphics& g, bool over, bool down) override
+            {
+                const auto box = getLocalBounds().reduced (1).toFloat();
+                const bool rounded = kind == Kind::locator || kind == Kind::previous || kind == Kind::next;
+                const float radius = rounded ? box.getHeight() / 2 : 0;
+                const auto fill = getToggleState() ? orange : themes::colour (over || down ? 0xff414141 : 0xff232323);
+                g.setColour (fill); g.fillRoundedRectangle (box, radius);
+                g.setColour (themes::colour (0xff141414)); g.drawRoundedRectangle (box.reduced (0.5f), radius, 1);
+                g.setColour (getToggleState() ? themes::colour (0xff181818) : ink.withAlpha (isEnabled() ? 1.0f : 0.45f));
+                const float x = box.getCentreX(), y = box.getCentreY();
+                if (kind == Kind::locator)
+                {
+                    g.setFont (font (10, true)); g.drawText (getButtonText(), box, juce::Justification::centred);
+                }
+                else if (kind == Kind::automation)
+                {
+                    g.drawLine (x - 3, y + 2, x + 3, y - 2, 1.5f);
+                    g.fillEllipse (x - 4.5f, y + 0.5f, 3, 3); g.fillEllipse (x + 1.5f, y - 3.5f, 3, 3);
+                }
+                else if (kind == Kind::lock)
+                {
+                    g.drawRoundedRectangle (x - 2, y - 3.5f, 4, 5, 2, 1);
+                    g.fillRect (x - 3.5f, y - 0.5f, 7.0f, 4.0f);
+                }
+                else
+                {
+                    const float direction = kind == Kind::next ? 1.0f : -1.0f;
+                    juce::Path arrow;
+                    arrow.addTriangle (x + direction * 3, y, x - direction, y - 2.5f, x - direction, y + 2.5f);
+                    g.fillPath (arrow); g.drawLine (x - direction * 3, y, x, y, 1);
+                }
+            }
+        private:
+            const Kind kind;
+        };
         explicit Ruler (Impl& o) : owner (o)
         {
             setName ("Arrangement ruler and locators"); setWantsKeyboardFocus (true);
-            for (auto* button : { &add, &previous, &next, &automationMode }) { addAndMakeVisible (button); button->setWantsKeyboardFocus (false); }
+            for (auto* button : { &add, &previous, &next, &automationMode, &lock }) { addAndMakeVisible (button); button->setWantsKeyboardFocus (false); }
             add.setName ("Add locator at playhead"); previous.setName ("Previous locator"); next.setName ("Next locator");
             automationMode.setName ("Automation Mode"); automationMode.setClickingTogglesState (true);
             automationMode.setTooltip ("Automation Mode: show and edit envelopes in the tracks  |  A");
@@ -5364,15 +5404,22 @@ private:
             automationMode.onClick = [this] { owner.setAutomationMode (automationMode.getToggleState()); };
             add.setTooltip ("Name a song section at the playhead. Double-click a locator to edit it.");
             previous.setTooltip ("Jump to previous locator"); next.setTooltip ("Jump to next locator");
-            add.onClick = [this] { addAt (owner.session.snapshot().position); };
+            add.onClick = [this]
+            {
+                if (const auto* locator = owner.locatorAtPosition()) { owner.report (owner.session.removeLocator (locator->id)); owner.refresh(); }
+                else addAt (owner.session.snapshot().position);
+            };
+            lock.setName ("Lock Envelopes"); lock.setTooltip ("Keep envelopes in place when moving clips");
+            lock.onClick = [this] { owner.menuItemSelected (menuLockEnvelopes, 6); };
             previous.onClick = [this] { navigate (false); }; next.onClick = [this] { navigate (true); };
         }
         ~Ruler() override { if (definingLoop || locatorGesture) owner.session.endEditGesture(); }
         void resized() override
         {
-            const auto left = owner.canvas.timelineWidth()+12;
-            add.setBounds (left,32,132,22); previous.setBounds (left+142,32,44,22); next.setBounds (left+192,32,44,22);
-            automationMode.setBounds (left+120,4,116,22);
+            const int left = owner.canvas.timelineWidth();
+            add.setBounds (left + 3, 3, 31, 15);
+            previous.setBounds (left + 3, 21, 15, 15); next.setBounds (left + 19, 21, 15, 15);
+            automationMode.setBounds (left + 43, 3, 25, 15); lock.setBounds (left + 70, 3, 25, 15);
         }
         void sync()
         {
@@ -5387,6 +5434,10 @@ private:
             if (selectedMeter >= (int) owner.state.timeSignatures.size()) selectedMeter = -1;
             const bool enabled = ! owner.session.isExporting();
             add.setEnabled (enabled); previous.setEnabled (enabled && hasPrevious); next.setEnabled (enabled && hasNext);
+            const bool atLocator = owner.locatorAtPosition() != nullptr;
+            add.setButtonText (atLocator ? "Del" : "Set");
+            add.setTitle (atLocator ? "Delete Locator" : "Set Locator");
+            lock.setToggleState (owner.session.lockEnvelopes(), juce::dontSendNotification);
             automationMode.setToggleState (owner.automationMode, juce::dontSendNotification); repaint();
         }
         void addAt (double seconds)
@@ -5554,8 +5605,6 @@ private:
             juce::Path needle;needle.addTriangle (px-5,15,px+5,15,px,23);
             g.setColour (owner.state.recording?red:ink);g.fillPath (needle);g.restoreState();
             g.setColour (raised);g.fillRect (width,0,getWidth()-width,getHeight());
-            g.setColour (muted);g.setFont (font (10.0f,true));
-            g.drawText ("TRACK / MIXER",width+12,0,trackWidth-24,29,juce::Justification::centredLeft);
             g.setColour (line);g.drawHorizontalLine (getHeight()-1,0.0f,(float)getWidth());
         }
         void mouseDown (const juce::MouseEvent& event) override
@@ -5738,7 +5787,8 @@ private:
         }
     private:
         Impl& owner;
-        juce::TextButton add {"Add locator"},previous {"<"},next {">"},automationMode {"Automation Mode"};
+        HeaderButton add { HeaderButton::Kind::locator }, previous { HeaderButton::Kind::previous }, next { HeaderButton::Kind::next },
+                     automationMode { HeaderButton::Kind::automation }, lock { HeaderButton::Kind::lock };
         juce::String selected,dragId;
         double anchor=0,original=0,braceStart=0,braceEnd=0,originalMeter=0;int downX=0,meterDrag=-1;
         std::optional<std::pair<double,double>> zoomFrom; // A press on the bar numbers: the time pressed, and the zoom then.
@@ -29154,13 +29204,27 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
     auto* nextLocatorButton=dynamic_cast<juce::TextButton*>(findNamed(ruler,"Next locator"));
     check(addLocatorButton&&previousLocatorButton&&nextLocatorButton,"locator controls have accessible names");
     const auto originalSize=getBounds();
-    for(const int width:{1100,1440})
+    auto* envelopeLock = dynamic_cast<juce::Button*> (findNamed (ruler, "Lock Envelopes"));
+    auto* mode = findNamed (ruler, "Automation Mode");
+    for(const int width:{1280,1710})
     {
         setSize(width,720);
-        check(addLocatorButton->getX()>=canvas.timelineWidth()&&nextLocatorButton->getRight()<=ruler.getWidth(),
-            "resizing keeps locator controls inside the track header and clear of the timeline");
+        const int edge = canvas.timelineWidth();
+        check (addLocatorButton->getBounds() == juce::Rectangle<int> (edge + 3, 3, 31, 15)
+               && previousLocatorButton->getBounds() == juce::Rectangle<int> (edge + 3, 21, 15, 15)
+               && nextLocatorButton->getBounds() == juce::Rectangle<int> (edge + 19, 21, 15, 15)
+               && mode && mode->getBounds() == juce::Rectangle<int> (edge + 43, 3, 25, 15)
+               && envelopeLock && envelopeLock->getBounds() == juce::Rectangle<int> (edge + 70, 3, 25, 15),
+               "all five ruler commands line up with the measured title column after resizing");
     }
     setBounds(originalSize);
+    const bool beforeLock = session.lockEnvelopes();
+    envelopeLock->onClick();
+    check (session.lockEnvelopes() != beforeLock && envelopeLock->getToggleState() != beforeLock, "the ruler lock changes the actual envelope setting");
+    envelopeLock->onClick();
+    check (addLocatorButton->getButtonText() == "Set", "the empty position offers Set Locator");
+    addLocatorButton->onClick(); check (addLocatorButton->getButtonText() == "Del", "a locator at the position offers Delete");
+    addLocatorButton->onClick(); check (state.locators.empty(), "Delete removes the locator at the playhead");
     session.seek(1);refresh();addLocatorButton->onClick();
     check(state.locators.size()==1&&state.locators[0].position==1,"Add locator button uses transport position");
     const auto firstLocator=state.locators[0].id;ruler.addAt(3);const auto secondLocator=state.locators.back().id;
