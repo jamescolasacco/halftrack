@@ -1,6 +1,7 @@
 #include "MainComponent.h"
 #include "ValueControls.h"
 #include "Theme.h"
+#include "ControlBarButton.h"
 #include "AudioClipEditor.h"
 #include "AutomationEditor.h"
 #include "BrowserIndex.h"
@@ -342,30 +343,22 @@ public:
     explicit TransportButton (Kind k) : juce::Button (k == play ? "Play" : k == stop ? "Stop" : k == record ? "Record" : "Session Record"), kind (k) {}
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
-        g.setColour ((over || down) ? raised.brighter (0.08f) : raised);
-        g.fillRect (getLocalBounds().reduced (1));
-        g.setColour (line);
-        g.drawRect (getLocalBounds().reduced (1));
-        const auto side = juce::jmin (getWidth(), getHeight()) * .42f;
-        auto r = getLocalBounds().toFloat().withSizeKeepingCentre (side, side);
-        const bool recordKind = kind == record || kind == sessionRecord;
-        juce::Colour c = recordKind ? red : ink;
-        if (getToggleState()) c = recordKind ? red.brighter (0.3f) : green;
-        g.setColour (c);
-        if (kind == sessionRecord)
+        if (kind == sessionRecord || over || down)
         {
-            // The Session's record button: the record circle inside a square.
-            g.drawRect (r.expanded (2.0f), 1.0f);
-            g.fillEllipse (r.reduced (2.0f));
-            return;
+            g.setColour (themes::colour ((over || down) ? 0xff434343 : 0xff363636));
+            g.fillRect (getLocalBounds().reduced (1));
         }
+        const auto r = getLocalBounds().toFloat().withSizeKeepingCentre (13.f, 13.f);
+        const bool on = getToggleState();
+        g.setColour (on ? (kind == play ? green : red) : themes::colour (0xffb5b5b5));
+        if (kind == sessionRecord) { g.drawEllipse (r.reduced (2.25f), 1.f); return; }
         if (kind == play)
         {
-            juce::Path p;
-            p.addTriangle (r.getX() + 2, r.getY(), r.getX() + 2, r.getBottom(), r.getRight(), r.getCentreY());
-            g.fillPath (p);
+            juce::Path path;
+            path.addTriangle (r.getX() + 1, r.getY() - 1, r.getX() + 1, r.getBottom() + 1, r.getRight(), r.getCentreY());
+            g.fillPath (path);
         }
-        else if (kind == stop) g.fillRect (r.reduced (1.0f));
+        else if (kind == stop) g.fillRect (r);
         else g.fillEllipse (r);
     }
 private:
@@ -380,20 +373,19 @@ public:
     explicit AutomationButton (Kind k) : juce::Button (k == arm ? "Automation Arm" : "Re-Enable Automation"), kind (k) {}
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
-        g.setColour ((over || down) && isEnabled() ? raised.brighter (0.08f) : raised);
+        const auto face = themes::colour (getToggleState() ? 0xffffad56 : 0xff363636);
+        g.setColour ((over || down) && isEnabled() ? face.brighter (.08f) : face);
         g.fillRect (getLocalBounds().reduced (1));
-        g.setColour (line); g.drawRect (getLocalBounds().reduced (1));
-        const auto r = getLocalBounds().toFloat().reduced (getWidth() * .26f, getHeight() * .3f);
+        const auto r = getLocalBounds().toFloat().withSizeKeepingCentre (8.0f, 8.0f);
         const auto on = getToggleState();
-        g.setColour (kind == arm ? (on ? red.brighter (0.3f) : ink) : (on && isEnabled() ? orange : muted.withAlpha (0.6f)));
+        g.setColour (on ? themes::colour (0xff171717) : (isEnabled() ? themes::colour (0xffb5b5b5) : muted.withAlpha (.6f)));
         juce::Path p;
         if (kind == arm)
         {
-            // An envelope with a breakpoint.
-            p.startNewSubPath (r.getX(), r.getBottom()); p.lineTo (r.getX() + r.getWidth() * .35f, r.getY() + r.getHeight() * .25f);
-            p.lineTo (r.getX() + r.getWidth() * .65f, r.getY() + r.getHeight() * .7f); p.lineTo (r.getRight(), r.getY());
-            g.strokePath (p, juce::PathStrokeType (1.6f));
-            g.fillEllipse (r.getX() + r.getWidth() * .35f - 2.5f, r.getY() + r.getHeight() * .25f - 2.5f, 5, 5);
+            const auto base = r.getBottomLeft(), top = r.getTopRight();
+            g.drawLine ({base, top}, 1.1f);
+            g.drawEllipse (juce::Rectangle<float> (4.f, 4.f).withCentre (base), 1.1f);
+            g.drawEllipse (juce::Rectangle<float> (4.f, 4.f).withCentre (top), 1.1f);
         }
         else
         {
@@ -628,7 +620,7 @@ public:
        #endif
         for (auto* child : std::initializer_list<juce::Component*> {
                  &playButton, &stopButton, &recordButton, &overdubButton, &sessionRecordButton, &automationArmButton, &reEnableButton, &captureButton, &punchInButton, &punchOutButton, &followButton, &tempo, &nudgeDown, &nudgeUp, &meterLabel, &extButton, &tapButton, &loopButton, &clickButton, &clickSettingsButton, &positionLabel, &loopStartLabel, &loopLengthLabel, &quantisation, &backToArrangement, &followActionsButton,
-                 &projectLabel, &audioButton, &addTrackButton, &addMidiButton, &newMidiClipButton, &sessionTab, &arrangementTab, &pianoTab, &importButton, &filesButton, &pluginsButton,
+                 &audioButton, &addTrackButton, &addMidiButton, &newMidiClipButton, &sessionTab, &arrangementTab, &pianoTab, &importButton, &filesButton, &pluginsButton,
                  &folderButton, &upButton, &browserSearch, &browserList, &browserSidebar, &browseBack, &browseForward, &hotSwapLabel, &hotSwapClose, &info, &overview, &ruler, &timeRuler, &viewport,
                  &horizontalScroll, &gridReadout, &zoomIn, &zoomOut, &fitButton, &launcher, &arrangementMixer, &pianoRoll, &audioClipView, &midiLaunch, &clipLoop, &clipGroove, &clipTitle, &deviceChain, &sceneView,
                  &mixerViewButton, &mixerViewOptions, &clipViewSelector, &deviceViewSelector })
@@ -670,7 +662,8 @@ public:
         viewport.setScrollBarsShown (true, false);
         viewport.setScrollBarThickness (10);
         horizontalScroll.addListener (this);
-        tempo.setFont (font (13.0f, true));
+        tempo.setFont (font (11.0f));
+        tempo.setBorderSize ({});
         tempo.setEditable (false, true, false);
         tempo.setJustificationType (juce::Justification::centred);
         tempo.setColour (juce::Label::backgroundColourId, background);
@@ -693,6 +686,9 @@ public:
             nudge->setWantsKeyboardFocus (false);
             nudge->onStateChange = [this, nudge, up] { if (nudge->isDown() != nudge->held) { nudge->held = nudge->isDown(); session.setNudge (up, nudge->held); refresh(); } };
         }
+        addAndMakeVisible (browserToggle);
+        browserToggle.setName ("Show Browser"); browserToggle.setTooltip ("Show or hide the Browser");
+        browserToggle.onClick = [this] { menuItemSelected (menuBrowser, 0); };
         tapButton.setName("Tap tempo");tapButton.setTooltip("Tap a steady beat to set tempo. A pause over three seconds starts a new estimate.");
         // EXT, after the reference: shown once an input's Sync is on, it follows that input's MIDI Clock.
         extButton.setName ("External sync"); extButton.setClickingTogglesState (true);
@@ -793,8 +789,6 @@ public:
         };
         for (auto* field : { &tempo, static_cast<ValueField*> (&meterLabel), &loopStartLabel, &loopLengthLabel })
             field->onDragEnd = [this] { session.endEditGesture(); refresh(); };
-        projectLabel.setFont (font (12.0f));
-        projectLabel.setJustificationType (juce::Justification::centredRight);
         playButton.setTooltip ("Play from the insert marker  |  Space;  continue  |  Shift+Space");
         stopButton.setTooltip ("Stop; again to return to the start  |  Home");
         recordButton.setTooltip ("Record into armed audio or MIDI tracks  |  F9");
@@ -854,7 +848,7 @@ public:
         loopButton.setClickingTogglesState (true);
         loopButton.setTooltip ("Loop the marked time range. Shift-drag the ruler to change it.  |  Cmd/Ctrl+L");
         loopButton.onClick = [this] { session.setLoop (loopButton.getToggleState(), state.loopStart, state.loopEnd); refresh(); };
-        // Punch-In and Punch-Out flank the loop brace's fields, as in the reference.
+        // The punch switches sit immediately to the left and right of Arrangement Loop.
         punchInButton.setName ("Punch-In"); punchOutButton.setName ("Punch-Out");
         punchInButton.setTooltip ("Punch-In: Arrangement recording keeps only what arrives from the loop start");
         punchOutButton.setTooltip ("Punch-Out: Arrangement recording keeps only what arrives before the loop end");
@@ -867,6 +861,7 @@ public:
         clickSettingsButton.setTooltip("Count-in, accent, recording-only click and click level");
         clickButton.onClick=[this] { auto settings=session.snapshot().metronome;settings.enabled=clickButton.getToggleState();report(session.setMetronome(settings));refresh(); };
         clickSettingsButton.onClick=[this] { showMetronomeMenu(); };
+        audioButton.setName ("Audio settings");
         audioButton.onClick = [this] { showAudioSettings(); };
         audioButton.setTooltip ("Audio devices, input/output channels, sample rate and buffer size");
         addTrackButton.onClick = [this] { showPiano = false; addTrack(); resized(); };
@@ -990,15 +985,18 @@ public:
         g.fillAll (background);
         g.setColour (panel);
         g.fillRect (browserBounds);
+        g.setColour (themes::colour (0xff2a2a2a));
         g.fillRect (toolbarBounds);
         g.setColour (line);
-        g.drawHorizontalLine (toolbarBounds.getBottom(), 0.0f, (float) getWidth());
+
         g.drawVerticalLine (browserBounds.getRight(), (float) browserBounds.getY(), (float) browserBounds.getBottom());
         g.setColour (themes::colour (0xff121212)); g.fillRect (dividerBounds);
         // Control bar: tempo/meter on the left, transport and loop in the centre, status on the right.
         g.setFont (font (11.0f));
-        g.setColour (muted); g.setFont (font (10.0f));
-        g.drawText ("CPU " + juce::String (juce::roundToInt (state.cpu * 100.0)) + "%", cpuBounds, juce::Justification::centredRight);
+        const bool engineOn = session.audioDeviceManager().getCurrentAudioDevice() != nullptr;
+        g.setColour (themes::colour (engineOn ? 0xff363636 : 0xffda724b)); g.fillRect (cpuBounds);
+        g.setColour (themes::colour (engineOn ? 0xffb5b5b5 : 0xff171717)); g.setFont (font (10.0f));
+        g.drawText (engineOn ? juce::String (juce::roundToInt (state.cpu * 100.0)) + "%" : juce::String ("OFF"), cpuBounds, juce::Justification::centred);
         g.setFont (font (10.0f, true)); g.setColour (muted);
         const auto indexText = mapping() ? juce::String() : browserIndexText();
         const int indexWidth = indexText.isEmpty() ? 0 : 118;
@@ -1054,71 +1052,77 @@ public:
                     getHeight() - statusHeight, 252, statusHeight, juce::Justification::centredRight);
     }
 
+    void layoutControlBar (juce::Rectangle<int> bar)
+    {
+        const int width = bar.getWidth(), y = bar.getY();
+        const bool compact = width < 1400;
+        const bool showScale = width >= 1240;
+        const int modeX = width - (compact ? 281 : 317);
+        const int leftEnd = showScale ? (compact ? 438 : 470) : (compact ? 292 : 311);
+        const int centre = juce::jlimit (leftEnd, std::max (leftEnd, modeX - (compact ? 527 : 554)),
+                                         width / 2 - 246);
+        const auto place = [y] (juce::Component& c, int x, int w) { c.setBounds (x, y, w, 19); };
+        const auto field = [y] (juce::Component& c, int x, int w) { c.setBounds (x, y + 1, w, 17); };
+        place (browserToggle, 9, 24);
+        extButton.setVisible (session.hasSyncInputs() || session.isExternalSync());
+        if (extButton.isVisible()) place (extButton, 31, 22);
+        place (tapButton, 53, 28); place (tempo, 81, 44);
+        place (nudgeDown, 125, 19); place (nudgeUp, 144, 19);
+        meterBounds = { 164, y + 1, 42, 17 }; meterLabel.setBounds (meterBounds);
+        const int metroWidth = compact ? 22 : 28;
+        field (clickButton, 208, metroWidth); field (clickSettingsButton, 208 + metroWidth, 11);
+        field (quantisation, 221 + metroWidth, 45);
+
+        // The scale selectors occupy the gap between timing and playback.
+        // Each group gives up its internal padding before the transport needs to move.
+        place (followButton, centre, 23); field (positionLabel, centre + 24, 82);
+        const int play = centre + (compact ? 119 : 123);
+        place (playButton, play, 19); place (stopButton, play + 23, 19); place (recordButton, play + 46, 19);
+        const int overdub = play + (compact ? 76 : 80);
+        place (overdubButton, overdub, 19); place (automationArmButton, overdub + 19, 19);
+        place (reEnableButton, overdub + 38, 19); place (captureButton, overdub + 57, 19);
+        place (sessionRecordButton, overdub + 76, 19);
+        const int loopStart = overdub + (compact ? 101 : 114), punchWidth = compact ? 21 : 23;
+        field (loopStartLabel, loopStart + 1, 82);
+        place (punchInButton, loopStart + 84, punchWidth);
+        place (loopButton, loopStart + 84 + punchWidth, punchWidth);
+        place (punchOutButton, loopStart + 84 + 2 * punchWidth, punchWidth);
+        field (loopLengthLabel, loopStart + 85 + 3 * punchWidth, 82);
+
+        place (drawButton, modeX, 19); place (keysButton, modeX + 19, 19);
+        place (keyMapButton, modeX + 38, 28);
+        const int midiMapX = modeX + (compact ? 72 : 76);
+        place (midiMapButton, midiMapX, 30);
+        const int rateWidth = compact ? 30 : 50;
+        place (audioButton, midiMapX + 30, rateWidth);
+        cpuBounds = { midiMapX + 30 + rateWidth + 1, y + 1, compact ? 39 : 47, 17 };
+        place (sessionTab, width - 51, 19); place (arrangementTab, width - 28, 19);
+
+        // The bottom of the editor already carries the clip and device selectors.
+        pianoTab.setVisible (false);
+        // Both launcher commands remain directly accessible in its transport section.
+        const int endOfLoop = loopLengthLabel.getRight();
+        const bool room = modeX - endOfLoop >= 42;
+        if (room) { place (backToArrangement, endOfLoop + 2, 19); place (followActionsButton, endOfLoop + 21, 19); }
+        else { backToArrangement.setBounds (width - 205, getHeight() - statusHeight + 2, 19, 19);
+               followActionsButton.setBounds (width - 226, getHeight() - statusHeight + 2, 19, 19); }
+    }
+
     void resized() override
     {
         auto area = getLocalBounds();
        #if ! JUCE_MAC
         menu.setBounds (area.removeFromTop (23));
        #endif
-        toolbarBounds = area.removeFromTop (38);
-        auto bar = toolbarBounds.reduced (8, 7);
-        extButton.setVisible (session.hasSyncInputs() || session.isExternalSync());
-        if (extButton.isVisible()) { extButton.setBounds (bar.removeFromLeft (36)); bar.removeFromLeft (3); }
-        tapButton.setBounds (bar.removeFromLeft (36)); bar.removeFromLeft (3);
-        tempo.setBounds (bar.removeFromLeft (58)); bar.removeFromLeft (1);
-        nudgeDown.setBounds (bar.removeFromLeft (12)); nudgeUp.setBounds (bar.removeFromLeft (12)); bar.removeFromLeft (1);
-        meterBounds = bar.removeFromLeft (40); bar.removeFromLeft (8); meterLabel.setBounds (meterBounds);
-        clickButton.setBounds (bar.removeFromLeft (46)); clickSettingsButton.setBounds (bar.removeFromLeft (20));
-        bar.removeFromLeft (8); quantisation.setBounds (bar.removeFromLeft (64));
-        audioButton.setBounds (bar.removeFromRight (52)); bar.removeFromRight (6);
-        midiMapButton.setBounds (bar.removeFromRight (40)); bar.removeFromRight (4);
-        keyMapButton.setBounds (bar.removeFromRight (34)); bar.removeFromRight (4);
-        keysButton.setBounds (bar.removeFromRight (40)); bar.removeFromRight (4);
-        drawButton.setBounds (bar.removeFromRight (26)); bar.removeFromRight (6);
-        arrangementTab.setBounds (bar.removeFromRight (58)); sessionTab.setBounds (bar.removeFromRight (58));
-        pianoTab.setBounds (bar.removeFromRight (40)); bar.removeFromRight (10);
-        cpuBounds = bar.removeFromRight (50); bar.removeFromRight (8);
-        // Transport is centred on the window, independent of the side groups, and kept clear of them.
-        // In a narrow window the less essential sections give way first, as the reference's do.
-        struct Section { std::vector<juce::Component*> parts; int width; };
-        const Section punch { { &punchInButton, &punchOutButton }, 30 + 2 + 30 }, loop { { &loopStartLabel, &loopButton, &loopLengthLabel }, 72 + 3 + 48 + 3 + 72 + 2 },
-                      follow { { &followButton }, 48 + 8 }, capture { { &captureButton, &sessionRecordButton }, 50 + 2 + 28 + 4 },
-                      automation { { &overdubButton, &automationArmButton, &reEnableButton }, 3 * 28 + 4 };
-        int transportWidth = 86 + 6 + 3 * 28 + 2 + automation.width + capture.width + follow.width + punch.width + loop.width;
-        std::set<const Section*> dropped;
-        for (const auto* section : { &punch, &loop, &follow, &capture, &automation })
-            if (transportWidth > bar.getWidth()) { dropped.insert (section); transportWidth -= section->width; }
-        for (const auto* section : { &punch, &loop, &follow, &capture, &automation })
-            for (auto* part : section->parts) part->setVisible (! dropped.count (section));
-        const auto x = juce::jlimit (bar.getX(), juce::jmax (bar.getX(), bar.getRight() - transportWidth), getWidth() / 2 - transportWidth / 2);
-        auto centre = juce::Rectangle<int> (x, bar.getY(), transportWidth, bar.getHeight());
-        positionLabel.setBounds (centre.removeFromLeft (86)); centre.removeFromLeft (6);
-        playButton.setBounds (centre.removeFromLeft (28));
-        stopButton.setBounds (centre.removeFromLeft (28));
-        recordButton.setBounds (centre.removeFromLeft (28)); centre.removeFromLeft (2);
-        if (! dropped.count (&automation))
-        {
-            overdubButton.setBounds (centre.removeFromLeft (28));
-            automationArmButton.setBounds (centre.removeFromLeft (28)); reEnableButton.setBounds (centre.removeFromLeft (28)); centre.removeFromLeft (4);
-        }
-        if (! dropped.count (&capture)) { captureButton.setBounds (centre.removeFromLeft (50)); centre.removeFromLeft (2); sessionRecordButton.setBounds (centre.removeFromLeft (28)); centre.removeFromLeft (4); }
-        if (! dropped.count (&follow)) { followButton.setBounds (centre.removeFromLeft (48)); centre.removeFromLeft (8); }
-        if (! dropped.count (&punch)) { punchInButton.setBounds (centre.removeFromLeft (30)); centre.removeFromLeft (2); }
-        if (! dropped.count (&loop))
-        {
-            loopStartLabel.setBounds (centre.removeFromLeft (72)); centre.removeFromLeft (3);
-            loopButton.setBounds (centre.removeFromLeft (48)); centre.removeFromLeft (3);
-            loopLengthLabel.setBounds (centre.removeFromLeft (72)); centre.removeFromLeft (2);
-        }
-        if (! dropped.count (&punch)) punchOutButton.setBounds (centre.removeFromLeft (30));
-        auto status = bar.withLeft (centre.getRight() + 12);
-        backToArrangement.setBounds (status.removeFromLeft (124)); status.removeFromLeft (4);
-        followActionsButton.setBounds (status.removeFromLeft (30)); status.removeFromLeft (8);
-        projectLabel.setBounds (status);
+        // Coordinates are in the editor's logical points, below the native title bar.
+        toolbarBounds = area.removeFromTop (28);
+        layoutControlBar (toolbarBounds);
         // Creation and zoom live in menus, keys and context menus, as in the reference workflow.
         for (auto* hidden : std::initializer_list<juce::Component*> { &importButton, &newMidiClipButton, &addTrackButton, &addMidiButton, &zoomIn, &zoomOut, &fitButton })
             hidden->setVisible (false);
         area.removeFromBottom (statusHeight);
+        area.removeFromTop (5);
+        area = area.reduced (9, 0);
         mixerViewOptions.setBounds (getWidth() - 24, getHeight() - statusHeight + 3, 18, statusHeight - 6);
         mixerViewButton.setBounds (mixerViewOptions.getX() - 30, mixerViewOptions.getY(), 30, mixerViewOptions.getHeight());
         deviceViewSelector.setBounds (mixerViewButton.getX() - 46, mixerViewOptions.getY(), 40, mixerViewOptions.getHeight());
@@ -1128,6 +1132,8 @@ public:
         deviceViewSelector.setToggleState (showDetail && (! showPiano || stackDevices), juce::dontSendNotification);
         // MIDI Map Mode shows its mappings in the browser's place, so the browser shows meanwhile.
         const bool browserShown = showBrowser || mapping();
+        browserToggle.setToggleState (browserShown, juce::dontSendNotification);
+        browserToggle.setEnabled (! mapping());
         // The detail view shows either the device chain or, for an open clip, its editor; View > Hide
         // Detail View hides it, as the reference's does.
         // Full-Size Clip View gives the clip view the whole height, beside the browser.
@@ -1147,13 +1153,14 @@ public:
         const bool browserAbove = browserShown && ! session.preferences().fullHeightBrowser && ! fullSizeClip;
         if (browserAbove) detail = area.removeFromBottom (detailHeight);
         browserBounds = browserShown ? area.removeFromLeft (juce::jlimit (minimumBrowserWidth, maximumBrowserWidth(), browserWidth)) : juce::Rectangle<int>();
+        if (browserShown) area.removeFromLeft (9);
         // The Info View sits under the browser, as in the reference, and without it keeps the corner
         // beside the detail view.
         info.setVisible (showInfo);
         if (showInfo && browserShown) info.setBounds (browserBounds.removeFromBottom (infoHeight).reduced (6, 4));
         // MIDI Map Mode covers the working area and shows the mappings in place of the browser.
         mapOverlay.setVisible (mapping()); mappingList.setVisible (mapping());
-        if (mapping()) { mapOverlay.setBounds (work.withTrimmedLeft (browserBounds.getWidth())); mappingList.setBounds (browserBounds.reduced (6)); mapOverlay.toFront (false); }
+        if (mapping()) { mapOverlay.setBounds (work.withTrimmedLeft (browserBounds.getWidth() + 9)); mappingList.setBounds (browserBounds.reduced (6)); mapOverlay.toFront (false); }
         if (! browserAbove) detail = area.removeFromBottom (detailHeight);
         // Without the browser, the Info View keeps its corner beside the detail view, or below the view without either.
         if (showInfo && ! browserShown) info.setBounds ((showDetail ? detail : area.removeFromBottom (infoHeight)).removeFromLeft (infoCornerWidth).removeFromBottom (infoHeight).reduced (6, 4));
@@ -1165,22 +1172,22 @@ public:
         deviceChain.setBounds (stacked ? devicesBelow : detail); deviceChain.setVisible (showDetail && ! sceneViewShown() && (! showPiano || stacked));
         sceneView.setBounds (detail); sceneView.setVisible (sceneViewShown());
         if (sceneViewShown()) sceneView.sync();
-        auto browser = browserBounds.reduced (6, 6);
+        auto browser = browserBounds;
         {
             // Browse Back and Forward sit left of the search bar, as the reference's arrows do.
-            auto searchRow = browser.removeFromTop (24);
-            browseBack.setBounds (searchRow.removeFromLeft (22)); searchRow.removeFromLeft (2);
-            browseForward.setBounds (searchRow.removeFromLeft (22)); searchRow.removeFromLeft (4);
+            auto searchRow = browser.removeFromTop (21);
+            browseBack.setBounds (searchRow.removeFromLeft (19)); searchRow.removeFromLeft (1);
+            browseForward.setBounds (searchRow.removeFromLeft (19)); searchRow.removeFromLeft (2);
             browserSearch.setBounds (searchRow);
         }
-        browser.removeFromTop (6);
+        browser.removeFromTop (2);
         browserSidebar.setBounds (browser.removeFromLeft (categoryWidth));
         {
             const int rowsHeight = browserCategories.contentHeight();
             const bool scrolls = rowsHeight > browserSidebar.getHeight();
             browserCategories.setSize (categoryWidth - (scrolls ? browserSidebar.getScrollBarThickness() : 0), juce::jmax (rowsHeight, browserSidebar.getHeight()));
         }
-        browser.removeFromLeft (4);
+        browser.removeFromLeft (2);
         auto actions = browser.removeFromBottom (24);
         upButton.setVisible (sampleBrowser()); folderButton.setVisible (browserCategory == BrowserCategory::samples || pluginBrowser());
         previewButton.setVisible (sampleBrowser()); previewVolume.setVisible (sampleBrowser());
@@ -1285,7 +1292,7 @@ public:
     bool stackDevices = false; // The device view shows under the clip view, as the reference's stacked views.
     // The browser's right edge drags to resize it, as the reference's does; the width lasts while the window is open.
     int browserWidth = defaultBrowserWidth;
-    static constexpr int defaultBrowserWidth = 300, minimumBrowserWidth = 220;
+    static constexpr int defaultBrowserWidth = 301, minimumBrowserWidth = 220;
     int maximumBrowserWidth() const { return juce::jmax (minimumBrowserWidth, juce::jmin (640, getWidth() / 2)); }
     bool onBrowserEdge (juce::Point<int> p) const
     { return ! browserBounds.isEmpty() && std::abs (p.x - browserBounds.getRight()) <= 4 && p.y >= browserBounds.getY() && p.y < getHeight() - statusHeight; }
@@ -2702,8 +2709,8 @@ private:
     juce::Rectangle<int> dividerBounds;
     static constexpr float automationMagnet = 6; // How near a grid line, in pixels, a breakpoint snaps to it.
     static constexpr int minimumArrangementHeight = 160; // What the Arrangement's mixer leaves the tracks, rulers and scroll bar.
-    static constexpr int categoryWidth = 98, trackWidth = 252, trackHeight = 72, rulerHeight = 60,
-                         deviceHeight = 268, statusHeight = 24;
+    static constexpr int categoryWidth = 100, trackWidth = 252, trackHeight = 72, rulerHeight = 60,
+                         deviceHeight = 198, statusHeight = 30;
     // found: a search result from the index; depth: how far inside the listed folder's open folders it is.
     // A browser file row; an unfolded project's track rows name the track (see openProjects).
     struct BrowserItem { juce::File file; bool directory = false, found = false; int depth = 0; juce::String trackId, trackName; bool group = false, midi = false; };
@@ -13663,15 +13670,17 @@ private:
                     sessionRecordButton { TransportButton::sessionRecord };
     AutomationButton automationArmButton { AutomationButton::arm }, reEnableButton { AutomationButton::reEnable };
     OverdubButton overdubButton;
-    juce::TextButton captureButton { "Capture" };
-    juce::TextButton punchInButton { "In" }, punchOutButton { "Out" };
-    juce::TextButton extButton { "EXT" };
-    juce::TextButton followButton { "Follow" }, tapButton { "TAP" }, loopButton { "Loop" }, clickButton { "Metro" }, clickSettingsButton { "..." }, audioButton { "Audio" }, addTrackButton { "+ Audio" }, addMidiButton { "+ MIDI" }, newMidiClipButton { "+ MIDI Clip" },
-                     sessionTab { "Session" }, arrangementTab { "Arrange" }, pianoTab { "Clip" }, importButton { "Import Audio" },
+    using BarIcon = ControlBarButton::Icon;
+    ControlBarButton browserToggle { "Show Browser", BarIcon::browser }, captureButton { "Capture MIDI", BarIcon::capture },
+                     punchInButton { "Punch-In", BarIcon::punchIn }, loopButton { "Arrangement Loop", BarIcon::loop },
+                     punchOutButton { "Punch-Out", BarIcon::punchOut }, followButton { "Follow", BarIcon::follow },
+                     clickButton { "Metronome", BarIcon::metronome }, clickSettingsButton { "Metronome settings", BarIcon::arrowDown },
+                     sessionTab { "Session", BarIcon::session }, arrangementTab { "Arrangement", BarIcon::arrangement };
+    juce::TextButton extButton { "EXT" }, tapButton { "Tap" }, audioButton { "Audio" }, addTrackButton { "+ Audio" },
+                     addMidiButton { "+ MIDI" }, newMidiClipButton { "+ MIDI Clip" }, pianoTab { "Clip" }, importButton { "Import Audio" },
                      filesButton { "Files" }, pluginsButton { "Plug-ins" }, folderButton { "Choose Folder..." }, upButton { "Up" }, previewButton { "Preview" },
                      zoomIn { "+" }, zoomOut { "-" }, fitButton { "Fit" }, browseBack { "<" }, browseForward { ">" };
     ValueField tempo, positionLabel, loopStartLabel, loopLengthLabel;
-    juce::Label projectLabel;
     // Where a number field's drag began: a tempo, a position or length in beats, the loop's length in
     // seconds, or a time signature.
     double fieldDragFrom = 0, fieldDragLength = 0;
@@ -13679,7 +13688,8 @@ private:
     AutomatedField meterLabel; // Lit while the Arrangement has time signature changes.
     NudgeButton nudgeDown { false }, nudgeUp { true };
     juce::ComboBox quantisation;
-    juce::TextButton backToArrangement { "Back to Arrangement" }, followActionsButton { "FA" };
+    ControlBarButton backToArrangement { "Return to Arrangement", BarIcon::returnToArrangement };
+    juce::TextButton followActionsButton { "FA" };
     juce::Rectangle<int> meterBounds, cpuBounds;
     juce::TextEditor browserSearch;
     juce::ListBox browserList;
@@ -13807,7 +13817,7 @@ private:
     juce::ComboBox mapModeChooser;
     // The computer MIDI keyboard: M or the KEYS switch turns it on; then the note keys play the
     // Computer Keyboard input and are released when the key comes up.
-    juce::TextButton keysButton { "KEYS" };
+    ControlBarButton keysButton { "Computer MIDI Keyboard", BarIcon::keyboard };
     // View's Fold to Notes (F) and Fold to Scale (G), and Options' Scale Highlighting (K), for every
     // MIDI clip, as the reference's.
     bool foldToNotes = false, foldToScale = false, scaleHighlighting = false;
@@ -13924,7 +13934,7 @@ private:
     }
     // Key Map Mode: the overlay marks what can be mapped in orange; click a control, then press a key.
     bool keyMapMode = false;
-    juce::TextButton keyMapButton { "KEY" };
+    juce::TextButton keyMapButton { "Key" };
     bool mapping() const noexcept { return midiMapMode || keyMapMode; }
     void setKeyMapMode (bool on)
     {
@@ -16951,6 +16961,10 @@ private:
                                                     : "The tempo is automated; this is the tempo at the playhead. Edit it in Automation > Main > Song Tempo.");
         if (! meterLabel.isBeingEdited()) meterLabel.setText (juce::String (state.timeSignature.numerator) + " / " + juce::String (state.timeSignature.denominator), juce::dontSendNotification);
         meterLabel.setAutomated (meterLaneShown());
+        auto* audioDevice = session.audioDeviceManager().getCurrentAudioDevice();
+        const auto rate = audioDevice != nullptr ? audioDevice->getCurrentSampleRate() : session.audioDeviceManager().getAudioDeviceSetup().sampleRate;
+        const auto rateText = rate > 0 ? juce::String (rate / 1000.0, std::fmod (rate, 1000.0) == 0.0 ? 0 : 1) : juce::String();
+        audioButton.setButtonText (rateText.isEmpty() ? "Audio" : rateText + (audioButton.getWidth() < 40 ? "" : " kHz"));
         const auto beatPosition = beatsAt (juce::jmax (0.0, state.position));
         positionLabel.setEditable (false, state.countInBeatsRemaining <= 0, false);
         if (! positionLabel.isBeingEdited())
@@ -16959,7 +16973,11 @@ private:
                 : formatPosition (beatPosition), juce::dontSendNotification);
         if (! loopStartLabel.isBeingEdited()) loopStartLabel.setText (formatPosition (beatsAt (state.loopStart)), juce::dontSendNotification);
         if (! loopLengthLabel.isBeingEdited()) loopLengthLabel.setText (formatMusicalTime (beatsAt (state.loopEnd) - beatsAt (state.loopStart), false, barAt (beatsAt (state.loopStart)).meter), juce::dontSendNotification);
-        projectLabel.setText (state.name + (state.dirty ? "  *" : ""), juce::dontSendNotification);
+        if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
+        {
+            const auto title = state.name + (state.dirty ? " *" : "");
+            if (window->getName() != title) window->setName (title);
+        }
         if (state.tracks.size() != previous.tracks.size() || lanesHeight != canvas.getHeight() && lanesHeight > viewport.getHeight()) resized();
         for (int i = timeSelection.trackIds.size(); --i >= 0;) if (trackIndex (timeSelection.trackIds[i]) < 0) timeSelection.trackIds.remove (i);
         for (auto it = multiSelectedTracks.begin(); it != multiSelectedTracks.end();)
@@ -21699,6 +21717,35 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         if (! condition) throw std::runtime_error (message.toStdString());
         std::cout << "PASS UI " << message << std::endl;
     };
+    {
+        const auto originalSize = getLocalBounds();
+        const bool browserWas = showBrowser;
+        showBrowser = true;
+        struct ControlPositions { int width, follow, play, punch, draw; };
+        for (const auto pos : { ControlPositions { 1280, 438, 557, 818, 999 }, { 1440, 474, 597, 875, 1123 },
+                                { 1600, 554, 677, 955, 1283 }, { 1710, 609, 732, 1010, 1393 } })
+        {
+            setSize (pos.width, 872); resized();
+            const int y = toolbarBounds.getY();
+            check (tapButton.getBounds() == juce::Rectangle<int> (53, y, 28, 19)
+                   && tempo.getBounds() == juce::Rectangle<int> (81, y, 44, 19)
+                   && followButton.getBounds() == juce::Rectangle<int> (pos.follow, y, 23, 19)
+                   && playButton.getBounds() == juce::Rectangle<int> (pos.play, y, 19, 19)
+                   && stopButton.getX() == pos.play + 23 && recordButton.getX() == pos.play + 46
+                   && punchInButton.getX() == pos.punch && drawButton.getX() == pos.draw,
+                   "measured control-bar positions at width " + juce::String (pos.width));
+            check (browseBack.getBounds() == juce::Rectangle<int> (9, y + 33, 19, 21)
+                   && browseForward.getX() == 29 && browserSearch.getX() == 50
+                   && browserSidebar.getWidth() == 100 && browserBounds.getWidth() == 301,
+                   "measured browser header and sidebar keep their positions across resize");
+        }
+        browserToggle.onClick();
+        check (! showBrowser && ! browserSearch.isVisible(), "control-bar browser switch hides the browser");
+        browserToggle.onClick();
+        check (showBrowser && browserSearch.isVisible(), "second click restores the browser");
+        showBrowser = browserWas;
+        setSize (originalSize.getWidth(), originalSize.getHeight()); resized();
+    }
     // Drive the same entry points used by the native menu and mouse dispatch.
     // User-facing note/synth edits use production handlers. The bounded fixture
     // at the end also establishes a facade-valid length below the mouse minimum.
@@ -31157,8 +31204,9 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
     check (! state.automationArm && ! automationArmButton.getToggleState(), "Automation Arm starts off");
     automationArmButton.onClick(); refresh(); check (state.automationArm && automationArmButton.getToggleState(), "the Automation Arm button arms automation recording");
     automationArmButton.onClick(); refresh(); check (! state.automationArm, "and disarms it");
-    check (! state.punchIn && ! state.punchOut && punchInButton.getX() < loopStartLabel.getX() && punchOutButton.getX() > loopLengthLabel.getX(),
-           "Punch-In and Punch-Out flank the loop fields, both off");
+    check (! state.punchIn && ! state.punchOut && loopStartLabel.getRight() <= punchInButton.getX() && punchInButton.getRight() == loopButton.getX()
+           && loopButton.getRight() == punchOutButton.getX() && punchOutButton.getRight() <= loopLengthLabel.getX(),
+           "Punch-In and Punch-Out flank the loop switch between the two fields, both off");
     punchInButton.onClick(); punchOutButton.onClick(); refresh();
     check (state.punchIn && state.punchOut && punchInButton.getToggleState() && punchOutButton.getToggleState(), "the punch buttons switch punching on");
     punchInButton.onClick(); punchOutButton.onClick(); refresh();
