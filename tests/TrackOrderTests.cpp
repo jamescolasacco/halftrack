@@ -380,10 +380,37 @@ int runTrackOrderTests (const juce::File& artifacts)
                        && state.tracks[0].isMidi && ! state.tracks[0].hasInstrument && state.tracks[1].isMidi && ! state.tracks[1].hasInstrument
                        && state.tracks[4].isReturn && state.tracks[5].isReturn && state.tracks[4].plugins.size() == 1 && state.tracks[5].plugins.size() == 1
                        && state.tracks[4].plugins[0].effect.kind == Session::EffectKind::reverb && state.tracks[5].plugins[0].effect.kind == Session::EffectKind::delay
-                       && names[4] == "A-" + state.tracks[4].plugins[0].name && names[5] == "B-" + state.tracks[5].plugins[0].name,
+                       && names[4] == "A-Reverb" && state.tracks[4].plugins[0].name == "Reverb"
+                       && names[5] == "B-Delay" && state.tracks[5].plugins[0].name == "Delay",
                    "two MIDI tracks without instruments, two audio tracks, and returns with a reverb and a delay: " + names.joinIntoString (", "));
             check (state.scenes.size() == 8 && std::abs (state.tempo - 120) < 1e-9 && state.timeSignature.numerator == 4 && state.timeSignature.denominator == 4
                        && ! state.dirty && ! s.canUndo() && state.projectFile == juce::File(), "eight scenes, 120 BPM in 4/4, untitled, unchanged and without history");
+            const auto factory = root.getChildFile ("factory-returns.halftrack");
+            ok (s.saveProject (factory), "save factory returns");
+            ok (s.loadProject (factory), "reopen factory returns");
+            const auto reopened = s.snapshot();
+            check (reopened.tracks[4].plugins[0].id == state.tracks[4].plugins[0].id && reopened.tracks[4].name == "A-Reverb"
+                       && reopened.tracks[5].plugins[0].id == state.tracks[5].plugins[0].id && reopened.tracks[5].name == "B-Delay",
+                   "the factory devices and their automatic return names survive a save and reopen");
+            ok (s.removePlugin (4, 0), "remove the factory reverb");
+            check (s.snapshot().tracks[4].name == "A-Return", "the empty return loses its automatic device name");
+            s.undo();
+            check (s.snapshot().tracks[4].plugins[0].id == state.tracks[4].plugins[0].id && s.snapshot().tracks[4].name == "A-Reverb",
+                   "undo restores the factory reverb and automatic name");
+            ok (s.renameTrack (4, "Room"), "name the first return");
+            ok (s.removePlugin (4, 0), "remove the device from a custom-named return");
+            check (s.snapshot().tracks[4].name == "A-Room", "an explicit return name survives device removal");
+            ok (s.renameTrack (4, {}), "clear the explicit return name");
+            ok (s.addNativeEffect (4, Session::EffectKind::reverb), "add an ordinary reverb to the empty return");
+            check (s.snapshot().tracks[4].name == "A-Room Reverb", "newly inserted ordinary devices retain their existing names");
+            ok (s.renameTrack (5, "Echo bus"), "give the delay return a custom track name");
+            const auto custom = root.getChildFile ("custom-return-default.halftrack");
+            ok (s.saveDefaultSet (custom), "save a separately customized default set");
+            ok (s.newProjectFromDefaultSet (custom), "start a fresh project from that custom set");
+            const auto fromCustom = s.snapshot();
+            check (fromCustom.tracks[4].name == "A-Room Reverb" && fromCustom.tracks[5].name == "B-Echo bus"
+                       && fromCustom.tracks[5].plugins[0].effect.kind == Session::EffectKind::delay,
+                   "custom templates retain both their ordinary device names and their explicitly named returns");
         }
         std::cout << "Track order tests passed: " << root.getFullPathName() << std::endl; return 0;
     }
