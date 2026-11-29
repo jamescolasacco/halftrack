@@ -995,6 +995,22 @@ public:
         }
         if (args.contains ("--self-test-ui"))
         {
+            {
+                Session windowFixture (false);
+                Window testWindow (windowFixture);
+                const auto original = testWindow.getBounds();
+                testWindow.setBoundsConstrained (original.withSize (160, 120));
+                auto frame = testWindow.getBounds();
+                if (const auto* peer = testWindow.getPeer())
+                    if (const auto borders = peer->getFrameSizeIfPresent()) borders->addTo (frame);
+                if (frame.getWidth() != 800 || frame.getHeight() != 640)
+                {
+                    std::cerr << "Unexpected native window minimum: " << frame.getWidth() << " x " << frame.getHeight() << std::endl;
+                    setApplicationReturnValue (1); quit(); return;
+                }
+                testWindow.setBoundsConstrained (original);
+                std::cout << "PASS UI native main window reaches its measured minimum" << std::endl;
+            }
             setApplicationReturnValue (MainComponent::runInteractionTests());
             quit();
             return;
@@ -1119,7 +1135,7 @@ private:
             content = new MainComponent (session);
             setContentOwned (content, true);
             setResizable (true, true);
-            setResizeLimits (1100, 720, 7680, 4320);
+            setResizeLimits (800, 640, 7680, 4320);
             centreWithSize (1440, 900);
             setVisible (true);
             content->grabKeyboardFocus();

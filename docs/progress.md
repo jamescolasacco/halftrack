@@ -2,7 +2,9 @@
 
 ## Opening workspace and window behavior
 
-The coordinator owns the primary transport width allocation and its paired measurements. The coordinator owns the lower-window comparison and the selected audio track’s empty device area. Info now shares the 190-point device row, and the audio-off status field opens the Audio Settings page. The empty audio device area below an open Arrangement mixer no longer duplicates the mixer controls. Native checks cover the status control, pointer hit targets, a real delay drop and undo. The coordinator owns measurements at multiple window sizes, the control bar, browser layout and packaged Mac comparison. The UI contributors own View commands and the second editing window. QA owns the menu inventory and scale controls. The coordinator owns audio clip scale metadata, project validation and its tests. Full visual and interaction parity remains open. The two native macOS windows matched all four bounds for 25 named transport controls at each of six widths. A separate audio-clip regression ran 490 assertions and the integrated UI regression ran 2,681. [Control positions and remaining checks](research/control-bar-geometry.md)
+The coordinator owns the primary transport, browser geometry, Info and Device row, packaged comparison and audio clip scale persistence. UI contributors own the Arrangement mixer, track headers, View commands and second window. QA owns the menu and scale measurements.
+
+With the Mac windows in the measured dark theme at 100% zoom, all four bounds of 25 named transport controls matched at six sizes. A second sweep of 171 widths tracked ten controls across compression thresholds. The six-gap layout and the 800 × 640 main-window minimum matched all 1,654 comparable rectangles. The previously published 790c209 build matched 1,367 of those rectangles. The empty Device View accepts an effect drop and restores the empty panel on undo, the Info View sits alongside it, and the orange audio-off field opens Audio Settings. [Native layout measurements](research/control-bar-geometry.md)
 
 ## Opening interface evidence
 
