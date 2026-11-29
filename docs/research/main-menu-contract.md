@@ -107,3 +107,9 @@ The Preferences research (2026-10-24) found that the condition on Options' Solo 
 - The Windows and Linux layouts.
 - The Insert Silence and Paste enable rules.
 - What Metronome While Recording does: Halftrack takes it as its metronome's only-while-recording switch.
+
+### Second Window and Close Window
+
+The Mac ARM64 12.2.1 View builder at `0x1002ad5bc` registers Second Window after Full Screen and before Zoom. The installed app's accessibility menu confirmed the displayed label and Shift+Command+W binding. The File builder registers Close Window at `0x1002a551c` with Command+W. The documented two-window action swaps the Session and Arrangement when Tab is pressed. Close Window is available for the active secondary window. [Live concepts](https://www.ableton.com/en/manual/live-concepts/) · [Dual-monitor support](https://help.ableton.com/hc/en-us/articles/209071749-Dual-Monitor-Support)
+
+The Halftrack Mac UI checks open the window from each view, resize the real Session grid, insert a MIDI clip in its slot, swap the editors and undo and redo the edit from the Arrangement. The native close button and File command return the editor to the main window. Clip/Device detail placement, direct dragging between monitors, window position across launches and native Windows behavior require further comparison.
