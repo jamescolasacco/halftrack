@@ -1078,3 +1078,5 @@ Session Main exposes one Pre/Post switch per return, looked up by stable return 
 The empty MIDI surface paints its fixed insets relative to the Device View bounds. It has no child controls; the full panel remains the instrument drop destination.
 
 Session paints the empty column and selected scene behind each real slot. Return tracks share these row divisions and the drop area continues the selected row. Stable scene names remain available to editing commands. A stored flag identifies generated scene names so the grid can show just the current row number, while an explicitly named scene keeps its label, including a user-entered “Scene 1.” Older files retain the stored text. [Factory grid measurements](research/mixer-sections-contract.md#factory-session-grid)
+
+Instrument replacement opens the edit’s undo transaction before creating the plug-in instance. Parameter initialization, insertion and routing then share the same undo entry, including the first edit after Undo.

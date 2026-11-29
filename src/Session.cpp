@@ -5389,13 +5389,14 @@ struct Session::Impl
     Result replaceInstrument (te::AudioTrack& track, const juce::ValueTree& state, const String& name)
     {
         auto* current = instrument (track);
+        // Instrument construction can register parameter defaults with the edit's undo manager.
+        transaction (name);
         auto plugin = edit->getPluginCache().createNewPlugin (state);
         if (! plugin) return Result::fail ("The instrument could not be created.");
         // Keep MIDI effects ahead of the new instrument and audio devices after it.
         int index = 0;
         if (current) index = track.pluginList.indexOf (current);
         else for (auto* p : track.pluginList.getPlugins()) if (auto* native = dynamic_cast<NativeEffectPlugin*> (p); native && effectIsMidi (native->getKind())) ++index;
-        transaction (name);
         if (current) { current->windowState->closeWindowExplicitly(); current->deleteFromParent(); }
         track.pluginList.insertPlugin (plugin, index, nullptr);
         instrumentArrived (track);

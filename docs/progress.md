@@ -3248,3 +3248,5 @@ The integration contributor owns the Session Main strip’s routing controls, fa
 The native empty MIDI panel now uses the measured background, edge inset and prompt size. Its first Halftrack rendering matched 97.96% of the fixed reference region before the edge adjustment.
 
 The Session editor contributor owns grid painting and generated scene label state. The first slot shows the measured selection fill, the selected track and scene have separate bands, return rows show their divisions, and factory scenes display right-aligned numbers. Existing custom names remain available when selected or reopened. The renderer checks exercise the measured fills, stop square, return separators and undo of an explicit scene name. Reference and candidate were separately captured at the same native resolution. [Factory Session grid](research/mixer-sections-contract.md#factory-session-grid)
+
+The integration contributor and engine contributor traced an extra unnamed undo entry when replacing an instrument after Undo. The integration contributor owns the small transaction-order correction, covered by the external sample and Browser sample drop tests.
