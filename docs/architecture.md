@@ -10,7 +10,7 @@ The View menu, its keyboard shortcuts and the two detail-view selector arrows sh
 
 The Arrangement canvas owns the common timeline boundary, track title and mixer columns. Horizontal and vertical track controls use the same Session gain, pan and routing operations. A short project leaves its spare viewport height above the returns and Main. The timeline Main header reuses the same master, cue and output bindings as both mixers. Its ruler aligns the locator, automation and envelope lock commands to the track title boundary. [Track dimensions](research/track-heights-contract.md#installed-mac-arrangement-headers)
 
-The Arrangement mixer splits ordinary and docked return channels into two clipped areas. One set of column positions drives painting, hit tests, keyboard navigation and horizontal scrolling. The shared channel-strip measurement places active routing, sends and faders for each visible section. [Mixer measurements](research/mixer-sections-contract.md#installed-mac-arrangement-mixer)
+The Arrangement mixer splits ordinary and docked return channels into two clipped areas. One set of column positions drives painting, hit tests, keyboard navigation and horizontal scrolling. The channel-strip layout positions routing, sends and faders for each visible section. Main binds its Pre/Post switches to the IDs of the return tracks. [Mixer measurements](research/mixer-sections-contract.md#installed-mac-arrangement-mixer)
 
 ## Poly Synth unison
 
