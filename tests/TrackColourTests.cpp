@@ -45,22 +45,28 @@ int runTrackColourTests (const juce::File& artifacts)
                    && Session::automaticColours (7, true) == std::vector<int> { 0, 1, 3, 5, 9, 10, 14, 20, 21, 23, 26 },
                "a sequence index chooses one of the reference's sequences, and Reduced Automatic Colors its 11");
 
-        // The reference's built-in default Set stores colour sequence index 1153618690, tracks coloured 19, 18, 20
-        // and 21, the Main 4 and returns 1 and 14, and pickers at 7 and 16. Seeded so its generator draws that
-        // index and then a start of 3 (2076818280 mod 17), Halftrack's like project takes those palette places.
-        Session::seedColourGenerator (527074069);
-        ok (s.newBuiltInDefaultProject(), "a new project like the reference's default Set");
+        // Two unrelated generator states both open the measured factory workspace.
+        Session::seedColourGenerator (42);
+        ok (s.newBuiltInDefaultProject(), "open the factory workspace");
+        auto firstFactory = s.snapshot();
+        Session::seedColourGenerator (73);
+        ok (s.newBuiltInDefaultProject(), "open the factory workspace again");
         auto snap = s.snapshot();
-        check (snap.colourSequence == 1153618690 && snap.nextTrackColour == 7 && snap.nextReturnColour == 16, "it draws the colour sequence index, and the pickers move on to 7 and 16");
-        check (named (snap, "1-MIDI").colour == palette (19) && named (snap, "2-MIDI").colour == palette (18) && named (snap, "3-Audio").colour == palette (20)
-                   && named (snap, "4-Audio").colour == palette (21), "the tracks take slots 3 to 6 in order: palette places 19, 18, 20 and 21");
-        check (snap.mainColour == palette (4) && snap.tracks[4].colour == palette (1) && snap.tracks[5].colour == palette (14),
-               "the Main, then the returns, take slots 2, 1 and 0: palette places 4, 1 and 14");
+        for (const auto* factory : { &firstFactory, &snap })
+        {
+            check (factory->colourSequence == 1153618690 && factory->nextTrackColour == 7 && factory->nextReturnColour == 16,
+                   "the factory's stored sequence and next slots are independent of the random generator");
+            check (named (*factory, "1-MIDI").colour == juce::Colour (0xff3ec303) && named (*factory, "2-MIDI").colour == juce::Colour (0xff87ff68)
+                       && named (*factory, "3-Audio").colour == juce::Colour (0xff02bfaf) && named (*factory, "4-Audio").colour == juce::Colour (0xff18e9ff),
+                   "the four ordinary factory track headers have the measured colours");
+            check (factory->tracks[4].colour == juce::Colour (0xffffa529) && factory->tracks[5].colour == juce::Colour (0xffff3536)
+                       && factory->mainColour == juce::Colour (0xffbffb00), "the factory returns and Main have the measured colours");
+        }
         check (! snap.dirty && ! s.canUndo(), "the new project is unchanged, without history");
         ok (s.setMainColour (palette (40)), "colour the Main");
         check (s.snapshot().mainColour == palette (40) && s.undoSteps()[0] == "Set track colour", "the Main takes the colour, one undo step");
         s.undo();
-        check (s.snapshot().mainColour == palette (4), "undo gives it back its own");
+        check (s.snapshot().mainColour == juce::Colour (0xffbffb00), "undo restores the measured factory Main colour");
 
         // New tracks step on: the track picker forward, the return picker back.
         ok (s.addAudioTrack(), "insert an audio track");
@@ -125,6 +131,17 @@ int runTrackColourTests (const juce::File& artifacts)
         snap = s.snapshot();
         check (snap.colourSequence == saved.colourSequence && snap.nextTrackColour == saved.nextTrackColour && snap.nextReturnColour == saved.nextReturnColour
                    && snap.mainColour == saved.mainColour && snap.tracks[0].colour == saved.tracks[0].colour, "reopened, its colours and pickers are as saved");
+
+        const auto custom = root.getChildFile ("Custom colours.halftrack");
+        ok (s.setTrackColours ({ s.snapshot().tracks.front().id }, juce::Colour (0xff805030)), "choose a custom template track colour");
+        ok (s.setMainColour (juce::Colour (0xff223344)), "choose a custom template Main colour");
+        ok (s.saveDefaultSet (custom), "save a custom template");
+        ok (s.newBuiltInDefaultProject(), "switch back to the factory template");
+        ok (s.newProjectFromDefaultSet (custom), "open the custom template as a new project");
+        snap = s.snapshot();
+        check (snap.tracks.front().colour == juce::Colour (0xff805030) && snap.mainColour == juce::Colour (0xff223344)
+                   && snap.colourSequence == saved.colourSequence && snap.nextTrackColour == saved.nextTrackColour && snap.nextReturnColour == saved.nextReturnColour,
+               "a custom default retains its own track colours, Main and picker positions");
 
         // A plain new project: its two audio tracks take the first two slots from the start, the Main the slot before.
         ok (s.newProject(), "a plain new project");

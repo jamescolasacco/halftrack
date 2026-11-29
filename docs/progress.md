@@ -4,6 +4,10 @@
 
 The Session engine contributor owns the saved-clip drop and the preset regressions. The bottom blank row accepts a saved clip on a new track. One Undo removes both the track and the appended scene. Audio collection runs before either change.
 
+## Factory Session track colours
+
+The engine contributor owns the seven initial track colours and automatic picker positions. They come from the saved factory set and a native capture of that set. The track-colour suite covers factory and custom defaults, ordinary insertions, and undo. A same-size native Halftrack capture matched six fills exactly. The selected first MIDI header still picked up the prior selection tint. The Session interface contributor owns that highlight.
+
 ## Session clips on new tracks
 
 The Session engine contributor owns the clip-drop operation and its slot tests. The Session interface contributor owns the drop target and mouse interaction. The model now moves or copies a selection into new audio and MIDI tracks in one undo step. Its tests cover source order, relative scenes, rack macros, nested device settings, clip envelopes, MIDI note identity and collection of source audio. A generated held note plays through the copied synth, with less than 0.00001 peak sample difference from its original stereo output. The original single-clip drag confirmed the source custom name and gain, the clip’s color, an unchanged automatic palette and the move/Option-copy distinction. Other mixer settings and multi-track drags remain under comparison.
