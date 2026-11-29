@@ -17,7 +17,7 @@ The reference's manual describes:
 - **Optimize Height (H).** It gives every track an equal height that fills the view's height, after any group, take and automation lanes. Pressed again, it restores the heights from before.
 - **Optimize Width (W).** It fits the Arrangement's length into the view, as Fit does. Pressed again, it restores the zoom and scroll from before.
 - **Folding.** The manual: unfold a track with the button next to its name, the selected tracks with U, and all tracks by Alt/Option-clicking the button or with Alt+U / Option+U.
-  - In Halftrack, each Arrangement header has a fold triangle; folding shows only the 24-pixel header strip and hides the track's take and automation lanes. Option/Alt-clicking it folds or unfolds every track.
+  - In Halftrack, each Arrangement header has a fold triangle; folding shows only the 19-pixel header strip and hides the track's take and automation lanes. Option/Alt-clicking it folds or unfolds every track.
   - U folds or unfolds the selected tracks, and Option/Alt+U every track. Both follow the selected track's state.
   - `Session::setTrackFolded` saves the fold like the height, outside undo.
 
@@ -35,3 +35,11 @@ The reference's manual describes:
 
 - The reference's exact resize steps, minimum height and how controls collapse in short tracks.
 - Optimize states saved with the project.
+
+## Installed Mac Arrangement headers
+
+At window widths of 1,280, 1,440, 1,600 and 1,710 logical pixels, the generated set kept the same 94-pixel title column and 197-pixel mixer column. At 1,280 and 1,710 the header began at window x=695 and x=1,125 respectively. Resizing put the entire 430-pixel difference into the timeline. The title filled the lane vertically, stopping two pixels before the next lane.
+
+The unfolded audio title was 35 pixels tall in its 37-pixel lane. Its label occupied (18, 2, 74, 13) within the header. The activator, solo and arm began at x=173, 223 and 248 on the first line. Volume and pan began at x=173 and 223 on the second. Both lines used 15-pixel controls on a 17-pixel pitch. The audio output chooser began at x=97. Routing inputs were clipped above the short row. The set's two folded returns and folded Main each had a 17-pixel title on a 19-pixel pitch. These were measured saved set dimensions. A different set's default unfolded height has not been established.
+
+Halftrack preserves an explicit saved track height and uses 72 pixels for an unspecified unfolded height. Folded headers now use the observed 19-pixel pitch. The same width drives the ruler, clip grid, hit tests and right-hand track rows. Track nesting takes space from the title column. The arrangement's output chooser uses the mixer routing action and currently combines destination and channel selection.

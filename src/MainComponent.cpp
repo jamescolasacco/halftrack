@@ -2278,7 +2278,7 @@ private:
     juce::StringArray allArrangementTracks() const { juce::StringArray ids; for (const auto& t : state.tracks) ids.add (t.id); return ids; }
     // Folding, as in the reference: a track's triangle folds it to its header strip, with Option/Alt
     // every track.
-    static constexpr int foldedTrackHeight = 24;
+    static constexpr int foldedTrackHeight = 19;
     void foldTracks (const juce::StringArray& ids, bool folded)
     {
         for (const auto& id : ids) report (session.setTrackFolded (id, folded));
@@ -2709,7 +2709,7 @@ private:
     juce::Rectangle<int> dividerBounds;
     static constexpr float automationMagnet = 6; // How near a grid line, in pixels, a breakpoint snaps to it.
     static constexpr int minimumArrangementHeight = 160; // What the Arrangement's mixer leaves the tracks, rulers and scroll bar.
-    static constexpr int categoryWidth = 98, trackWidth = 252, trackHeight = 72, rulerHeight = 60,
+    static constexpr int categoryWidth = 98, trackWidth = 291, trackHeight = 72, rulerHeight = 60,
                          deviceHeight = 268, statusHeight = 24;
     // found: a search result from the index; depth: how far inside the listed folder's open folders it is.
     // A browser file row; an unfolded project's track rows name the track (see openProjects).
@@ -3017,7 +3017,11 @@ private:
             getProperties().set (arrangementHeader, ! columnLayout);
             name.setName ("Track name");
             name.setFont (font (11.5f, true));
-            if (! columnLayout) name.setColour (juce::Label::textColourId, themes::colour (0xff141414));
+            if (! columnLayout)
+            {
+                name.setBorderSize (juce::BorderSize<int> (0));
+                name.setColour (juce::Label::textColourId, themes::colour (0xff232323));
+            }
             name.setEditable (false, true, false);
             name.onTextChange = [this] { owner.report (owner.session.renameTrack (index, name.getText())); };
             name.setTooltip ("Double-click to rename this track");
@@ -3121,9 +3125,8 @@ private:
             delayUnit.setName ("Track delay unit"); delayUnit.setWantsKeyboardFocus (false); delayUnit.setMouseClickGrabsKeyboardFocus (false);
             delayUnit.setTooltip ("Track Delay's unit: milliseconds, or samples, which stay the same number of samples at any sample rate");
             delayUnit.onClick = [this] { owner.report (owner.session.setTrackDelayInSamples (trackId, ! delayInSamples)); owner.refresh(); };
-            if (columnLayout)
+            // Both Arrangement headers and mixer columns route through the same track output.
             {
-                // Audio To: Master, Sends Only (only the sends are heard) or another audio track.
                 addAndMakeVisible (output); output.setName ("Track output");
                 output.setTooltip ("Audio To: where this track plays. With Sends Only, only its sends are heard.");
                 output.onChange = [this]
@@ -3141,10 +3144,22 @@ private:
                     else { owner.chooseOutput (trackId, output, outputChoiceList); return; }
                     owner.report (owner.session.setTrackOutput (trackId, chosen)); owner.refresh();
                 };
+            }
+            if (columnLayout)
+            {
                 gain.setSliderStyle (juce::Slider::LinearVertical); gain.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 54, 16);
                 pan.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag); pan.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 42, 15);
                 pan.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
                 name.setVisible (false); // The column title bar names the track.
+            }
+            else
+            {
+                for (auto* control : { &gain, &pan })
+                {
+                    control->setSliderStyle (juce::Slider::LinearBar);
+                    control->setTextBoxStyle (juce::Slider::TextBoxLeft, false, 48, 15);
+                }
+                gain.textFromValueFunction = [] (double v) { return v <= -100 ? juce::String ("-inf") : juce::String (v, v == 0 ? 0 : 1); };
             }
             gain.updateText(); pan.updateText(); // Text boxes predate their formatters.
             monitor.onChange = [this] (Session::MonitorMode mode) { owner.report (owner.session.setTrackMonitor (index, mode)); owner.refresh(); };
@@ -3191,7 +3206,8 @@ private:
             getProperties().set (infoTitleProperty, track.name); getProperties().set (infoTextProperty, track.infoText); // For the Info view.
             if (folded != track.folded) { folded = track.folded; repaint(); }
             colour = track.colour;
-            midi = track.isMidi; returnTrack = track.isReturn;
+            midi = track.isMidi;
+            if (returnTrack != track.isReturn) { returnTrack = track.isReturn; resized(); }
             if (linkId != track.linkId) { linkId = track.linkId; resized(); }
             link.setVisible (! columnLayout && linkId.isNotEmpty());
             input.setVisible (! returnTrack); monitor.setVisible (! returnTrack); arm.setVisible (! returnTrack);
@@ -3282,7 +3298,8 @@ private:
                 resized();
             }
             monitor.setMode (track.monitor);
-            if (columnLayout) { syncSends (track); syncOutput (track); }
+            if (columnLayout) syncSends (track);
+            syncOutput (track);
             if (! columnLayout) syncAutomation (track);
             if (track.delayInSamples != delayInSamples || delayRangeRate != owner.runningSampleRate())
             {
@@ -3335,6 +3352,7 @@ private:
             const bool automating = owner.automationMode;
             choosers.setVisible (automating); automationLane.setVisible (automating);
             const auto& controls = owner.state.arrangementControls;
+            output.setVisible (! automating && controls.inOut);
             if (automating) { for (auto* c : std::initializer_list<juce::Component*> { &input, &inputDetail, &monitor, &gain, &sendMode, &delay }) c->setVisible (false); showPans (false); }
             else
             {
@@ -3444,28 +3462,25 @@ private:
                     g.drawText (juce::String::charToString ((juce::juce_wchar) ('A' + (int) i)), sends[i]->getBounds().withY (sends[i]->getBottom()).withHeight (11), juce::Justification::centred);
                 return;
             }
-            // Header strip in the track colour, then routing and mixer lines.
+            // The title occupies the full lane height. Nesting takes space from the title only.
+            const int mixerX = getWidth() - arrangementMixerWidth;
             const bool selected = owner.selectedTrack == index || owner.multiSelectedTracks.contains (trackId);
-            g.setColour (selected ? colour.brighter (0.2f) : colour); g.fillRect (0, 0, getWidth() - 8, 24);
-            // The fold triangle: pointing right while folded, down while unfolded.
-            {
-                juce::Path triangle;
-                if (folded) triangle.addTriangle (7.0f, 7.0f, 7.0f, 17.0f, 14.0f, 12.0f);
-                else triangle.addTriangle (6.0f, 9.0f, 15.0f, 9.0f, 10.5f, 16.0f);
-                g.setColour (themes::colour (0xff141414)); g.fillPath (triangle);
-            }
-            if (owner.multiSelectedTracks.contains (trackId)) { g.setColour (orange); g.drawRect (0, 0, getWidth() - 8, getHeight(), 2); }
-            else if (linkId.isNotEmpty() && linkId == owner.hoveredLink) { g.setColour (ink); g.drawRect (0, 0, getWidth() - 8, getHeight(), 1); }
-            g.setColour (muted); g.setFont (font (9.0f, true));
-            if (owner.automationMode) { g.drawText ("DEVICE", 10, 26, 44, 19, juce::Justification::centredLeft); g.drawText ("CONTROL", 10, 49, 44, 20, juce::Justification::centredLeft); }
-            else if (returnTrack) g.drawText ("SEND INPUT", 10, 26, 64, 19, juce::Justification::centredLeft);
-            else g.drawText (midi ? "MIDI" : "IN", 10, 26, 24, 19, juce::Justification::centredLeft);
-            if (! owner.automationMode) g.drawText ("VOL", 10, 49, 24, 20, juce::Justification::centredLeft);
+            const auto title = juce::Rectangle<int> (1, 0, juce::jmax (0, mixerX - 1), juce::jmax (0, getHeight() - 2));
+            g.fillAll (themes::colour (0xff242424));
+            g.setColour (selected ? colour.brighter (0.2f) : colour); g.fillRect (title);
+            g.setColour (themes::colour (0xff444444)); g.fillRect (mixerX + 1, 0, arrangementMixerWidth - 1, title.getHeight());
+            g.setColour (themes::colour (0xff242424)); g.drawEllipse (3, 2, 12, 12, 1);
+            juce::Path triangle;
+            if (folded) triangle.addTriangle (7, 5, 7, 11, 12, 8);
+            else triangle.addTriangle (5.5f, 6.5f, 12.5f, 6.5f, 9, 11.5f);
+            g.fillPath (triangle);
+            if (owner.multiSelectedTracks.contains (trackId)) { g.setColour (orange); g.drawRect (title, 2); }
+            else if (linkId.isNotEmpty() && linkId == owner.hoveredLink) { g.setColour (ink); g.drawRect (title); }
             for (int channel = 0; channel < 2; ++channel)
             {
                 const auto level = channel == 0 ? peakL : peakR;
                 const auto fraction = juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (level, -60.0f) + 60.0f) / 60.0f);
-                const auto bar = juce::Rectangle<int> (getWidth() - 7 + channel * 3, 1, 2, getHeight() - 2);
+                const auto bar = juce::Rectangle<int> (getWidth() - 17 + channel * 4, 2, 3, juce::jmax (0, getHeight() - 6));
                 g.setColour (themes::colour (0xff181818)); g.fillRect (bar);
                 g.setColour (level >= 1.0f ? red : green); g.fillRect (bar.withTop (bar.getBottom() - juce::roundToInt (bar.getHeight() * fraction)));
             }
@@ -3506,22 +3521,29 @@ private:
                 gain.setBounds (6, top + 58, 54, juce::jmax (20, bottom - 4 - (top + 58)));
                 return;
             }
-            const int w = getWidth() - 8, half = (w - 40) / 2;
-            name.setBounds (18, 2, w - (linkId.isNotEmpty() ? 124 : 104), 20);
-            link.setBounds (w - 106, 3, 20, 18);
-            mute.setBounds (w - 84, 3, 26, 18); solo.setBounds (w - 56, 3, 26, 18); arm.setBounds (w - 28, 3, 26, 18);
-            // The source takes the whole width unless the chooser under it is shown beside it.
-            input.setBounds (36, 27, inputDetailShown ? half / 2 - 1 : half, 18); inputDetail.setBounds (37 + half / 2, 27, half - half / 2 - 1, 18);
-            monitor.setBounds (40 + half, 27, w - 44 - half, 18);
-            sendMode.setBounds (76, 27, w - 80, 18);
-            gain.setBounds (32, 49, half + 4, 20); pan.setBounds (40 + half, 49, w - 44 - half, 20);
-            delay.setBounds (32, 71, half - 24, 18); delayUnit.setBounds (10 + half, 71, 26, 18); // Track Options' Track Delay, on a tall enough header.
-            // The split pans share the pan's place, Left beside Right.
-            const int pans = w - 44 - half;
-            leftSplit.setBounds (40 + half, 49, pans / 2 - 1, 20); rightSplit.setBounds (41 + half + pans / 2, 49, pans - pans / 2 - 1, 20);
-            choosers.device.setBounds (58, 27, w - 62, 18);
-            choosers.control.setBounds (58, 49, w - 90, 18); automationLane.setBounds (w - 28, 49, 24, 18);
+            const int mixerX = getWidth() - arrangementMixerWidth;
+            const int nameX = returnTrack ? 28 : 18;
+            name.setBounds (nameX, 2, juce::jmax (1, mixerX - nameX - (linkId.isEmpty() ? 2 : 20)), 13);
+            link.setBounds (mixerX - 19, 1, 17, 15);
+            const int routeX = mixerX + 3, controlX = mixerX + 79, panX = controlX + 50;
+            // Routing reveals its source and monitor controls above the output as the lane expands.
+            const int routeTop = juce::jmin (1, getHeight() - 87);
+            input.setBounds (routeX, routeTop, 72, 15);
+            inputDetail.setBounds (routeX, routeTop + 17, 72, 15);
+            monitor.setBounds (routeX, routeTop + 34, 72, 15);
+            output.setBounds (routeX, juce::jmax (1, routeTop + 51), 72, 15);
+            mute.setBounds (controlX, 1, 48, 15);
+            solo.setBounds (panX, 1, returnTrack ? 19 : 23, 15);
+            arm.setBounds (panX + 25, 1, 23, 15);
+            sendMode.setBounds (panX + 21, 1, 27, 15);
+            gain.setBounds (controlX, 18, 48, 15);
+            pan.setBounds (panX, 18, 48, 15);
+            leftSplit.setBounds (panX, 18, 23, 15); rightSplit.setBounds (panX + 25, 18, 23, 15);
+            delay.setBounds (controlX, 35, 67, 15); delayUnit.setBounds (controlX + 69, 35, 29, 15);
+            choosers.device.setBounds (routeX, 18, 72, 15);
+            choosers.control.setBounds (controlX, 18, 72, 15); automationLane.setBounds (controlX + 75, 18, 23, 15);
         }
+        static constexpr int arrangementMixerWidth = 197;
         // The split line under an Arrangement header drags the track's height.
         bool onSplitLine (juce::Point<int> at) const { return ! columnLayout && at.y >= getHeight() - 4; }
         void mouseMove (const juce::MouseEvent& e) override { setMouseCursor (onSplitLine (e.getPosition()) ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor); }
@@ -28552,6 +28574,31 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             auto* row = canvas.getComponentAt (canvas.timelineWidth() + 20, laneY (t) + 10);
             while (row != nullptr && row->getParentComponent() != &canvas) row = row->getParentComponent();
             check (row != nullptr && laneHeight (t) == trackHeight, "the first track's header, at the default height");
+            const auto previousBounds = getBounds();
+            for (const int width : { 1280, 1710 })
+            {
+                setSize (width, 900);
+                check (row && row->getWidth() == 291 && row->getX() == canvas.timelineWidth(),
+                       "the timeline meets a 291-pixel Arrangement header at both captured window widths");
+                if (row == nullptr) continue;
+                const auto hasBounds = [&] (const char* which, juce::Rectangle<int> bounds)
+                {
+                    const auto* control = findNamed (*row, which);
+                    return control != nullptr && control->getBounds() == bounds;
+                };
+                check (hasBounds ("Track name", { 18, 2, 74, 13 })
+                       && hasBounds ("Track activator", { 173, 1, 48, 15 })
+                       && hasBounds ("Track solo", { 223, 1, 23, 15 })
+                       && hasBounds ("Record arm", { 248, 1, 23, 15 }),
+                       "the audio track title and first mixer line retain their measured positions after resizing");
+                check (hasBounds ("Track volume", { 173, 18, 48, 15 }) && hasBounds ("Track pan", { 223, 18, 48, 15 }),
+                       "the second line aligns volume and pan with the activator and solo");
+                const auto image = row->createComponentSnapshot (row->getLocalBounds());
+                check (image.getPixelAt (83, 30) == image.getPixelAt (83, 16)
+                       && image.getPixelAt (83, 30) != image.getPixelAt (95, 30),
+                       "the title colour continues below its label and stops at the mixer boundary");
+            }
+            setBounds (previousBounds);
             const auto now = juce::Time::getCurrentTime();
             const auto rowEvent = [&] (juce::Point<float> at, juce::Point<float> down, int modifiers, bool dragged)
             { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | modifiers), 1.0f, 0, 0, 0, 0, row, row, now, down, now, 1, dragged); };

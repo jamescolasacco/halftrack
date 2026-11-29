@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## November 29, 2026 · Arrangement track headers
+
+The UI contributor owns the Arrangement track header geometry, its regression tests and the observations in the track-height contract.
+
 ## November 29, 2026 · Native View commands
 
 The UI contributor owns the Clip View and Device View menu commands and keyboard routing. A generated MIDI project provided 32 native menu states. The individual commands now open and close the panels independently, restore the pair when hidden and switch editor tabs even with the clip panel closed. All 2,533 assertions in the isolated macOS UI run passed. [Observations and limits](research/clip-view-contract.md#installed-mac-view-menu)
