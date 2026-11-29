@@ -99,9 +99,10 @@ bool BrowserIndex::start (const std::string& rootUtf8, std::size_t limit, MidiCl
                         const auto directory = ! typeError && ! link && iterator->is_directory (typeError);
                         const auto ext = folded (utf8 (iterator->path().extension()));
                         const bool project = ! directory && ! link && ext == ".halftrack";
+                        const bool midiFile = ! directory && ! link && (ext == ".mid" || ext == ".midi");
                         const bool midiClip = ! directory && ! link && ext == ".halftrackclip" && checkClip != nullptr
                                           && checkClip (utf8 (iterator->path()));
-                        if (! typeError && (directory || isAudioName (name) || project || midiClip))
+                        if (! typeError && (directory || isAudioName (name) || project || midiClip || midiFile))
                         {
                             if (total >= limit)
                             {
@@ -109,7 +110,7 @@ bool BrowserIndex::start (const std::string& rootUtf8, std::size_t limit, MidiCl
                                 next->truncated = true; folders.clear(); break;
                             }
                             batch.push_back ({ utf8 (iterator->path()), name, folded (name), directory,
-                                               project ? FileKind::set : midiClip ? FileKind::midiClip : FileKind::sample });
+                                               project ? FileKind::set : midiClip ? FileKind::midiClip : midiFile ? FileKind::midiFile : FileKind::sample });
                             ++total;
                             if (directory && depth + 1 < maximumDepth) folders.push_back ({ iterator->path(), depth + 1 });
                             if (batch.size() >= 512) publish();

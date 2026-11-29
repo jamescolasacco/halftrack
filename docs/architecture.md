@@ -1096,3 +1096,5 @@ The macOS screenshot comparison utility normalizes both captures into the same e
 The All browser uses a fixed Name header and a flat list of catalog rows. With no query or Content filters, it sorts devices first, followed by files, alphabetically within each group. Searching and filtering sort matching names together. Activating the Name column toggles ascending or descending order and retains the selected result. The model retains identity keys for selection, history, activation and drag operations. Other category lists keep their own groups. [Result ordering and geometry](research/browser-places-contract.md#all-results-in-the-factory-browser)
 
 The primary and secondary transport controls use the same button painter. The Play and Session Record marks scale around the centre of their 19-point interactive areas.
+
+The All browser indexes Standard MIDI Files separately from saved Halftrack clips. A MIDI file uses the existing Arrangement or Session import path when activated or dragged. Collections retain its path, while imported clips hold their own MIDI events.

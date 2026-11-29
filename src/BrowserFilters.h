@@ -7,7 +7,7 @@
 
 namespace halftrack
 {
-enum class BrowserContentType { device, groove, midiClip, preset, sample, set };
+enum class BrowserContentType { device, groove, midiClip, preset, sample, set, midiFile };
 constexpr unsigned contentFlag (BrowserContentType type) { return 1u << static_cast<unsigned> (type); }
 
 // Fixed-height tags wrap across the available width of the browser's content pane.
@@ -15,9 +15,10 @@ class BrowserFilterPanel final : public juce::Component
 {
 public:
     struct Tag { const char* name; int width; BrowserContentType type; };
-    static constexpr std::array<Tag, 6> tags {{
+    static constexpr std::array<Tag, 7> tags {{
         { "Device", 39, BrowserContentType::device }, { "Groove", 41, BrowserContentType::groove },
-        { "MIDI Clip", 50, BrowserContentType::midiClip }, { "Preset", 39, BrowserContentType::preset },
+        { "MIDI Clip", 50, BrowserContentType::midiClip }, { "MIDI File", 48, BrowserContentType::midiFile },
+        { "Preset", 39, BrowserContentType::preset },
         { "Sample", 42, BrowserContentType::sample }, { "Set", 23, BrowserContentType::set }
     }};
     BrowserFilterPanel()

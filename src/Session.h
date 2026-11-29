@@ -1066,6 +1066,7 @@ public:
     juce::Result importAudioToSlot (const juce::File&, int trackIndex, int sceneIndex);
     // A MIDI file into a MIDI track's empty Session slot: every track of the file in one clip named for it, looping
     // over the file's length. One undo step; `clipId` names the new clip.
+    juce::Result validateSessionMidiFile (const juce::File&) const;
     juce::Result importMidiFileToSlot (const juce::File&, int trackIndex, int sceneIndex, juce::String& clipId);
     juce::Result addMidiClipToSlot (const juce::String& trackId, int sceneIndex, double lengthBeats = 4);
     juce::Result clearSlot (int trackIndex, int sceneIndex);

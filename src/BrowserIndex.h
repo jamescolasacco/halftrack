@@ -19,7 +19,7 @@ class BrowserIndex
 {
 public:
     // A folder or audio file, by its UTF-8 path, its name, and its name in lower case for search.
-    enum class FileKind { sample, midiClip, set };
+    enum class FileKind { sample, midiClip, set, midiFile };
     struct Entry
     {
         std::string path, name, folded;

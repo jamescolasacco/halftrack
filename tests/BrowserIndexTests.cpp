@@ -126,13 +126,16 @@ int runBrowserIndexTests (const juce::File& artifacts)
         }
         {
             const auto typed = root.getSiblingFile ("Content");
-            for (const auto* name : { "A.wav", "B.wav", "Song.HALFTRACK", "Notes.halftrackclip", "Audio.halftrackclip", "Unused.mid" })
+            for (const auto* name : { "A.wav", "B.wav", "Song.HALFTRACK", "Notes.halftrackclip", "Audio.halftrackclip", "Motif.MID", "Other.midi" })
                 touch (typed.getChildFile (name));
             check (index.start (path (typed), BrowserIndex::maximumEntries, [] (const std::string& file)
             { return juce::File (juce::String::fromUTF8 (file.c_str())).getFileName() == "Notes.halftrackclip"; }), "index a library with validated clip types");
             finish (index);
             const auto sets = index.files (BrowserIndex::FileKind::set, {}, 10);
             const auto midiClips = index.files (BrowserIndex::FileKind::midiClip, "note", 10);
+            const auto midiFiles = index.files (BrowserIndex::FileKind::midiFile, {}, 10);
+            check (midiFiles.size() == 2 && midiFiles[0].name == "Motif.MID" && midiFiles[1].name == "Other.midi"
+                       && index.search ("motif", 10).empty(), "standard MIDI extensions form a distinct filter and never appear as audio samples");
             const auto samples = index.files (BrowserIndex::FileKind::sample, {}, 1);
             check (sets.size() == 1 && sets.front().name == "Song.HALFTRACK" && midiClips.size() == 1 && midiClips.front().name == "Notes.halftrackclip",
                    "All includes projects without search text and accepts only validated MIDI clips");
