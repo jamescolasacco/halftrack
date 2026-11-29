@@ -121,4 +121,4 @@ The installed Mac app was measured with a generated MIDI project and Device deta
 | Session | 9, 33, 972, 372 | 9, 33, 972, 408 |
 | Detail | 9, 414, 972, 224 | 2, 449, 979, 190 |
 
-Coordinates are relative to the secondary window's content origin. Its control strip and top-right view selectors were visible in both captures. Halftrack now places the working Clip and Device editors on separate surfaces with independent workspace and detail swaps. The duplicate secondary control strip, selectors and bottom chrome still differ. Dragging a secondary detail divider, dual-window stacking and full-size combinations need more reference states.
+Coordinates are relative to the secondary window's content origin. Its control strip and top-right view selectors were visible in both captures. Halftrack now places the working Clip and Device editors on separate surfaces with independent workspace and detail swaps. The secondary has its own transport and workspace selectors bound to the shared project. Its bottom chrome still differs. Dragging a secondary detail divider, dual-window stacking and full-size combinations need more reference states.
