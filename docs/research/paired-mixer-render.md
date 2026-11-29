@@ -37,3 +37,19 @@ The original recorder's 16- and 24-bit methods dispatch through `0x101fa6c1c` in
 | Triangular, 24 bits | `33f11b77698d228e382659d96aad2afea05c324352d24034a9d7fc2abdcc0421` |
 
 With each starting phase fixed, Halftrack's normal full-project or selection exporter reproduced all four files exactly, including 3,070,976 channel samples held out from phase identification. New unseeded exports can differ at the level of the dither. The native export window tests also exercise the default, option names, selection transfer and floating-point behavior. [Noise generator](../../src/PcmDither.h) · [Seeded writer tests](../../tests/PcmDitherTests.h)
+
+## Main stereo pan
+
+On November 29, 2026, macOS 12.2.1 and Halftrack rendered the same generated eight-second, half-scale 997 Hz PCM24 stereo source at 48 kHz. The project contained a single audio track feeding the Main output at unity. In the original, Main pan moved through five positions and held each long enough to measure. Halftrack exported each static position through its normal offline renderer. All files spanned 384,000 stereo frames. The comparisons used 24,000 settled frames at each position. Normalization, dithering and fades were off.
+
+| Main pan | Original left gain | Original right gain | Identical PCM24 channel samples |
+| --- | ---: | ---: | ---: |
+| Centre | 1.000000000 | 1.000000000 | 48,000 / 48,000 |
+| Hard left | 1.414213602 | 0.000010005 | 48,000 / 48,000 |
+| Half left | 1.306563081 | 0.541196134 | 48,000 / 48,000 |
+| Half right | 0.541196134 | 1.306563081 | 48,000 / 48,000 |
+| Hard right | 0.000010005 | 1.414213602 | 48,000 / 48,000 |
+
+All 240,000 compared channel samples matched. The gains are least-squares estimates from quantized audio. The steady coefficients are √2 times cosine and sine of (pan + 1) × π/4, each floored at 0.00001. The source PCM SHA-256 was `5c5f443b53979dd1d81c9a3fa68cbdd2ba9e804f681e9b81a674a01a164c1070`. The original pan sweep's decoded PCM SHA-256 was `a52a470a9443b5e2e02600bc855bdded88f2eac8d4185c0f207f4dd2d0aea75f`. This comparison covers static stereo output. Transition timing between positions, independent left/right source material in the original, separate Cue outputs and physical device output remain unpaired. Halftrack’s master-output test independently renders separate left- and right-channel events with a summed return across the five positions, undo, redo and project reload.
+
+The original ran in a separate process using a generated project and temporary built-in speaker output for the offline export. Its microphone stayed disconnected. The other open project retained its existing input and output during the run. Both processes' settings were verified after restoration. Early silent probe renders with unresolved project media were excluded.

@@ -18,15 +18,15 @@ juce::AudioBuffer<float> read(const juce::File& file)
     check(reader&&reader->sampleRate==48000&&reader->numChannels==2&&reader->lengthInSamples==48000,"read exact stereo export extent");
     juce::AudioBuffer<float> result(2,48000);check(reader->read(&result,0,48000,0,true,true),"decode every exported frame");return result;
 }
-void compare(Session& session,const juce::File& output,const juce::AudioBuffer<float>& source,double gain)
+void compare(Session& session,const juce::File& output,const juce::AudioBuffer<float>& source,double gain, double left = 1, double right = 1)
 {
     ok(session.exportWav(output),"export through native master output");const auto actual=read(output);double worst=0;
     for(int c=0;c<2;++c)for(int n=0;n<48000;++n)
     {
         const double value=actual.getSample(c,n);if(!std::isfinite(value))throw std::runtime_error("nonfinite master output");
-        worst=std::max(worst,std::abs(value-source.getSample(c,n)*gain));
+        worst=std::max(worst,std::abs(value-source.getSample(c,n)*gain*(c == 0 ? left : right)));
     }
-    check(gain==0?worst==0:worst<3e-6,"full stereo mix follows independent master-gain arithmetic; error="+juce::String(worst,9));
+    check(gain==0?worst==0:worst<3e-6,"full stereo mix follows independent Main gain and stereo pan arithmetic; error="+juce::String(worst,9));
 }
 }
 int runMasterVolumeTests(const juce::File& artifacts)
@@ -76,6 +76,59 @@ int runMasterVolumeTests(const juce::File& artifacts)
         check(limits.setMasterGain(std::numeric_limits<float>::quiet_NaN()).failed()&&limits.setMasterGain(std::numeric_limits<float>::infinity()).failed()&&!limits.canUndo(),"nonfinite requests preserve master and history");
         ok(limits.setMasterGain(-1000),"clamp master to silence");check(limits.snapshot().masterGainDb==-100,"bottom of master fader is silence");limits.undo();check(std::abs(limits.snapshot().masterGainDb-6)<1e-4,"silence edit undoes once");
         ok(limits.newProject(),"create another project");check(std::abs(limits.snapshot().masterGainDb)<1e-4,"new project resets master to unity");
+        ok (session.setMasterGain (0), "reset the Main level for stereo pan measurements");
+        check (session.snapshot().masterPan == 0, "the Main stereo pan starts centred");
+        for (const float pan : { -1.0f, -.5f, 0.0f, .5f, 1.0f })
+        {
+            ok (session.setMasterPan (pan), "set a Main pan position on the full mix");
+            check (session.snapshot().masterPan == pan, "the Main pan snapshot follows the native processor");
+            const double angle = (double (pan) + 1) * std::acos (-1.0) / 4;
+            compare (session, output, source, mix, std::max (1.0e-5, std::sqrt (2.0) * std::cos (angle)),
+                                                   std::max (1.0e-5, std::sqrt (2.0) * std::sin (angle)));
+        }
+        session.beginEditGesture ("Main pan");
+        ok (session.setMasterPan (.2f), "start a Main pan drag");
+        ok (session.setMasterPan (-.75f), "finish the Main pan drag");
+        session.endEditGesture(); session.undo();
+        check (session.snapshot().masterPan == 1, "one undo restores the original pan position");
+        session.redo();
+        check (session.snapshot().masterPan == -.75f, "redo restores the final pan position");
+        const auto panProject = root.getChildFile ("Main pan.halftrack");
+        ok (session.saveProject (panProject), "save the Main stereo pan");
+        ok (session.loadProject (panProject), "reopen the Main stereo pan");
+        check (session.snapshot().masterPan == -.75f, "the reopened output retains its pan");
+        compare (session, output, source, mix, 1.3870398453221475, .275899379282943);
+        ok (session.setMasterPan (-.75f), "a matching Main pan is a no-op");
+        check (! session.snapshot().dirty && ! session.canUndo(), "a repeated Main pan preserves the clean project and history");
+        ok (session.setMasterPan (2), "clamp a finite pan above the maximum");
+        check (session.snapshot().masterPan == 1, "the Main pan stops at hard right");
+        session.undo();
+        for (const auto invalid : { std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN() })
+            check (session.setMasterPan (invalid).failed() && session.snapshot().masterPan == -.75f && session.canRedo(), "an invalid pan preserves the active mix and redo");
+        auto legacy = juce::XmlDocument::parse (panProject);
+        auto* native = legacy->getChildByName ("EDIT")->getChildByName ("MASTERVOLUME")->getChildByName ("PLUGIN");
+        native->removeAttribute ("halftrackManualPan");
+        native->removeAttribute ("pan");
+        native->removeAttribute ("parameters");
+        const auto legacyFile = root.getChildFile ("Legacy no Main pan.halftrack");
+        check (legacy->writeTo (legacyFile), "write an older project without Main pan state");
+        ok (session.loadProject (legacyFile), "open an older project without Main pan state");
+        check (session.snapshot().masterPan == 0, "a missing Main pan uses centre");
+        compare (session, output, source, mix);
+        native->setAttribute ("pan", "1.01");
+        const auto badPan = root.getChildFile ("Invalid Pan.halftrack");
+        check (legacy->writeTo (badPan) && session.loadProject (badPan).failed() && session.snapshot().masterPan == 0,
+               "an out-of-range native Main pan cannot replace the active project");
+        native->setAttribute ("pan", "0.25");
+        auto* curve = native->createNewChildElement ("AUTOMATIONCURVE");
+        curve->setAttribute ("paramID", "master pan");
+        auto* point = curve->createNewChildElement ("POINT");
+        point->setAttribute ("t", 0); point->setAttribute ("v", 0.25);
+        const auto automatedPan = root.getChildFile ("Automated Main pan.halftrack");
+        check (legacy->writeTo (automatedPan), "write a saved project with a native Main pan envelope");
+        ok (session.loadProject (automatedPan), "open the automated Main pan");
+        check (session.snapshot().masterPanAutomated && session.setMasterPan (-1).failed() && ! session.canUndo(),
+               "manual edits leave a playing Main pan envelope intact");
         std::cout<<"Master volume tests passed: "<<root.getFullPathName()<<std::endl;return 0;
     }
     catch(const std::exception& error){std::cerr<<"FAIL master volume: "<<error.what()<<std::endl;return 1;}

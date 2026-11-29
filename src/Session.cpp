@@ -8451,7 +8451,10 @@ Session::Snapshot Session::snapshot() const
         const auto here = e.tempoSequence.toBeats (te::TimePosition::fromSeconds (juce::jmax (0.0, s.position))).inBeats();
         for (const auto& change : s.timeSignatures) if (change.beat <= here + 1e-9 || &change == &s.timeSignatures.front()) s.timeSignature = change.meter;
     }
-    s.masterGainDb=e.getMasterVolumePlugin()->getVolumeDb();
+    const auto masterMixer = e.getMasterVolumePlugin();
+    s.masterGainDb = masterMixer->getVolumeDb();
+    s.masterPan = masterMixer->getPan();
+    s.masterPanAutomated = masterMixer->panParam->hasAutomationPoints() && ! masterMixer->panParam->getCurve().bypass.get();
     s.masterVolumeAutomation = automationLane (*e.getMasterVolumePlugin(), AutomationTarget::volume);
     s.metronome = {e.clickTrackEnabled.get(),e.clickTrackEmphasiseBars.get(),e.clickTrackRecordingOnly.get(),
         e.getClickTrackVolume(),impl->prefs.countInBars};
@@ -16411,6 +16414,23 @@ Result Session::setMasterGain(float value)
     impl->transaction("Main volume"); impl->overrideLane ("master"); master->setVolumeDb(value);
     master->state.setProperty (manualVolumeProperty, te::decibelsToVolumeFaderPosition (value), &impl->edit->getUndoManager());
     impl->changed(); return Result::ok();
+}
+Result Session::setMasterPan (float value)
+{
+    if (impl->exporting) return Result::fail ("Finish or cancel the current export first.");
+    if (! std::isfinite (value)) return Result::fail ("Enter a finite Main pan position.");
+    auto mixer = impl->edit->getMasterVolumePlugin();
+    if (mixer->panParam->hasAutomationPoints() && ! mixer->panParam->getCurve().bypass.get())
+        return Result::fail ("The Main pan is controlled by automation.");
+    value = juce::jlimit (-1.0f, 1.0f, value);
+    if (mixer->getPan() == value) return Result::ok();
+    if (! mixer->state.hasProperty (manualPanProperty))
+        mixer->state.setProperty (manualPanProperty, mixer->panParam->getCurrentExplicitValue(), nullptr);
+    impl->transaction ("Main pan");
+    mixer->panParam->setParameter (value, juce::sendNotification);
+    mixer->state.setProperty (manualPanProperty, value, &impl->edit->getUndoManager());
+    impl->changed();
+    return Result::ok();
 }
 Result Session::setTrackGain (int index, float value)
 {

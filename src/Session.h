@@ -749,7 +749,8 @@ public:
         std::vector<TempoPoint> tempoMap { TempoPoint {} };
         int nudging = 0; // Nudge Down (-1) or Up (+1) in effect on playback's tempo; the song tempo above stays.
         bool nudgeDownHeld = false, nudgeUpHeld = false; // The Nudge buttons, as the reference's transport keeps them.
-        float masterPeakL = 0, masterPeakR = 0, masterGainDb = 0;
+        float masterPeakL = 0, masterPeakR = 0, masterGainDb = 0, masterPan = 0;
+        bool masterPanAutomated = false;
         std::vector<PluginInfo> mainPlugins; // The Main's audio devices, in chain order.
         float crossfader = 0; // -1 is fully A, +1 fully B.
         CrossfadeCurve crossfadeCurve = CrossfadeCurve::constantPower;
@@ -1680,6 +1681,7 @@ public:
     // Folding a track shows only its header strip in the Arrangement; saved the same way.
     juce::Result setTrackFolded (const juce::String& trackId, bool folded);
     juce::Result setMasterGain (float decibels);
+    juce::Result setMasterPan (float pan);
     juce::Result setTrackCrossfade (const juce::String& trackId, CrossfadeAssign);
     // Track Delay moves a track's output (after its devices, before its sends and mixer) from
     // -1000 ms to +1000 ms; negative delays use the engine's delay compensation.

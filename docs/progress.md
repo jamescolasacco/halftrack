@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## Main stereo pan
+
+The Session engine contributor owns the Main stereo pan binding, output tests and the Session control in coordination with the UI contributor. The final native stereo output now uses the five-position law measured in the original. All 240,000 settled PCM24 channel samples compared at centre, half-left/right and hard-left/right matched exactly. Native tests cover separate left and right input, a summed return, undo, redo, save and reopen, legacy files, and rejection of invalid or automated edits. The original transition timing and independent-channel response remain unpaired.
+
 ## Saved clips in the Session drop area
 
 The Session engine contributor owns the saved-clip drop and the preset regressions. The bottom blank row accepts a saved clip on a new track. One Undo removes both the track and the appended scene. Audio collection runs before either change.
