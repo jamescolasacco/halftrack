@@ -20,4 +20,6 @@ Both applications exported four bars at 120 BPM, stereo 48 kHz PCM24, with norma
 | 50% | 440.093694 | 440.093676 | −0.000284 | 0.0000064 | 24 frames |
 | 75% | 440.093689 | 440.093677 | −0.000284 | 0.0000030 | 25 frames |
 
+A separate one-second sustain comparison measured the RMS of the direct sample difference, relative to the original signal. At 25%, 50% and 75%, the unaligned differences were +3.75, +4.17 and +3.36 dB. The best integer alignment within ±56 frames was a 28-frame Halftrack delay in all three recordings. Compensating it during analysis gave −40.32, −42.62 and −42.51 dB. Halftrack applies no timing compensation.
+
 The sample comparison covers the running source. The hosted measurements cover fixed width on one note and include the full project’s rendering path. Sub oscillator, hard sync, external width modulation, idle-slot clocking, source/model changes during a playing note and host automation notification timing need separate comparisons.
