@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## All browser text position
+
+The interface contributor adjusted the All result-label paint and covered its row boundaries and vertical ink position. Raising the labels by one point brought the median top-edge difference to zero across thirteen shared factory device names and eight independently tested template names on macOS. Before and after captures retained the same row rectangles. The glyph shapes still differ. [Measured result labels](research/browser-places-contract.md#all-result-text-position)
+
 ## Standard MIDI activation review
 
 The Session engine contributor owns the atomic MIDI-file import and its browser activation checks. Both workspaces imported editable notes through the browser. A generated Session clip sounded in both output channels. The empty grid gained its first scene, and occupied, unreadable and over-limit destinations preserved project state. The macOS verification passed 3,013 interface, 184 Session clip, 188 MIDI-file and 27 browser-index assertions with one existing keyboard-focus skip.

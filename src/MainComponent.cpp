@@ -22736,7 +22736,7 @@ private:
                 return;
             }
             const int textLeft = all ? 37 : indent + 19;
-            g.drawText (item.label, textLeft, 0, juce::jmax (0, width - textLeft - 3), height, juce::Justification::centredLeft, true);
+            g.drawText (item.label, textLeft, all ? -1 : 0, juce::jmax (0, width - textLeft - 3), height, juce::Justification::centredLeft, true);
             return;
         }
         if (selected) { g.setColour (raised); g.fillRect (0, 0, width, height); }
@@ -24981,6 +24981,32 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                    && browserList.getRowPosition (0, true).getY() == 19 && browserList.getRowHeight() == 19
                    && getNameForRow (0) == deviceItems.front().label,
                "the fixed Name header and result rows have a nineteen-point pitch and expose their actual accessible names");
+        {
+            const int rowHeight = browserList.getRowHeight(), rowWidth = 180, textLeft = 37;
+            const auto result = browserList.getRowPosition (0, true);
+            check (browserList.getRowContainingPosition (textLeft, result.getY()) == 0
+                       && browserList.getRowContainingPosition (textLeft, result.getBottom() - 1) == 0
+                       && browserList.getRowContainingPosition (textLeft, result.getBottom()) == 1,
+                   "the first and last points of each All row belong to that result");
+            juce::Image painted (juce::Image::ARGB, rowWidth, rowHeight, true);
+            juce::Graphics rowGraphics (painted);
+            paintBrowserRow (0, rowGraphics, rowWidth, rowHeight, false);
+            const juce::Rectangle<int> nameArea (textLeft, 0, rowWidth - textLeft - 3, rowHeight);
+            juce::Image centred (juce::Image::ARGB, rowWidth, rowHeight, true);
+            juce::Graphics textGraphics (centred);
+            textGraphics.setFont (rowGraphics.getCurrentFont());
+            textGraphics.setColour (juce::Colours::white);
+            textGraphics.drawText (getNameForRow (0), nameArea, juce::Justification::centredLeft, true);
+            juce::RectangleList<int> paintedInk, centredInk;
+            painted.getClippedImage (nameArea).createSolidAreaMask (paintedInk, 0.35f);
+            centred.getClippedImage (nameArea).createSolidAreaMask (centredInk, 0.35f);
+            check (! paintedInk.isEmpty() && paintedInk.getBounds() == centredInk.getBounds().translated (0, -1),
+                   "All raises the result name one point within its full-height pointer target");
+            paintBrowserRow (0, rowGraphics, rowWidth, rowHeight, true);
+            check (painted.getPixelAt (rowWidth - 1, 0) == raised.get()
+                       && painted.getPixelAt (rowWidth - 1, rowHeight - 1) == raised.get(),
+                   "selecting an All result fills its entire row");
+        }
         browserSearch.setText ("Saturator", juce::sendNotificationSync); updateBrowser();
         const auto found = std::count_if (deviceItems.begin(), deviceItems.end(), [] (const DeviceRow& r) { return ! r.header && r.kind == (int) Session::EffectKind::saturator && r.preset == juce::File(); });
         check (found == 1 && std::none_of (deviceItems.begin(), deviceItems.end(), [] (const DeviceRow& r) { return ! r.header && r.kind == (int) Session::EffectKind::eqThree; }),
