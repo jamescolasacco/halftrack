@@ -474,6 +474,8 @@ Tracks carry an undoable `halftrackCrossfade` side (0 none, 1 A, 2 B) and the ed
 
 ## Arrangement time selection
 
+The Arrangement canvas paints its grid from the same tempo map, meter markers, viewport and editing grid used for hit testing. The painter accepts a local rectangle. Its bands continue through the track drop area, returns and Main. Selected track rectangles use the brighter palette while clip, envelope and time-selection overlays retain their editing regions. [Timeline grid measurements](research/edit-grid-contract.md#arrangement-timeline-body)
+
 `Impl::timeSelection` holds the selected range and track IDs; the canvas sets it from drags over empty lane space and draws it over the selected lanes. `splitRange`, `deleteRange` and `duplicateRange` validate every edge with `splittableAt`, then cut tracks with `splitTrackAt`, which uses the engine's split for audio and `splitMidiClipAt` for MIDI so both halves keep zero offset. See the [selection contract](research/arrangement-selection-contract.md).
 
 ## Time signature

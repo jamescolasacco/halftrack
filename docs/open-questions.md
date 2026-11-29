@@ -1018,3 +1018,5 @@ Playing a MIDI track's clips while recording over them. The engine's MIDI take m
 ## MIDI inputs' Remote switches default off (2026-10-26)
 
 The reference's input ports start with Remote off (static reading of its preferences), so a controller maps nothing until its Remote switch is on in Link, Tempo & MIDI. Halftrack now does the same, so a setup that mapped controllers before needs its inputs' Remote switched on once. Default kept: the reference's. Open: whether the reference switches Remote on itself when a control surface or a known controller is chosen for a port (its device-found path was not traced).
+
+At 1710 points the factory timeline grid constrains the visible span to 205.481–205.492 beats. At 1280 points it constrains it to 206.212–206.263 beats. The source of the sub-point scale difference during resizing remains open. Halftrack keeps the saved musical range, and uses 205.75 beats when no range is saved. Grid shading at extreme zoom, through meter changes and in expanded take or automation lanes still needs paired measurements. [Timeline grid measurements](research/edit-grid-contract.md#arrangement-timeline-body)

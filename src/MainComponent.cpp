@@ -65,7 +65,7 @@ namespace
 // Neutral studio grays with one warm selection accent.
 const themes::Colour background { 0xff1d1d1d }, panel { 0xff2d2d2d }, raised { 0xff3e3e3e },
                    line { 0xff141414 }, ink { 0xffdadada }, muted { 0xff969696 },
-                   orange { 0xffffab3d }, red { 0xffed5249 }, green { 0xff48d17e }, insertBlue { 0xff7fb4ff };
+                   orange { 0xffffab3d }, red { 0xffed5249 }, green { 0xff48d17e };
 
 juce::Font font (float size = 12.0f, bool bold = false)
 {
@@ -4820,6 +4820,47 @@ private:
             const int x = (int) owner.groupPath (owner.trackDrop->groupId).size() * Impl::nestingStrip;
             g.setColour (orange); g.fillRect (timelineWidth() + x, juce::jlimit (0, juce::jmax (0, getHeight() - 2), owner.trackDrop->lineY - 1), trackWidth - x, 2);
         }
+        // Every part of the timeline uses the same beat-to-screen conversion as clip editing.
+        void paintBeatGrid (juce::Graphics& g, juce::Rectangle<int> area, bool selected = false) const
+        {
+            if (area.isEmpty()) return;
+            juce::Graphics::ScopedSaveState saved (g);
+            if (! g.reduceClipRegion (area)) return;
+            g.setOrigin (area.getPosition());
+            const int width = area.getWidth(), height = area.getHeight();
+            const auto base = themes::colour (selected ? 0xff404040 : 0xff323232);
+            const auto band = themes::colour (selected ? 0xff464646 : 0xff363636);
+            const auto baseLine = themes::colour (selected ? 0xff2d2d2d : 0xff242424);
+            const auto bandLine = themes::colour (selected ? 0xff313131 : 0xff262626);
+            g.setColour (base);
+            g.fillRect (0, 0, width, height);
+            auto grid = owner.gridBeats();
+            while (grid * owner.gridPixelsPerBeat() < 4) grid *= 2;
+            const auto end = owner.viewStart + width / owner.pixelsPerSecond;
+            const auto& markers = owner.state.timeSignatures;
+            const auto xAt = [this] (double beat) { return juce::roundToInt ((owner.secondsAt (beat) - owner.viewStart) * owner.pixelsPerSecond); };
+            for (auto bar = Session::barAt (markers, owner.beatsAt (owner.viewStart)); owner.secondsAt (bar.start) <= end;
+                 bar = Session::barAt (markers, bar.start + bar.length))
+            {
+                const bool alternate = (bar.number / 16) % 2 != 0;
+                if (alternate)
+                {
+                    const int left = xAt (bar.start), right = xAt (bar.start + bar.length);
+                    g.setColour (band); g.fillRect (left, 0, right - left, height);
+                }
+                g.setColour (alternate ? bandLine : baseLine);
+                if (grid >= bar.meter.beatsPerBar() - 1.0e-9)
+                {
+                    const int interval = juce::jmax (1, juce::roundToInt (grid / bar.meter.beatsPerBar()));
+                    if (bar.number % interval == 0) g.fillRect (xAt (bar.start), 0, 1, height);
+                }
+                else
+                {
+                    for (double beat = bar.start; beat < bar.start + bar.length - 1.0e-9; beat += grid)
+                        g.fillRect (xAt (beat), 0, 1, height);
+                }
+            }
+        }
         void paint (juce::Graphics& g) override
         {
             g.fillAll (panel);
@@ -4835,14 +4876,31 @@ private:
             }
             g.saveState();
             g.reduceClipRegion (0, 0, tw, getHeight());
+            juce::RectangleList<int> selectedRows;
             for (const auto& lane : owner.lanes)
             {
-                if (lane.height == 0) continue;
-                if (lane.group)
+                if (lane.height <= 0) continue;
+                const bool selected = lane.group ? owner.selectedChain == owner.state.groups[(size_t) lane.index].id
+                    : owner.selectedChain.isEmpty() && (lane.index == owner.selectedTrack || owner.multiSelectedTracks.contains (owner.state.tracks[(size_t) lane.index].id));
+                if (selected) selectedRows.add ({ 0, lane.y, tw, lane.height - 2 });
+            }
+            const int mainY = getHeight() - owner.mainHeaderHeight();
+            if (owner.selectedChain == Session::mainChain) selectedRows.add ({ 0, mainY, tw, owner.mainHeaderHeight() - 2 });
+            const juce::Rectangle<int> timeline (0, 0, tw, getHeight());
+            paintBeatGrid (g, timeline);
+            if (! selectedRows.isEmpty())
+            {
+                juce::Graphics::ScopedSaveState saved (g);
+                g.reduceClipRegion (selectedRows);
+                paintBeatGrid (g, timeline, true);
+            }
+            for (const auto& lane : owner.lanes)
+            {
+                if (lane.height <= 0) continue;
+                if (lane.group && lane.automation < 0)
                 {
                     const auto& group = owner.state.groups[(size_t) lane.index];
-                    g.setColour (themes::colour (0xff262626)); g.fillRect (0, lane.y, tw, lane.height);
-                    // Member clips summarized as thin bars, as on a folded group lane.
+                    // Summarize member clips on the group lane.
                     for (int t = 0; t < (int) owner.state.tracks.size(); ++t)
                         if (owner.state.tracks[(size_t) t].groupId == group.id || owner.groupInside (owner.state.tracks[(size_t) t].groupId, group.id))
                             for (const auto& clip : owner.state.tracks[(size_t) t].clips)
@@ -4852,34 +4910,25 @@ private:
                                 g.fillRect (x, (float) lane.y + 12.0f, (float) juce::jmax (2.0, clip.length * owner.pixelsPerSecond), (float) lane.height - 24.0f);
                             }
                 }
-                else
-                {
-                    const int i = lane.index;
-                    g.setColour (i == owner.selectedTrack ? themes::colour (0xff353535) : (i % 2 == 0 ? themes::colour (0xff2c2c2c) : themes::colour (0xff303030)));
-                    g.fillRect (0, lane.y, tw, lane.height);
-                }
-                g.setColour (line); g.drawHorizontalLine (lane.y + lane.height - 1, 0.0f, (float) tw);
+                g.setColour (themes::colour (0xff242424));
+                g.fillRect (0, lane.y + lane.height - 2, tw, 2);
             }
-            // The grid's lines run from each bar's start, through the time signature markers; a fine fixed
-            // grid draws every other line until they are 4 pixels apart.
-            auto grid = owner.gridBeats();
-            while (grid * owner.gridPixelsPerBeat() < 4) grid *= 2;
-            const auto end = owner.viewStart + tw / owner.pixelsPerSecond;
-            const auto& markers = owner.state.timeSignatures;
-            const auto gridLine = [&] (double b, bool bar)
+            const bool hasReturns = owner.firstReturnLane < owner.lanes.size();
+            const int dropEnd = hasReturns ? owner.lanes[owner.firstReturnLane].y : mainY;
+            const int dropStart = hasReturns ? dropEnd - owner.returnGap : owner.naturalLanesHeight;
+            if (dropEnd > dropStart)
             {
-                g.setColour (bar ? themes::colour (0xff4a4a4a) : themes::colour (0xff3a3a3a));
-                g.drawVerticalLine ((int) std::round ((owner.secondsAt (b) - owner.viewStart) * owner.pixelsPerSecond), 0.0f, (float) getHeight());
-            };
-            for (auto bar = Session::barAt (markers, owner.beatsAt (owner.viewStart)); owner.secondsAt (bar.start) <= end; bar = Session::barAt (markers, bar.start + bar.length))
-            {
-                if (grid >= bar.meter.beatsPerBar() - 1.0e-9)
+                g.setColour (themes::colour (0xff242424)); g.fillRect (0, dropEnd - 2, tw, 2);
+                if (dropEnd - dropStart >= 16 && tw >= 90)
                 {
-                    if (bar.number % juce::jmax (1, (int) std::round (grid / bar.meter.beatsPerBar())) == 0) gridLine (bar.start, true);
-                    continue;
+                    g.setColour (themes::colour (0xffb5b5b5)); g.setFont (font (12.0f));
+                    g.drawFittedText ("Drop Files and Devices Here", 2, dropStart, tw - 4, dropEnd - dropStart,
+                                      juce::Justification::centred, 1);
                 }
-                for (double b = bar.start; b < bar.start + bar.length - 1.0e-9; b += grid) gridLine (b, b == bar.start);
             }
+            g.setColour (themes::colour (0xff242424));
+            g.fillRect (0, getHeight() - 2, tw, 2);
+            g.fillRect (tw - 1, 0, 1, getHeight());
             if (owner.state.looping)
             {
                 g.setColour (orange.withAlpha (0.035f));
@@ -4889,13 +4938,7 @@ private:
             for (int t = 0; t < (int) owner.state.tracks.size(); ++t)
             {
                 const auto& track = owner.state.tracks[(size_t) t];
-                if (track.isReturn)
-                {
-                    g.setColour (background); g.fillRect (0, owner.laneY (t) + 1, tw, owner.laneHeight (t) - 2);
-                    g.setColour (muted); g.setFont (font (11.0f));
-                    g.drawText ("RETURN  /  Audio from track sends", 16, owner.laneY (t) + owner.laneHeight (t) / 2 - 13, tw - 32, 26, juce::Justification::centredLeft);
-                    continue;
-                }
+                if (track.isReturn) continue;
                 for (int c = 0; c < (int) track.clips.size(); ++c)
                 {
                     const auto& clip = track.clips[(size_t) c];
@@ -5057,14 +5100,6 @@ private:
                     g.drawText ("RECORDING", (int) ((from - owner.viewStart) * owner.pixelsPerSecond) + 8, owner.laneY (t) + 12, 96, 18, juce::Justification::centredLeft);
                 }
             }
-            if (owner.state.tracks.empty())
-            {
-                auto message = juce::Rectangle<int> (0, 0, tw, juce::jmin (getHeight(), 340)).reduced (35);
-                g.setColour (ink); g.setFont (font (18.0f));
-                g.drawText ("Drop audio to start your session", message.withHeight (30).withY (message.getCentreY() - 28), juce::Justification::centred);
-                g.setColour (muted); g.setFont (font (12.0f));
-                g.drawText ("Or insert an audio track, choose an input and arm it to record.", message.withHeight (24).withY (message.getCentreY() + 8), juce::Justification::centred);
-            }
             // Take lanes: their clips, dimmed, and a selection to comp.
             for (const auto& lane : owner.lanes)
             {
@@ -5153,10 +5188,12 @@ private:
             // The insert marker, where Play starts, flashes; the play position shows while playing
             // or where playback stopped away from the marker.
             const bool atMarker = std::abs (owner.state.position - owner.state.insertMarker) < 1e-6;
-            if (owner.insertMarkerLit())
+            if (owner.insertMarkerLit() && ! selectedRows.isEmpty())
             {
-                const auto ix = (float) ((owner.state.insertMarker - owner.viewStart) * owner.pixelsPerSecond);
-                g.setColour (insertBlue); g.drawLine (ix, 0, ix, (float) getHeight(), 1.0f);
+                juce::Graphics::ScopedSaveState saved (g);
+                g.reduceClipRegion (selectedRows);
+                const int x = juce::roundToInt ((owner.state.insertMarker - owner.viewStart) * owner.pixelsPerSecond);
+                g.setColour (themes::colour (0xff82e1ea)); g.fillRect (x, 0, 1, getHeight());
             }
             if (owner.state.playing || owner.state.recording || ! atMarker)
             {
@@ -34110,6 +34147,30 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                    "switching the factory project to Arrangement shows four full tracks and two folded returns");
             check (canvas.getWidth() == viewport.getWidth() && horizontalScroll.getWidth() == canvas.timelineWidth(),
                    "an Arrangement that fits uses its full width for the timeline and mixer");
+            const auto picture = [&] { return canvas.createComponentSnapshot ({ 0, 0, canvas.timelineWidth(), canvas.getHeight() }); };
+            auto timeline = picture();
+            const auto xAt = [this] (double beat) { return juce::roundToInt ((secondsAt (beat) - viewStart) * pixelsPerSecond); };
+            const auto grey = [] (juce::uint8 level) { return themes::colour (juce::Colour (level, level, level).getARGB()); };
+            const int first = xAt (4), alternate = xAt (64), selectedY = laneY (0) + 3, ordinaryY = laneY (1) + 3;
+            check (timeline.getPixelAt (first, selectedY) == grey (45) && timeline.getPixelAt (first + 2, selectedY) == grey (64)
+                   && timeline.getPixelAt (alternate, selectedY) == grey (49) && timeline.getPixelAt (alternate + 2, selectedY) == grey (70),
+                   "the selected Arrangement lane has two measured band fills and a one-point dark line on each bar");
+            const int gapY = (laneY (3) + laneHeight (3) + laneY (4)) / 2;
+            bool continuous = true;
+            for (const int y : { ordinaryY, gapY, laneY (4) + 3, laneY (5) + 3, canvas.getHeight() - 5 })
+                continuous = continuous && timeline.getPixelAt (first, y) == grey (36) && timeline.getPixelAt (first + 2, y) == grey (50)
+                    && timeline.getPixelAt (alternate, y) == grey (38) && timeline.getPixelAt (alternate + 2, y) == grey (54);
+            check (continuous && trackAtY (gapY) == -1 && trackAtY (laneY (4) + 3) == 4,
+                   "ordinary tracks, the empty track drop area, both returns and Main share the beat grid and keep their own hit targets");
+            const int divider = laneY (1) - 2;
+            check (timeline.getPixelAt (first + 2, divider - 1) == grey (64)
+                   && timeline.getPixelAt (first + 2, divider) == grey (36) && timeline.getPixelAt (first + 2, divider + 1) == grey (36)
+                   && timeline.getPixelAt (first + 2, divider + 2) == grey (50),
+                   "two solid points separate adjacent Arrangement lanes");
+            selectTrack (1); timeline = picture();
+            check (timeline.getPixelAt (first + 2, selectedY) == grey (50) && timeline.getPixelAt (first + 2, ordinaryY) == grey (64),
+                   "selecting another track transfers the highlighted grid to that track");
+            selectTrack (0);
             setSize (1710, 465);
             check (canvas.getHeight() > viewport.getHeight() && canvas.getWidth() == viewport.getWidth() - viewport.getScrollBarThickness(),
                    "a shorter Arrangement retains the working vertical scroll bar beside the mixer");

@@ -3282,3 +3282,7 @@ The integration contributor owns the All browser's Standard MIDI File filter, in
 The integration contributor owns the built-in Arrangement track layout and factory project regression tests. A paired menu switch in generated macOS projects measured four 88-point ordinary tracks and two 19-point return rows.
 
 The Arrangement viewport now uses the full available width when its tracks fit. A 10-point gutter remains available for scrolling when narrower vertical space requires it. The native UI suite exercises both conditions.
+
+The Arrangement UI contributor owns the timeline body paint, native screenshot comparisons and regressions for grid bands, return lanes and the empty track drop area.
+
+The Arrangement paints selected and unselected 16-bar bands, one-point editing-grid lines, two-point lane dividers and the centered track drop hint. A fixed 806 × 678-point comparison of the generated factory timeline body improved from 23 to 1,796,268 exact pixels out of 2,185,872 after the preceding track-height change. The full Arrangement workspace measured 56.53% on this checkout. [Timeline grid measurements](research/edit-grid-contract.md#arrangement-timeline-body)
