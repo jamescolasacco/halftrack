@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## November 29, 2026 · Arrangement console
+
+The UI contributor owns the lower Arrangement mixer column geometry, channel controls and resizing tests. Normal channels, returns and Main now use the measured widths and control rows. [Comparison and remaining differences](research/mixer-sections-contract.md#installed-mac-arrangement-mixer)
+
 ## November 29, 2026 · Arrangement track headers
 
 The UI contributor owns the Arrangement track headers, ruler controls and lane geometry. The 291-pixel headers passed 2,541 macOS UI assertions, including two window widths and a rendered color-boundary check. With the bottom return and Main rows and the five ruler commands in place, all 2,555 Mac UI checks passed. The tests cover the 37-pixel audio lane, folded returns and Main, window resizing, real return drop targets, master gain and the ruler controls. [Track dimensions and gaps](research/track-heights-contract.md#installed-mac-arrangement-headers)

@@ -10,6 +10,8 @@ The View menu, its keyboard shortcuts and the two detail-view selector arrows sh
 
 The Arrangement canvas owns the common timeline boundary, track title and mixer columns. Horizontal and vertical track controls use the same Session gain, pan and routing operations. A short project leaves its spare viewport height above the returns and Main. The timeline Main header reuses the same master, cue and output bindings as both mixers. Its ruler aligns the locator, automation and envelope lock commands to the track title boundary. [Track dimensions](research/track-heights-contract.md#installed-mac-arrangement-headers)
 
+The Arrangement mixer splits ordinary and docked return channels into two clipped areas. One set of column positions drives painting, hit tests, keyboard navigation and horizontal scrolling. The shared channel-strip measurement places active routing, sends and faders for each visible section. [Mixer measurements](research/mixer-sections-contract.md#installed-mac-arrangement-mixer)
+
 ## Poly Synth unison
 
 `src/UnisonVoicing.h` calculates how many notes can sound at once and how many layers belong to each note. Poly Synth applies the resulting note limit at allocation, records the layer count when a note starts and uses the recovered layer ordering to calculate oscillator pitches. On a layout change it releases held and pedalled notes. A release tail keeps its previous layer count. The existing three-layer setting uses the older Halftrack calculation. Source identity, emulated inputs and the boundary of the sound comparison are recorded in the [unison trace](research/analog-unison.md).
