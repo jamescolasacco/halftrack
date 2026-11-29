@@ -18489,6 +18489,8 @@ static Session::EffectSettings otherCompareState (const NativeEffectPlugin& devi
     const auto stored = device.state.getChildWithName (compareStateType);
     const auto fields = effectParameters (shown.kind);
     if (stored.isValid()) for (size_t i = 0; i < fields.size(); ++i) other.values[i] = static_cast<float> (static_cast<double> (stored.getProperty (fields[i].key, shown.values[i])));
+    if (stored.isValid() && shown.kind == Session::EffectKind::polySynth && ! stored.hasProperty ("filter24Model"))
+        other.values[instruments::poly::filter24Model] = 0;
     if (stored.isValid() && shown.kind == Session::EffectKind::polySynth && ! stored.hasProperty ("ampSustainTimed"))
         other.values[instruments::poly::ampSustainTimed] = 0;
     if (stored.isValid() && shown.kind == Session::EffectKind::polySynth && ! stored.hasProperty ("ampPathMode"))

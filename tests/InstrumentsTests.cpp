@@ -7,6 +7,7 @@
 #include "VoiceAmplifier.h"
 #include "NoiseColorReference.h"
 #include "HostedOutputTests.h"
+#include "Filter24Reference.h"
 #include "UnisonVoicing.h"
 #include "VoiceAmplifierClockTests.h"
 #include <juce_cryptography/juce_cryptography.h>
@@ -852,6 +853,95 @@ void writeProjectWithoutControl (const juce::File& file, const juce::File& legac
     check (removed == 1 && xml->writeTo (legacy), "write legacy project without " + property);
 }
 
+void capturedFilter24()
+{
+    using namespace instruments::filter24;
+    const auto input = [] (std::uint32_t i)
+    {
+        if (i == 0) return 1.0f;
+        auto x = i * 1664525u + 1013904223u;
+        x = (x ^ (x >> 16)) * 2246822519u;
+        return static_cast<float> (static_cast<int> (x >> 16) - 32768) / 16384.0f;
+    };
+    const auto capture = [&] (LowPass& filter, const Coefficients& coefficients, std::vector<std::uint32_t>& words)
+    {
+        unsigned position = 0;
+        for (int frames : { 1, 7, 8, 9, 16, 31, 64, 45 })
+            for (int i = 0; i < frames; ++i)
+                words.push_back (std::bit_cast<std::uint32_t> (filter.next (input (position++), coefficients, arithmeticForFrame (i, frames))));
+    };
+    std::vector<std::uint32_t> words;
+    bool coefficientsMatch = true;
+    for (const auto& item : testdata::filter24References)
+    {
+        const auto c = Coefficients::from (item.sampleRate, item.cutoff, item.q);
+        const std::array actual { c.a, c.b, c.d, c.inputLow, c.inputBand };
+        std::array<float, 5> original {};
+        for (size_t i = 0; i < original.size(); ++i)
+        {
+            original[i] = std::bit_cast<float> (item.coefficients[i]);
+            coefficientsMatch = coefficientsMatch && std::abs (actual[i] - original[i]) < 5e-7f;
+        }
+        LowPass filter;
+        capture (filter, { original[0], original[1], original[2], original[3], original[4] }, words);
+    }
+    check (coefficientsMatch && words.size() == 1629
+               && juce::SHA256 (words.data(), words.size() * sizeof (words[0])).toHexString()
+                   == "f9f453b4e8014075180a5b71efa5ea6ec93bf6c2ee4e4cacce3446d1552a005d",
+           "the filter matches nine captured coefficient sets and 1,629 exact original output samples across block shapes");
+   #if JUCE_MAC && JUCE_ARM
+    words.clear();
+    for (float sr : { 8000.f, 32000.f, 44100.f, 48000.f, 96000.f, 192000.f })
+        for (float cutoff : { 30.f, 200.f, 1000.f, 4192.75f, 20000.f, 22000.f })
+            for (float q : { .1f, .70710677f, 1.f, 2.7f, 19.5f, 120.f })
+            {
+                LowPass filter;
+                capture (filter, Coefficients::from (sr, cutoff, q), words);
+            }
+    check (words.size() == 39096 && juce::SHA256 (words.data(), words.size() * sizeof (words[0])).toHexString()
+               == "0df22efd5e9bca2d78a21ba0029da47c748b12182b9891390679f4f2ade7d61a",
+           "the Mac coefficient calculation and both filter sections match all 39,096 original samples");
+   #endif
+    namespace poly = instruments::poly;
+    auto patch = pureSine();
+    patch.values[poly::ampPathMode] = 1;
+    patch.values[poly::filterEnvelope] = patch.values[poly::velocityCutoff] = patch.values[poly::keyTracking] = 0;
+    const auto dry = play (patch, { { 0, 0, 69, 127 } }, 96000, 113);
+    patch.values[poly::filterType] = 2;
+    patch.values[poly::filter24Model] = 1;
+    const auto harmonic = [] (const juce::AudioBuffer<float>& signal, int multiple)
+    {
+        std::complex<double> sum;
+        for (int i = 48000; i < 96000; ++i)
+        {
+            const double w = .5 - .5 * std::cos (2 * pi * (i - 48000) / 47999.);
+            sum += w * signal.getSample (0, i) * std::polar (1., -2 * pi * polyA4Hz * multiple * i / rate);
+        }
+        return sum;
+    };
+    struct Take { float cutoff, q; std::array<double, 3> gain, phase; };
+    constexpr Take takes[] {
+        { 22000, .1f, { -.00099984, -.00400646, -.01613043 }, { -1.374487, -2.750989, -5.518331 } },
+        { 833.7823486f, .1f, { -10.37825389, -20.95311098, -35.12645166 }, { -133.199173, 176.065950, 124.992279 } },
+        { 833.7823486f, 3.5621593f, { 4.45015924, 9.73388060, -22.56098578 }, { -42.330563, 156.831896, 35.675035 } }
+    };
+    bool transferMatches = true;
+    constexpr std::array multiples { 1, 2, 4 };
+    for (const auto& take : takes)
+    {
+        patch.values[poly::filter1CutoffHz] = take.cutoff;
+        patch.values[poly::filter1Q] = take.q;
+        const auto wet = play (patch, { { 0, 0, 69, 127 } }, 96000, 113);
+        for (size_t i = 0; i < multiples.size(); ++i)
+        {
+            const auto ratio = harmonic (wet, multiples[i]) / harmonic (dry, multiples[i]);
+            transferMatches = transferMatches && std::abs (20 * std::log10 (std::abs (ratio)) - take.gain[i]) < .006
+                              && std::abs (std::remainder (std::arg (ratio) * 180 / pi - take.phase[i], 360.)) < .04;
+        }
+    }
+    check (transferMatches, "the rendered Poly Synth filter gain and phase agree with the original filtered and bypassed notes");
+}
+
 void capturedSustain()
 {
     namespace poly = instruments::poly;
@@ -1004,6 +1094,8 @@ void amplifierProject (const juce::File& root)
     const auto factory = info().effect;
     check (factory.values[poly::ampPathMode] == 1 && factory.values[poly::ampPathLevel] == .474311769f
                && factory.values[poly::ampPathPan] == .5f, "new instruments use the stock enabled amplifier");
+    check (factory.values[poly::filter24Model] == 0 && factory.values[poly::filterType] == 2,
+           "a new instrument retains its existing low-pass filter until the alternative model is selected");
     check (factory.values[poly::ampSustainTimed] == 1 && factory.values[poly::ampSustainSeconds] == 1000,
            "new instruments use the finite 1000-second sustain");
     {
@@ -1012,10 +1104,16 @@ void amplifierProject (const juce::File& root)
         juce::Slider* pan = nullptr;
         juce::Slider* sustainTime = nullptr;
         juce::ComboBox* sustainMode = nullptr;
+        juce::Slider* filterCutoff = nullptr;
+        juce::Slider* filterQ = nullptr;
+        juce::ComboBox* filterModel = nullptr;
         for (auto* control : editor->getChildren())
         {
             if (control->getName() == "ampPathMode") mode = dynamic_cast<juce::ComboBox*> (control);
             if (control->getName() == "ampPathPan") pan = dynamic_cast<juce::Slider*> (control);
+            if (control->getName() == "filter1CutoffHz") filterCutoff = dynamic_cast<juce::Slider*> (control);
+            if (control->getName() == "filter1Q") filterQ = dynamic_cast<juce::Slider*> (control);
+            if (control->getName() == "filter24Model") filterModel = dynamic_cast<juce::ComboBox*> (control);
             if (control->getName() == "ampSustainSeconds") sustainTime = dynamic_cast<juce::Slider*> (control);
             if (control->getName() == "ampSustainTimed") sustainMode = dynamic_cast<juce::ComboBox*> (control);
         }
@@ -1023,6 +1121,15 @@ void amplifierProject (const juce::File& root)
         check (sustainTime && sustainMode && sustainMode->getNumItems() == 2
                    && std::abs (sustainTime->proportionOfLengthToValue (.5) - 10.36927) < .0001,
                "the amplifier editor exposes timed sustain with the measured knob midpoint");
+        check (filterCutoff && filterQ && filterModel && filterModel->getNumItems() == 2
+                   && std::abs (filterCutoff->proportionOfLengthToValue (.5) - 833.7823486) < .001
+                   && std::abs (filterQ->proportionOfLengthToValue (.5) - 3.5621593) < .00001,
+               "the editor exposes both low-pass models and the measured cutoff and resonance curves");
+        filterModel->setSelectedId (2, juce::sendNotificationSync);
+        filterCutoff->setValue (22000, juce::sendNotificationSync);
+        filterQ->setValue (2.75, juce::sendNotificationSync);
+        check (info().effect.values[poly::filter24Model] == 1 && info().effect.values[poly::filter1CutoffHz] == 22000
+                   && info().effect.values[poly::filter1Q] == 2.75f, "filter model and physical values reach session state");
         sustainMode->setSelectedId (1, juce::sendNotificationSync);
         sustainTime->setValue (5.25, juce::sendNotificationSync);
         check (info().effect.values[poly::ampSustainTimed] == 0 && info().effect.values[poly::ampSustainSeconds] == 5.25f,
@@ -1034,6 +1141,9 @@ void amplifierProject (const juce::File& root)
     }
     ok (session.setNativeEffectSettings (info().id, factory), "restore amplifier factory controls");
     auto altered = factory;
+    altered.values[poly::filter24Model] = 1;
+    altered.values[poly::filter1CutoffHz] = 833.7823486f;
+    altered.values[poly::filter1Q] = 3.5621593f;
     altered.values[poly::ampSustainSeconds] = 10.36926651f;
     altered.values[poly::ampPathLevel] = .7f;
     altered.values[poly::ampPathPan] = .25f;
@@ -1063,6 +1173,7 @@ void amplifierProject (const juce::File& root)
         for (auto* device : tr->getChildWithTagNameIterator ("PLUGIN"))
             if (auto* comparison = device->getChildByName ("HALFTRACKCOMPARESTATE"); comparison && comparison->hasAttribute ("ampPathMode"))
             {
+                comparison->removeAttribute ("filter24Model");
                 comparison->removeAttribute ("ampSustainTimed");
                 comparison->removeAttribute ("ampPathMode");
                 comparison->removeAttribute ("osc2Level");
@@ -1073,7 +1184,7 @@ void amplifierProject (const juce::File& root)
     ok (session.loadProject (legacyComparison), "load an updated amplifier with a legacy alternate state");
     check (info().effect.values[poly::ampPathMode] == 1, "shown comparison uses the enabled amplifier");
     ok (session.switchDeviceCompareState (info().id), "switch to the older alternate amplifier state");
-    check (info().effect.values[poly::ampSustainTimed] == 0 && info().effect.values[poly::ampPathMode] == 0 && info().effect.values[poly::osc2Level] == .5f,
+    check (info().effect.values[poly::filter24Model] == 0 && info().effect.values[poly::ampSustainTimed] == 0 && info().effect.values[poly::ampPathMode] == 0 && info().effect.values[poly::osc2Level] == .5f,
            "a legacy alternate state restores the historical voice mix and oscillator two trim");
     const auto preset = root.getChildFile ("amp.halftrackpreset");
     ok (session.setNativeEffectSettings (info().id, altered), "restore the enabled stage for a preset");
@@ -1081,6 +1192,7 @@ void amplifierProject (const juce::File& root)
     xml = juce::XmlDocument::parse (preset);
     auto* settings = xml ? xml->getChildByName ("SETTINGS") : nullptr;
     check (settings && settings->hasAttribute ("ampPathMode"), "new presets carry the explicit amplifier mode");
+    settings->removeAttribute ("filter24Model");
     settings->removeAttribute ("ampSustainTimed");
     settings->removeAttribute ("ampPathMode");
     settings->removeAttribute ("osc2Level");
@@ -1088,7 +1200,7 @@ void amplifierProject (const juce::File& root)
     check (xml->writeTo (oldPreset), "write an older preset fixture");
     juce::String id;
     ok (session.loadDevicePreset (static_cast<int> (session.snapshot().tracks.size()) - 1, oldPreset, id), "load the legacy amplifier preset");
-    check (info().effect.values[poly::ampSustainTimed] == 0 && info().effect.values[poly::ampPathMode] == 0 && info().effect.values[poly::osc2Level] == .5f,
+    check (info().effect.values[poly::filter24Model] == 0 && info().effect.values[poly::ampSustainTimed] == 0 && info().effect.values[poly::ampPathMode] == 0 && info().effect.values[poly::osc2Level] == .5f,
            "a legacy preset preserves the historical voice mix and oscillator two trim");
 }
 
@@ -1643,6 +1755,22 @@ int renderPolySineFixture (const juce::File& directory, bool pitchSweep)
                 const auto peak = std::max (wave.getMagnitude (0, 96000, 48000), wave.getMagnitude (1, 96000, 48000));
                 check (juce::String (variant.name) == "AmpOff" ? peak == 0 : peak > .001f, "fixture outputs the expected signal state");
             }
+            struct FilterTake { const char* name; int type; float hz, q; };
+            constexpr FilterTake filterTakes[] {
+                { "FilterBypass", 0, 22000.f, .1f }, { "FilterOpen", 2, 22000.f, .1f },
+                { "FilterMid", 2, 833.7823486f, .1f }, { "FilterMidQ", 2, 833.7823486f, 3.5621593f }
+            };
+            for (const auto& take : filterTakes)
+            {
+                auto patch = synth;
+                patch.values[instruments::poly::filterType] = static_cast<float> (take.type);
+                patch.values[instruments::poly::filter24Model] = 1;
+                patch.values[instruments::poly::filter1CutoffHz] = take.hz;
+                patch.values[instruments::poly::filter1Q] = take.q;
+                ok (session.setNativeEffectSettings (session.snapshot().tracks.back().instrument.id, patch), "isolate " + juce::String (take.name));
+                ok (session.exportAudio (directory.getChildFile (juce::String (take.name) + "-halftrack.wav"), settings),
+                    "export filter response through the session");
+            }
             for (const float pan : { .5f, .25f })
             {
                 auto hot = synth;
@@ -1671,7 +1799,7 @@ int runInstrumentsTests (const juce::File& artifacts)
         check (testdata::hostedOutputMatchesCapture(), "stereo output gain, knee, gate and scalar tail match native captures");
         capturedOscillatorPeriods(); capturedSineWaves(); capturedVoiceAmplifier(); measuredOscillatorNotes(); polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();
         capturedNoiseSamples(); polyNoisePlayback(); capturedNoiseColorSteps(); polyNoiseColorEdits();
-        normalizedNoiseColor(); noiseColorProject (root); capturedSustain(); amplifierPlayback(); loudChord(); amplifierProject (root); capturedMonoNoteChanges(); monoPriorityPlayback();
+        normalizedNoiseColor(); noiseColorProject (root); capturedFilter24(); capturedSustain(); amplifierPlayback(); loudChord(); amplifierProject (root); capturedMonoNoteChanges(); monoPriorityPlayback();
         monoPriorityTransitions(); monoPriorityProject (root);
         fmTests(); drumTests(); wavetableTests(); engineTests (root);
         std::cout << "Instruments passed: " << root.getFullPathName() << std::endl; return 0;

@@ -964,3 +964,7 @@ Each sounding Poly Synth voice owns a preallocated amplifier clock. While the fi
 ## Poly Synth amplifier sustain
 
 Amp 1 in Timed mode advances one finite exponential sustain segment per sounding note. The segment begins when the existing amplitude envelope finishes its decay. A duration edit subtracts elapsed sustain time, and a key release continues from the current envelope level. The stored duration is in seconds and spans 0.1 to 1,000. The editor and automation use the same controller curve. Newly inserted instruments select Timed. Project, rack, preset and A/B state created before that setting retain Hold. [Sustain measurements](research/analog-paired-sine.md)
+
+## Poly Synth first-filter model
+
+When the selected type is Low pass 24, the Filter 1 model cascades two two-state sections per channel. Separate cutoff and Q controls store hertz and physical resonance. Unmodulated real-time playback reuses the coefficients while the controls are steady. The existing Halftrack envelope, key, velocity and LFO inputs can modulate cutoff at the filter's control-block boundaries. Each block is partitioned into roughly one-millisecond control intervals. State updates reproduce the distinct rounding of the full eight-frame group and final partial group. Track and rack instruments share the same implementation. Projects and saved automation keep their existing filter selection and range. [Filter measurements](research/analog-paired-sine.md)

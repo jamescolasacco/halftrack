@@ -417,7 +417,10 @@ constexpr EffectParameter polySynthFields[] {
     { "osc2SourceLevel", "Osc 2 level", 0, 1, instruments::poly::stockOscillatorLevel, 0, "%" },
     { "sourceMasterLevel", "Synth master", 0, 1, instruments::poly::stockMasterLevel, 0, "%" },
     { "ampSustainTimed", "Amp sustain mode", 0, 1, 1, 0, "", "Hold|Timed" },
-    { "ampSustainSeconds", "Amp sustain time", .1f, 1000, 1000, 0, " s" } };
+    { "ampSustainSeconds", "Amp sustain time", .1f, 1000, 1000, 0, " s" },
+    { "filter24Model", "Low-pass 24 model", 0, 1, 0, 0, "", "Standard|Filter 1" },
+    { "filter1CutoffHz", "Filter 1 cutoff", 30, 22000, 1000, 0, " Hz" },
+    { "filter1Q", "Filter 1 Q", .1f, 120, 1, 0, "" } };
 #define OPERATOR(N, L, D, S) { "op" N "Coarse", "Op " N " coarse", 0, 48, 1, 0, "", nullptr, true }, { "op" N "Fine", "Op " N " fine", 0, 1, 0, 0, "" }, \
     { "op" N "Level", "Op " N " level", 0, 1, L, 0, "%" }, { "op" N "Attack", "Op " N " attack", 0, 10000, 1, 100, " ms" }, \
     { "op" N "Decay", "Op " N " decay", 1, 10000, D, 300, " ms" }, { "op" N "Sustain", "Op " N " sustain", 0, 1, S, 0, "%" }, \
@@ -587,6 +590,10 @@ double effectTailSeconds (Kind kind, double rate) noexcept
 }
 float effectValueToProportion (Kind kind, int parameter, float value) noexcept
 {
+    if (kind == Kind::polySynth && parameter == instruments::poly::filter1CutoffHz)
+        return instruments::filter24::controlPosition (value, 30.0f, 22000.0f);
+    if (kind == Kind::polySynth && parameter == instruments::poly::filter1Q)
+        return instruments::filter24::controlPosition (value, 0.1f, 120.0f);
     if (kind == Kind::polySynth && parameter == instruments::poly::ampSustainSeconds)
         return instruments::amplifier::positionFromSustainSeconds (value);
     if (kind == Kind::polySynth && parameter == instruments::poly::noiseColorHz)
@@ -600,6 +607,10 @@ float effectValueToProportion (Kind kind, int parameter, float value) noexcept
 }
 float effectProportionToValue (Kind kind, int parameter, float proportion) noexcept
 {
+    if (kind == Kind::polySynth && parameter == instruments::poly::filter1CutoffHz)
+        return instruments::filter24::controlValue (proportion, 30.0f, 22000.0f);
+    if (kind == Kind::polySynth && parameter == instruments::poly::filter1Q)
+        return instruments::filter24::controlValue (proportion, 0.1f, 120.0f);
     if (kind == Kind::polySynth && parameter == instruments::poly::ampSustainSeconds)
         return instruments::amplifier::sustainSecondsFromPosition (proportion);
     if (kind == Kind::polySynth && parameter == instruments::poly::noiseColorHz)
