@@ -1,9 +1,52 @@
 #pragma once
 #include "Theme.h"
+#include <cmath>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace halftrack
 {
+// Each window independently abbreviates its sample rate at compact toolbar widths.
+class SampleRateButton final : public juce::TextButton
+{
+public:
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        g.fillAll (themes::colour (0xff2a2a2a));
+        const auto face = findColour (buttonColourId);
+        g.setColour (down ? face.darker (.1f) : over ? face.brighter (.14f) : face);
+        g.fillRect (getLocalBounds().reduced (1));
+        g.setColour (findColour (textColourOffId));
+        g.setFont (juce::Font (juce::FontOptions (11.0f)));
+        g.drawFittedText (getButtonText(), getLocalBounds().reduced (1), juce::Justification::centred, 1);
+    }
+    double getSampleRate() const { return rate; }
+    void setSampleRate (double newRate)
+    {
+        if (rate == newRate) return;
+        rate = newRate;
+        updateCaption();
+    }
+    void resized() override { juce::TextButton::resized(); updateCaption(); }
+    void mouseDown (const juce::MouseEvent& event) override
+    {
+        if (! event.mods.isPopupMenu()) juce::TextButton::mouseDown (event);
+    }
+    void mouseDrag (const juce::MouseEvent& event) override
+    {
+        if (! event.mods.isPopupMenu()) juce::TextButton::mouseDrag (event);
+    }
+
+private:
+    double rate = 44100.0;
+    void updateCaption()
+    {
+        const auto caption = juce::String (rate / 1000.0, std::fmod (rate, 1000.0) == 0.0 ? 0 : 1)
+                             + (getWidth() < 40 ? "" : " kHz");
+        setButtonText (caption);
+        setTitle (caption);
+    }
+};
+
 // Paint the small control-bar symbols independently of their accessible button names.
 class ControlBarButton final : public juce::TextButton
 {

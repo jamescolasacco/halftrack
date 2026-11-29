@@ -1041,3 +1041,5 @@ The browser’s Sounds category uses the instrument catalog’s preset rows and 
 The built-in starter project sets display names on its Reverb and Delay instances using the engine’s existing per-device name property. Return tracks keep automatic names derived from the ordered device chain. Older projects without device display overrides retain the devices’ built-in names.
 
 The transport root chooser keeps the numeric pitch class in the session. Its native menu rows and accessible value carry spoken pitch names. The closed field and popup each draw the same compact sharp/flat spelling. The secondary window mirrors the chooser’s selection and explicit colours. [Scale chooser measurements](research/scales-contract.md#control-bar)
+
+The transport reads `Session::audioSampleRateForDisplay()` on the message thread. The open driver supplies its negotiated rate. Without a device, both windows use the last negotiated rate in machine settings. Older setups supply the previously stored device rate when available. Each window chooses units from its own field width. [Transport measurements](research/control-bar-geometry.md#sample-rate-readout)

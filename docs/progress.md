@@ -3187,3 +3187,7 @@ The default-project contributor owns factory return names in Session and the tra
 ## November 29, 2026 · Scale root chooser
 
 The interface contributor owns the transport root chooser’s measured pitch spellings, open and closed rendering, accessibility wording and regression checks. The secondary window contributor approved synchronizing the chooser colours in its shared transport adapter. The native popup and the closed field show all five sharp/flat pairs. We verified the selected F♯/G♭ against the generated project and measured the field in both Scale Mode states. [Evidence and scope](research/scales-contract.md#control-bar)
+
+## November 29, 2026 · Transport sample rate
+
+The transport contributor owns the two-window sample-rate display and its click tests. The coordinator approved adding a read-only Session rate and last-device-rate storage in the engine’s machine settings. The secondary window uses the same Hz value and formats it at its own width. An isolated generated driver passed the 96 kHz shutdown and restart test. Both native window names and the Audio settings action were verified. [Measurement](research/control-bar-geometry.md#sample-rate-readout)
