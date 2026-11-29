@@ -3127,7 +3127,8 @@ private:
         TrackRow (Impl& o, int i, bool verticalLayout = false, Sections shownSections = &Session::Snapshot::mixerSections)
             : owner (o), index (i), trackId (o.state.tracks[(size_t)i].id), columnLayout (verticalLayout), sections (shownSections)
         {
-            for (auto* c : std::initializer_list<juce::Component*> { &name, &mute, &solo, &arm, &gain, &pan, &input, &monitor, &sendMode }) addAndMakeVisible (c);
+            for (auto* c : std::initializer_list<juce::Component*> { &name, &mute, &solo, &arm, &gain, &pan, &input, &monitor }) addAndMakeVisible (c);
+            if (columnLayout) addAndMakeVisible (sendMode); else addAndMakeVisible (sendToggle);
             addChildComponent (inputDetail); inputDetail.setName ("Track input channel");
             getProperties().set (arrangementHeader, ! columnLayout);
             name.setName ("Track name");
@@ -3164,6 +3165,12 @@ private:
             solo.setColour (juce::TextButton::buttonOnColourId, themes::colour (0xff57a7ff)); solo.setColour (juce::TextButton::textColourOnId, themes::colour (0xff1a1a1a));
             arm.setName ("Record arm"); input.setName ("Track audio input");
             sendMode.setName ("Return send position");
+            sendToggle.setName ("Pre/Post Toggle");
+            sendToggle.setTooltip ("Switch all sends into this return between pre-fader and post-fader");
+            sendToggle.setWantsKeyboardFocus (false);
+            sendToggle.setColour (juce::TextButton::buttonColourId, themes::colour (0xffffb357));
+            sendToggle.setColour (juce::TextButton::textColourOffId, themes::colour (0xff141414));
+            sendToggle.onClick = [this] { sendMode.setSelectedId (sendMode.getSelectedId() == 1 ? 2 : 1, juce::sendNotificationSync); };
             sendMode.addItem ("Pre-fader", 1); sendMode.addItem ("Post-fader", 2);
             sendMode.setTooltip ("All sends into this return are taken before or after their source track volume fader.");
             sendMode.onChange = [this]
@@ -3328,7 +3335,8 @@ private:
             input.setVisible (! returnTrack); monitor.setVisible (! returnTrack); arm.setVisible (! returnTrack);
             inputDetail.setVisible (! returnTrack && inputDetailShown);
             input.setName (midi ? "Track MIDI input" : "Track audio input");
-            sendMode.setVisible (returnTrack);
+            sendMode.setVisible (columnLayout && returnTrack);
+            sendToggle.setButtonText (track.sendMode == Session::SendMode::pre ? "Pre" : "Post");
             sendMode.setSelectedId (track.sendMode == Session::SendMode::pre ? 1 : 2, juce::dontSendNotification);
             peakL = track.peakL; peakR = track.peakR;
             if (! name.isBeingEdited()) name.setText (track.name, juce::dontSendNotification);
@@ -3467,13 +3475,14 @@ private:
             const bool automating = owner.automationMode;
             choosers.setVisible (automating); automationLane.setVisible (automating);
             const auto& controls = owner.state.arrangementControls;
+            sendToggle.setVisible (! automating && controls.inOut && returnTrack);
             output.setVisible (! automating && controls.inOut);
             if (automating) { for (auto* c : std::initializer_list<juce::Component*> { &input, &inputDetail, &monitor, &gain, &sendMode, &delay }) c->setVisible (false); showPans (false); }
             else
             {
                 // View > Arrangement Track Controls: the routing, the volume and pan, and Track Delay.
                 input.setVisible (controls.inOut && ! returnTrack); monitor.setVisible (controls.inOut && ! returnTrack);
-                inputDetail.setVisible (controls.inOut && ! returnTrack && inputDetailShown); sendMode.setVisible (controls.inOut && returnTrack);
+                inputDetail.setVisible (controls.inOut && ! returnTrack && inputDetailShown);
                 gain.setVisible (controls.volume); showPans (controls.volume);
                 delay.setVisible (controls.trackOptions); delayUnit.setVisible (controls.trackOptions);
             }
@@ -3651,7 +3660,7 @@ private:
             mute.setBounds (controlX, firstLine, 48, 15);
             solo.setBounds (panX, firstLine, returnTrack ? 19 : 23, 15);
             arm.setBounds (panX + 25, 1, 23, 15);
-            sendMode.setBounds (panX + 21, firstLine, 27, 15);
+            sendToggle.setBounds (panX + 21, firstLine, 27, 15);
             gain.setBounds (controlX, 18, 48, 15);
             pan.setBounds (panX, 18, 48, 15);
             leftSplit.setBounds (panX, 18, 23, 15); rightSplit.setBounds (panX + 25, 18, 23, 15);
@@ -3748,6 +3757,7 @@ private:
             leftLabel.setVisible (visible && splitPan && columnLayout && getWidth() >= 93); rightLabel.setVisible (leftLabel.isVisible());
         }
         juce::ComboBox input, sendMode, output;
+        juce::TextButton sendToggle;
         MonitorSwitch monitor;
         juce::TextButton automationLane { "+" };
         AutomationChoosers choosers { owner, *this };
@@ -25996,15 +26006,15 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
            "Insert Return Track command creates and selects a real return without outgoing sends");
     const auto firstReturnId = currentTrack()->id;
     auto* returnRow = canvas.getChildComponent (selectedTrack);
-    auto* returnMode = dynamic_cast<juce::ComboBox*> (findNamed (*returnRow, "Return send position"));
+    auto* returnToggle = dynamic_cast<juce::Button*> (findNamed (*returnRow, "Pre/Post Toggle"));
     auto* returnName = dynamic_cast<juce::Label*> (findNamed (*returnRow, "Track name"));
-    check (returnMode != nullptr && returnMode->isVisible() && returnName != nullptr
+    check (returnToggle != nullptr && returnToggle->isVisible() && returnToggle->getButtonText() == "Post" && returnName != nullptr
                && ! findNamed (*returnRow, "Record arm")->isVisible()
                && ! findNamed (*returnRow, "Track audio input")->isVisible()
                && ! findNamed (*returnRow, "Track monitoring")->isVisible(),
            "return mixer exposes send position and hides recording and input controls");
-    returnMode->setSelectedId (1, juce::sendNotificationSync);
-    check (currentTrack()->sendMode == Session::SendMode::pre,
+    returnToggle->onClick();
+    check (currentTrack()->sendMode == Session::SendMode::pre && returnToggle->getButtonText() == "Pre",
            "return Pre-fader control changes the actual destination routing mode");
     returnName->setText ("Room Return", juce::sendNotificationSync); refresh();
     check (currentTrack()->id == firstReturnId && currentTrack()->userName == "Room Return" && currentTrack()->name.endsWith ("-Room Return"),
@@ -26124,7 +26134,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
     launcher.mouseDown (launcherEvent (returnPoint)); launcher.mouseDoubleClick (launcherEvent (returnPoint));
     check (currentTrack()->id == firstReturnId && ! showPiano && clipIdentities() == beforeReturnKeys,
            "return column pointer handlers select the return without creating or launching clips");
-    returnMode = dynamic_cast<juce::ComboBox*> (findNamed (*sessionReturnLabel->getParentComponent(), "Return send position"));
+    auto* returnMode = dynamic_cast<juce::ComboBox*> (findNamed (*sessionReturnLabel->getParentComponent(), "Return send position"));
     returnMode->setSelectedId (2, juce::sendNotificationSync);
     check (currentTrack()->sendMode == Session::SendMode::post, "Session return mixer changes the same destination to Post-fader");
     if (const auto* configured = std::getenv ("HALFTRACK_TEST_UI_SNAPSHOT_DIRECTORY"))
@@ -29752,6 +29762,21 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                    "resizing preserves the measured 19-pixel return and Main pitches beneath the 37-pixel track");
             check (main->getX() == canvas.timelineWidth() && masterGain->getBounds() == juce::Rectangle<int> (173, 3, 48, 15),
                    "Main volume lines up with the track volume column at both window sizes");
+            const int x = canvas.timelineWidth();
+            auto* toggle = canvas.getComponentAt (x + 253, laneY (returnA) + 10);
+            while (toggle && toggle != &canvas && toggle->getName() != "Pre/Post Toggle") toggle = toggle->getParentComponent();
+            check (toggle && toggle->getBounds() == juce::Rectangle<int> (244, 3, 27, 15),
+                   "the folded return presents a single-click send switch at its measured bounds");
+            if (const auto* path = std::getenv ("HALFTRACK_TEST_UI_SNAPSHOT_DIRECTORY"))
+                if (const juce::File dir (juce::String::fromUTF8 (path)); dir.createDirectory().wasOk())
+                {
+                    const auto file = dir.getChildFile ("arrangement-headers-" + juce::String (size.x) + ".png");
+                    const auto area = getLocalArea (&ruler, juce::Rectangle<int> (x, 0, trackWidth, ruler.getHeight())).withBottom (viewport.getBottom());
+                    juce::PNGImageFormat png;
+                    if (auto stream = file.createOutputStream(); stream && stream->setPosition (0) && stream->truncate().wasOk()
+                        && png.writeImageToStream (createComponentSnapshot (area), *stream))
+                        std::cout << "UI SNAPSHOT " << file.getFullPathName() << std::endl;
+                }
         }
         masterGain->setValue (-11, juce::sendNotificationSync); refresh();
         check (std::abs (state.masterGainDb + 11) < .01f, "the compact Main volume changes the real master gain");
