@@ -17875,6 +17875,11 @@ private:
             { 20, key ('z', cmd) }, { 21, key ('y', cmd) }, { menuFullscreen, key (KeyPress::F11Key) },
            #endif
             { menuCut, key ('x', cmd) }, { menuCopy, key ('c', cmd) }, { menuPaste, key ('v', cmd) }, { menuDuplicate, key ('d', cmd) },
+           #if JUCE_MAC
+            // Cocoa uses character 8 for the physical backward-delete key (virtual key 51).
+            // JUCE reports physical Backspace events as 127, so retain those mappings below.
+            { 22, key ('\b') }, { 75, key ('\b', cmd | shift) },
+           #endif
             { 22, key (KeyPress::backspaceKey) }, { menuActivate, key ('0') }, { menuSelectAll, key ('a', cmd) }, { menuInvertSelection, key ('a', cmd | shift) }, { 79, key ('l', cmd) },
             { 72, key ('g', cmd) }, { 73, key ('g', cmd | shift) }, { 89, key ('x', cmd | shift) }, { 101, key ('v', cmd | shift) }, { 102, key ('d', cmd | shift) },
             { 75, key (KeyPress::backspaceKey, cmd | shift) }, { menuRename, key ('r', cmd) }, { menuSolo, key ('s') }, { menuArm, key ('c') },
@@ -17913,7 +17918,7 @@ private:
             menuKeys.getKeyMappings()->addKeyPress (id, press);
         }
     }
-    // Record in Arrangement and Arm Record in Arrangement swap F9 and Shift+F9 with Start Transport
+    // Record to Arrangement and Arm Recording to Arrangement swap F9 and Shift+F9 with Start Transport
     // With Record, as the reference's (0x1002ac9ac): the plain key always does what the Record button does.
     void syncRecordShortcuts()
     {
@@ -18210,7 +18215,7 @@ private:
         refresh();
     }
     // Playback's Play Arrangement Selection plays the time selection and stops at its end; without one
-    // it is Play from Insert Marker, as the reference's (Option+Space).
+    // it is Play From Insert Marker, as the reference's (Option+Space).
     bool playsSelection() const { return ! showSession && timeSelection.active(); }
     void playSelectionFromUI()
     {
@@ -18756,8 +18761,8 @@ private:
             { const auto found = areaItem (area, context, id); add (id, found.text.isNotEmpty() ? found.text : text, found.enabled); };
             // The step Undo and Redo would take, as the reference's history names it.
             const auto named = [] (const juce::String& verb, const juce::String& step) { return verb + (step.isNotEmpty() ? " " + step.substring (0, 1).toUpperCase() + step.substring (1) : juce::String()); };
-            add (20, session.canUndo() ? named ("Undo", session.undoDescription()) : "Can't Undo", session.canUndo());
-            add (21, session.canRedo() ? named ("Redo", session.redoDescription()) : "Can't Redo", session.canRedo());
+            add (20, session.canUndo() ? named ("Undo", session.undoDescription()) : "Nothing to Undo", session.canUndo());
+            add (21, session.canRedo() ? named ("Redo", session.redoDescription()) : "Nothing to Redo", session.canRedo());
             popup.addSeparator();
             command (menuCut, "Cut"); command (menuCopy, "Copy"); command (menuPaste, "Paste"); command (menuDuplicate, "Duplicate"); command (22, "Delete");
             popup.addSeparator();
@@ -18784,16 +18789,15 @@ private:
             popup.addSeparator();
             // Time edits use the time selection, or the loop brace when nothing is selected.
             const bool range = (timeSelection.active() || state.loopEnd > state.loopStart) && ! showSession && ! state.recording;
-            const juce::String source = timeSelection.active() ? "" : " (Loop Range)";
-            add (89, "Cut Time" + source, range);
+            add (89, "Cut Time", range);
             add (101, "Paste Time", session.hasRangeClipboard() && ! showSession && ! state.recording && ! state.tracks.empty());
-            add (102, "Duplicate Time" + source, range); add (75, "Delete Time" + source, range);
+            add (102, "Duplicate Time", range); add (75, "Delete Time", range);
             popup.addSeparator();
             command (menuRename, "Rename"); command (menuInfoText, "Edit Info Text");
             popup.addSeparator();
             const auto solo = soloTargets(), arm = armTargets();
-            add (menuSolo, ! solo.isEmpty() && soloed (solo[0]) ? "Unsolo" : "Solo", ! solo.isEmpty());
-            add (menuArm, ! arm.isEmpty() && trackInfo (arm[0])->armed ? "Disarm" : "Arm", ! arm.isEmpty());
+            add (menuSolo, ! solo.isEmpty() && soloed (solo[0]) ? "Unsolo Track" : "Solo Track", ! solo.isEmpty());
+            add (menuArm, ! arm.isEmpty() && trackInfo (arm[0])->armed ? "Disarm Track" : "Arm Track", ! arm.isEmpty());
             popup.addSeparator();
             command (menuFreeze, "Freeze Track"); command (menuBounceInPlace, "Bounce Track in Place"); command (menuBounceNew, "Bounce to New Track");
             popup.addSeparator();
@@ -18819,7 +18823,7 @@ private:
             popup.addSeparator();
             // Insert Scene in the Session, Insert Silence in the Arrangement, as the reference's.
             if (showSession) add (50, "Insert Scene", state.scenes.size() < 256 && ! state.recording);
-            else add (74, "Insert Silence" + juce::String (timeSelection.active() ? "" : " (Loop Range)"), (timeSelection.active() || state.loopEnd > state.loopStart) && ! state.recording);
+            else add (74, "Insert Silence", (timeSelection.active() || state.loopEnd > state.loopStart) && ! state.recording);
             add (68, "Capture and Insert Scene", state.playing && ! state.recording && state.scenes.size() < 256);
             const auto arrangement = showSession ? juce::PopupMenu() : arrangementMenu (menuPlace(), std::make_shared<int> (-1));
             const auto fromArrangement = [&] (int id, const juce::String& text)
@@ -18831,7 +18835,7 @@ private:
                 const auto area = showSession ? EditArea::slots : EditArea::arrangement;
                 const auto found = areaItem (area, showSession ? slotContextMenu (std::make_shared<int> (-1)) : arrangement, 34);
                 const bool atMarker = ! showSession && ! timeSelection.active() && currentTrack() != nullptr && currentTrack()->isMidi && ! currentTrack()->isReturn && ! state.recording;
-                add (34, found.text.isNotEmpty() ? found.text : "Insert MIDI Clip", found.enabled || atMarker);
+                add (34, found.text.endsWith ("Clips") ? "Insert Empty MIDI Clips" : "Insert Empty MIDI Clip", found.enabled || atMarker);
             }
             add (menuCaptureMidi, "Capture MIDI", ! state.recording && session.hasCapturedMidi());
             popup.addSeparator();
@@ -18857,31 +18861,31 @@ private:
             }
             popup.addSeparator();
             add (menuLocator, locatorAtPosition() != nullptr ? "Delete Locator" : "Add Locator");
-            add (110, "Insert Time Signature Change", ! showSession && ! state.recording);
+            add (110, "Add Time Signature Change", ! showSession && ! state.recording);
             popup.addSeparator();
-            add (5, "Import File...", currentTrack() == nullptr || ! currentTrack()->isReturn);
+            add (5, "Import Audio/MIDI File...", currentTrack() == nullptr || ! currentTrack()->isReturn);
         }
         else if (menuName == "Playback")
         {
             add (menuPlay, state.playing ? "Stop" : "Play");
             add (menuContinue, state.playing ? "Stop" : "Continue Playback");
-            add (menuPlaySelection, playsSelection() ? "Play Arrangement Selection" : "Play from Insert Marker");
-            add (menuReturnPlayPosition, "Return Play Position", ! state.playing);
-            add (menuInsertMarkerToPlayhead, "Move Insert Marker to Playhead");
+            add (menuPlaySelection, playsSelection() ? "Play Arrangement Selection" : "Play From Insert Marker");
+            add (menuReturnPlayPosition, "Return Play Position to 1.1.1", ! state.playing);
+            add (menuInsertMarkerToPlayhead, "Move Insert Marker To Playhead");
             juce::PopupMenu options;
             options.addItem (menuEntry (menuFollow, "Follow", true, followPlayhead));
             options.addItem (menuEntry (menuStartWithRecord, "Start Transport With Record", true, session.preferences().startPlaybackWithRecord));
             options.addItem (menuEntry (menuStartWithTap, "Start Transport With Tap Tempo", true, session.preferences().startPlaybackWithTapTempo));
-            popup.addSubMenu ("Playback Options", options, ! menusBlocked());
+            popup.addSubMenu ("Options", options, ! menusBlocked());
             popup.addSeparator();
             syncRecordShortcuts();
             const bool armed = state.recording || state.recordWaiting;
-            add (menuRecordArrangement, ! state.playing ? "Record in Arrangement" : armed ? "Disarm Record in Arrangement" : "Arm Record in Arrangement");
-            add (menuArmArrangement, armed ? "Disarm Record in Arrangement" : "Arm Record in Arrangement");
-            add (menuRecordSession, "Record in Session", ! state.recording, state.sessionRecording);
+            add (menuRecordArrangement, ! state.playing ? "Record to Arrangement" : armed ? "Disarm Recording to Arrangement" : "Arm Recording to Arrangement");
+            add (menuArmArrangement, armed ? "Disarm Recording to Arrangement" : "Arm Recording to Arrangement");
+            add (menuRecordSession, "Record to Session", ! state.recording, state.sessionRecording);
             popup.addSeparator();
             add (menuMetronome, "Metronome", true, state.metronome.enabled);
-            add (menuMetronomeRecording, "Metronome Only While Recording", true, state.metronome.recordingOnly);
+            add (menuMetronomeRecording, "Hear Metronome Only While Recording", true, state.metronome.recordingOnly);
             popup.addSeparator();
             add (55, "Back to Arrangement", std::any_of (state.tracks.begin(), state.tracks.end(), [] (const auto& track) { return track.launcherActive; }));
         }
@@ -18974,8 +18978,8 @@ private:
             add (menuMidiMap, "Edit MIDI Map", true, midiMapMode); add (menuKeyMap, "Edit Key Map", true, keyMapMode);
             add (menuComputerKeyboard, "Computer MIDI Keyboard", true, session.isComputerKeyboardEnabled());
             // The note editor's Preview switch and the browser's Preview button, as the reference's items.
-            add (menuMidiPrelisten, "MIDI Prelisten", true, session.notePreview());
-            add (menuBrowserPreHear, "Browser Pre-Hear", true, previewButton.getToggleState());
+            add (menuMidiPrelisten, "MIDI Note Editor Preview", true, session.notePreview());
+            add (menuBrowserPreHear, "Browser File Preview", true, previewButton.getToggleState());
             popup.addSeparator();
             add (menuExternalSync, "External Sync", session.hasSyncInputs() || session.isExternalSync(), session.isExternalSync());
             add (menuDelayCompensation, "Delay Compensation", true, session.delayCompensation());
@@ -18996,14 +19000,14 @@ private:
             popup.addSeparator();
             add (menuDrawMode, "Draw Mode", true, drawMode);
             popup.addSeparator();
-            add (menuScaleHighlighting, "Scale Highlighting", true, scaleHighlighting);
+            add (menuScaleHighlighting, "Highlight Scales", true, scaleHighlighting);
             popup.addSeparator();
             // The tracks' switches solo or cue, as the Main's Solo/Cue switch chooses; Cue needs a Cue Out of its own.
             add (menuSoloSwitches, "Solo Switches", state.cueAvailable, ! state.cueMode); add (menuCueSwitches, "Cue Switches", state.cueAvailable, state.cueMode);
             add (98, "Solo in Place", true, state.soloInPlace);
             popup.addSeparator();
             add (menuLockEnvelopes, "Lock Envelopes", true, session.lockEnvelopes());
-            add (menuArrangementOverdub, "Arrangement Overdub", true, session.arrangementOverdub());
+            add (menuArrangementOverdub, "MIDI Arrangement Overdub", true, session.arrangementOverdub());
             popup.addSeparator();
             add (13, "Audio Engine On", true, session.isAudioEngineEnabled());
            #if ! JUCE_MAC
@@ -27470,21 +27474,28 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         expect ("File", { "New Project", "Open Project...", "Open Recent Project >", "Close Window", "-", "Install Pack...", "Add Folder to Browser...", "-", "Locate Missing Media...", "Backups >", "-", "Save Project", "Save Project As...", "Save a Copy...", "Collect All and Save", "Save as Template...", "Save as Default Set",
                           "-", "Export Audio...", "Export MIDI Clip..." });
         const juce::String loop = state.looping ? "Deactivate Loop" : "Activate Loop";
+       #if JUCE_MAC
+        const auto deleteBindings = menuKeys.getKeyMappings()->getKeyPressesAssignedToCommand (22);
+        const auto timeDeleteBindings = menuKeys.getKeyMappings()->getKeyPressesAssignedToCommand (75);
+        check (deleteBindings.size() >= 2 && deleteBindings[0].getKeyCode() == '\b' && deleteBindings.contains (juce::KeyPress (juce::KeyPress::backspaceKey))
+               && timeDeleteBindings.size() >= 2 && timeDeleteBindings[0].getKeyCode() == '\b',
+               "Cocoa receives backward-delete key equivalents while the physical JUCE Backspace still works");
+       #endif
         const auto history = [this]
         {
             const auto step = [] (const juce::String& s) { return s.isEmpty() ? s : " " + s.substring (0, 1).toUpperCase() + s.substring (1); };
-            return juce::StringArray { session.canUndo() ? "Undo" + step (session.undoDescription()) : "Can't Undo", session.canRedo() ? "Redo" + step (session.redoDescription()) : "Can't Redo" };
+            return juce::StringArray { session.canUndo() ? "Undo" + step (session.undoDescription()) : "Nothing to Undo", session.canRedo() ? "Redo" + step (session.redoDescription()) : "Nothing to Redo" };
         }();
-        check (history[0] == "Undo Add MIDI track" && history[1] == "Can't Redo", "Edit names the step Undo takes back (" + history.joinIntoString (", ") + ")");
+        check (history[0] == "Undo Add MIDI track" && history[1] == "Nothing to Redo", "Edit names the step Undo takes back (" + history.joinIntoString (", ") + ")");
         expect ("Edit", { history[0], history[1], "-", "Cut", "Copy", "Paste", "Duplicate", "Delete", "-", "Deactivate Clip", "-", "Select All", "Invert Selection", "Select Loop", loop, "Clip Markers >", "-", "Group Tracks", "Ungroup Tracks", "-",
-                          "Cut Time (Loop Range)", "Paste Time", "Duplicate Time (Loop Range)", "Delete Time (Loop Range)", "-", "Rename", "Edit Info Text", "-", "Solo", "Arm", "-",
+                          "Cut Time", "Paste Time", "Duplicate Time", "Delete Time", "-", "Rename", "Edit Info Text", "-", "Solo Track", "Arm Track", "-",
                           "Freeze Track", "Bounce Track in Place", "Bounce to New Track", "-", "Split", "Consolidate", "Fit to Time Range", "-", "Quantize", "Quantize Settings...", "Extract Groove", "Record Quantization >" });
-        expect ("Create", { "Insert Audio Track", "Insert MIDI Track", "Insert Return Track", "Insert Take Lane", "-", "Insert Silence (Loop Range)", "Capture and Insert Scene",
-                            "Consolidate Time to New Scene", "-", "Insert MIDI Clip", "Capture MIDI", "-", "Create Fade", "-", "Slice to New MIDI Track >", "Convert Harmony to New MIDI Track",
+        expect ("Create", { "Insert Audio Track", "Insert MIDI Track", "Insert Return Track", "Insert Take Lane", "-", "Insert Silence", "Capture and Insert Scene",
+                            "Consolidate Time to New Scene", "-", "Insert Empty MIDI Clip", "Capture MIDI", "-", "Create Fade", "-", "Slice to New MIDI Track >", "Convert Harmony to New MIDI Track",
                             "Convert Melody to New MIDI Track", "Convert Drums to New MIDI Track", "-", "Add Locator",
-                            "Insert Time Signature Change", "-", "Import File..." });
-        expect ("Playback", { "Play", "Continue Playback", "Play from Insert Marker", "Return Play Position", "Move Insert Marker to Playhead", "Playback Options >", "-", "Record in Arrangement", "Arm Record in Arrangement",
-                              "Record in Session", "-", "Metronome", "Metronome Only While Recording", "-", "Back to Arrangement" });
+                            "Add Time Signature Change", "-", "Import Audio/MIDI File..." });
+        expect ("Playback", { "Play", "Continue Playback", "Play From Insert Marker", "Return Play Position to 1.1.1", "Move Insert Marker To Playhead", "Options >", "-", "Record to Arrangement", "Arm Recording to Arrangement",
+                              "Record to Session", "-", "Metronome", "Hear Metronome Only While Recording", "-", "Back to Arrangement" });
         {
             // Return Play Position, as the reference's: while stopped it returns the insert marker to the start and
             // collapses the time selection there; while playing it is unavailable.
@@ -27507,8 +27518,8 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         view.addArray ({ "-", "Mixer", "Mixer Controls >", "Arrangement Track Controls >", "-", "Overview", "Scene Tempo and Time Signature", "-", "Automation Mode", folds, "Fold Selected Track", "-", "Fold to Notes", "Fold to Scale", "-",
                          "Zoom In", "Zoom Out", "Zoom Out Completely", "Zoom Back" });
         expect ("View", view);
-        juce::StringArray options { "Edit MIDI Map", "Edit Key Map", "Computer MIDI Keyboard", "MIDI Prelisten", "Browser Pre-Hear", "-", "External Sync", "Delay Compensation", "-", "Time Ruler Format >", "-", "Narrow Grid", "Widen Grid", "Triplet Grid", "Snap to Grid",
-                                    "Snap Automation to Grid", "Fixed Grid", "-", "Draw Mode", "-", "Scale Highlighting", "-", "Solo Switches", "Cue Switches", "Solo in Place", "-", "Lock Envelopes", "Arrangement Overdub", "-", "Audio Engine On" };
+        juce::StringArray options { "Edit MIDI Map", "Edit Key Map", "Computer MIDI Keyboard", "MIDI Note Editor Preview", "Browser File Preview", "-", "External Sync", "Delay Compensation", "-", "Time Ruler Format >", "-", "Narrow Grid", "Widen Grid", "Triplet Grid", "Snap to Grid",
+                                    "Snap Automation to Grid", "Fixed Grid", "-", "Draw Mode", "-", "Highlight Scales", "-", "Solo Switches", "Cue Switches", "Solo in Place", "-", "Lock Envelopes", "MIDI Arrangement Overdub", "-", "Audio Engine On" };
        #if ! JUCE_MAC
         options.addArray ({ "-", "Preferences..." });
        #endif
@@ -27541,13 +27552,13 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                    "and back, the menu still showing its own key");
         }
         {
-            // MIDI Prelisten and Browser Pre-Hear switch the note editor's Preview and the browser's.
+            // MIDI Note Editor Preview and Browser File Preview switch the note editor's Preview and the browser's.
             const bool notes = session.notePreview(), samples = previewButton.getToggleState();
             menuItemSelected (menuMidiPrelisten, 6); refresh();
-            check (session.notePreview() != notes && entry ("Options", menuMidiPrelisten)->isTicked == session.notePreview(), "Options > MIDI Prelisten switches the note editor's Preview");
+            check (session.notePreview() != notes && entry ("Options", menuMidiPrelisten)->isTicked == session.notePreview(), "Options > MIDI Note Editor Preview switches the note editor's Preview");
             menuItemSelected (menuMidiPrelisten, 6); refresh();
             menuItemSelected (menuBrowserPreHear, 6);
-            check (previewButton.getToggleState() != samples && entry ("Options", menuBrowserPreHear)->isTicked == previewButton.getToggleState(), "Browser Pre-Hear switches the browser's Preview");
+            check (previewButton.getToggleState() != samples && entry ("Options", menuBrowserPreHear)->isTicked == previewButton.getToggleState(), "Browser File Preview switches the browser's Preview");
             menuItemSelected (menuBrowserPreHear, 6);
             check (session.notePreview() == notes && previewButton.getToggleState() == samples, "and both back");
             check (! entry ("Options", menuArrangementOverdub)->isTicked, "Arrangement Overdub is off at first");
@@ -27994,7 +28005,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                        && shortcut ("Playback", menuPlaySelection, juce::KeyPress (juce::KeyPress::spaceKey, juce::ModifierKeys (alt), 0)),
                    "Select Loop and Play Arrangement Selection show the reference's Shift+Cmd+L and Option+Space");
             showArrangementView(); clickedArea = Area::arrangement; headerFocus = false; timeSelection = {}; refresh();
-            check (entry ("Playback", menuPlaySelection)->text == "Play from Insert Marker", "without a time selection it reads Play from Insert Marker");
+            check (entry ("Playback", menuPlaySelection)->text == "Play From Insert Marker", "without a time selection it reads Play From Insert Marker");
             const auto loopWas = std::tuple { state.looping, state.loopStart, state.loopEnd };
             session.setLoop (state.looping, 1.0, 3.0); refresh();
             check (handleKey (juce::KeyPress ('L', juce::ModifierKeys (cmd | shift), 0)) && timeSelection.active() && std::abs (timeSelection.start - 1) < 1e-9
@@ -28021,12 +28032,12 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         // Solo and Arm, from their keys (S and C), for the selected track.
         const auto midiIndex = (int) state.tracks.size() - 1;
         selectTrack (midiIndex); refresh();
-        check (handleKey (juce::KeyPress ('s')) && state.tracks[(size_t) midiIndex].solo && entry ("Edit", menuSolo)->text == "Unsolo", "S solos the selected track, and Edit offers Unsolo");
+        check (handleKey (juce::KeyPress ('s')) && state.tracks[(size_t) midiIndex].solo && entry ("Edit", menuSolo)->text == "Unsolo Track", "S solos the selected track, and Edit offers Unsolo");
         check (handleKey (juce::KeyPress ('s')) && ! state.tracks[(size_t) midiIndex].solo, "and S again unsolos it");
         // Arm needs an input: the computer keyboard gives the MIDI track one (its keys then play notes, so the item is chosen).
         check (session.setComputerKeyboardEnabled (true).wasOk() && session.setTrackInput (midiIndex, Session::computerKeyboardName).wasOk(), "give the MIDI track an input"); refresh();
         menuItemSelected (menuArm, 1); refresh();
-        check (state.tracks[(size_t) midiIndex].armed && entry ("Edit", menuArm)->text == "Disarm", "Edit's Arm arms it, and then offers Disarm");
+        check (state.tracks[(size_t) midiIndex].armed && entry ("Edit", menuArm)->text == "Disarm Track", "Edit's Arm arms it, and then offers Disarm");
         menuItemSelected (menuArm, 1); refresh();
         check (! state.tracks[(size_t) midiIndex].armed, "and Disarm disarms it");
         check (session.setComputerKeyboardEnabled (false).wasOk(), "computer keyboard off again"); refresh();
@@ -28037,7 +28048,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         handleKey (juce::KeyPress ('o'));
         const auto starts = session.preferences().startPlaybackWithRecord;
         const auto plainRecords = [&] { texts ("Playback"); return menuKeys.getKeyMappings()->containsMapping (menuRecordArrangement, juce::KeyPress (juce::KeyPress::F9Key)); };
-        check (plainRecords() == starts, "F9 is Record in Arrangement while Start Transport With Record is on, and Arm Record otherwise");
+        check (plainRecords() == starts, "F9 is Record to Arrangement while Start Transport With Record is on, and Arm Record otherwise");
         menuItemSelected (menuStartWithRecord, 3); refresh();
         check (session.preferences().startPlaybackWithRecord != starts && plainRecords() != starts, "Start Transport With Record swaps the two shortcuts");
         menuItemSelected (menuStartWithRecord, 3); refresh();

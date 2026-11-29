@@ -18,7 +18,7 @@ Nothing was launched, no preferences or Sets were read, and nothing was decrypte
 - **Every item stays.** Unlike the reference's context menus, its menu bar never leaves out an item that cannot act: the item is greyed. Halftrack does the same. It leaves out only the reference's items for features it does not have.
 - **Shortcuts.** Each item shows the reference's shortcut (macOS; Redo and Fullscreen take their Windows keys elsewhere). The reference's alternates reach the same items: F11 (Fullscreen), Cmd+underscore (Zoom Out), F12 (Toggle Clip/Device View), Option+Cmd+B (Browser), Option+Cmd+G (Groove Pool), Shift+U (Fold Selected Track), = and _ (Zoom In and Out), Shift+X (Zoom Back), and Shift with H, W, T and R. A key that nothing focused takes runs the menu command it is shown on, when that can act (`runMenuShortcut`). On a Mac the items carry their shortcuts natively; JUCE does not show a plain Delete key there, so Edit's Delete shows none.
 - **While a dialog or menu is open**, every item is greyed and the shortcuts wait, as the reference blocks its menu commands.
-- **Text that changes.** Play/Stop, Solo/Unsolo, Arm/Disarm, Add/Delete Locator, the record items, the fold items, Loop Selection or Activate/Deactivate Loop, and the plurals of the clip commands follow the state, as the reference's handlers rename them. Undo and Redo name the step they would take back or do again ("Undo Add MIDI track"), or read Can't Undo and Can't Redo, as the reference's history texts do; the step names are Halftrack's own.
+- **Text that changes.** Play/Stop, Solo/Unsolo, Arm/Disarm, Add/Delete Locator, the record items, the fold items, Loop Selection or Activate/Deactivate Loop, and the plurals of the clip commands follow the state, as the reference's handlers rename them. Undo and Redo name the step they would take back or do again ("Undo Add MIDI track"), or read Nothing to Undo and Nothing to Redo, as observed in the installed application; the step names are Halftrack's own.
 
 ## Edit acts on the area last clicked
 
@@ -122,3 +122,7 @@ The installed Mac app was measured with a generated MIDI project and Device deta
 | Detail | 9, 414, 972, 224 | 2, 449, 979, 190 |
 
 Coordinates are relative to the secondary window's content origin. Its control strip and top-right view selectors were visible in both captures. Halftrack now places the working Clip and Device editors on separate surfaces with independent workspace and detail swaps. The duplicate secondary control strip, selectors and bottom chrome still differ. Dragging a secondary detail divider, dual-window stacking and full-size combinations need more reference states.
+
+## Measured macOS menu keys and wording
+
+The Edit menu supplies a native backward-delete key equivalent alongside the normal JUCE physical Backspace route for Delete and Delete Time. Create names the empty MIDI clip operation and retains its singular/plural behavior. The Playback and Options menus use the visible transport, preview and highlighting names observed in the installed 12.2.1 application. The edit range continues to fall back to the loop when the user has no time selection. [Native menu comparisons](frontend-parity.md#native-key-and-enabled-state-inspection)
