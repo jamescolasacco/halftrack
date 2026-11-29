@@ -1081,4 +1081,12 @@ Session paints the empty column and selected scene behind each real slot. Return
 
 Instrument replacement opens the edit’s undo transaction before creating the plug-in instance. Parameter initialization, insertion and routing then share the same undo entry, including the first edit after Undo.
 
+In All, the browser matches its text query against device and preset rows and against a background index of sample files, validated MIDI clip files and projects. Content filters use the existing device and clip actions. Per-window navigation history keeps the chosen content types and restores a selected result by its stable identity. The Filter View toggle and group visibility change the layout independently of the results. [Content filtering](research/browser-places-contract.md#content-filtering-in-all)
+
+Poly Synth keeps an independent sub-oscillator gain for each source. The normalized values are appended to the existing device parameter list and use the usual device editor, project and automation paths. The render loop uses fixed per-voice state for the sine phases and the saw/pulse edge impulses. [Sub-oscillator measurements](research/analog-sub-oscillator.md)
+
+The Info panel clears its title and body when the pointer leaves a describable control. Beside Device View it occupies 231 points followed by a two-point gap. The device region keeps its existing origin.
+
+The Help panel keeps its close, history and index controls fixed while its lesson viewport scrolls. Every index row opens a locally authored page. Page changes reset the reading position and preserve forward/back history.
+
 The All browser uses a fixed Name header and a flat list of catalog rows. With no query or Content filters, it sorts devices first, followed by files, alphabetically within each group. Searching and filtering sort matching names together. The model retains identity keys for selection, history, activation and drag operations. Other category lists keep their own groups. [Result ordering and geometry](research/browser-places-contract.md#all-results-in-the-factory-browser)

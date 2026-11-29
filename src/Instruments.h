@@ -29,7 +29,7 @@ enum : size_t { osc1Shape, osc1Octave, osc1Semitone, osc1Detune, osc1Level, osc1
     glide, voiceMode, unison, unisonDetune, velocityAmp, velocityCutoff, bendRange, volume, noiseColorHz, keyPriority,
     ampPathMode, ampPathLevel, ampPathPan, osc1Enabled, osc2Enabled, osc1SourceLevel, osc2SourceLevel, sourceMasterLevel, ampSustainTimed, ampSustainSeconds, filter24Model, filter1CutoffHz, filter1Q, sawModel,
     ampContour, amp1Attack, amp1Decay, amp1Sustain, amp1Release,
-    pulseModel, osc1PulsePosition, osc2PulsePosition, count };
+    pulseModel, osc1PulsePosition, osc2PulsePosition, osc1SubLevel, osc2SubLevel, count };
 enum class AmpPathMode { legacyMix, on, off };
 constexpr float stockAmpLevel = 0.474311769f;
 constexpr float stockOscillatorLevel = 0.8062000275f;
@@ -163,7 +163,7 @@ private:
     float polyRateOctaves = 0;
     bool usePolyEnvelope = false;
     float polyAmpLevel = 1.0f, polyAmpPan = 0.5f;
-    std::array<float, 2> polySourceGains { 1.0f, 1.0f };
+    std::array<float, 2> polySourceGains { 1.0f, 1.0f }, polySubGains {};
     float polyMasterGain = 1.0f;
     bool polyFilterUpdate = false;
     filter24::Arithmetic polyFilterArithmetic = filter24::Arithmetic::tail;

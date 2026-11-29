@@ -376,6 +376,12 @@ public:
         {
             using namespace instruments::poly;
             const bool analog = value->values[pulseModel] != 0;
+            for (const auto i : { osc1SubLevel, osc2SubLevel })
+            {
+                const auto shape = value->values[i == osc1SubLevel ? osc1Shape : osc2Shape];
+                const bool enabled = shape == 3 || (shape == 0 && value->values[sawModel] != 0) || (shape == 1 && analog);
+                sliders[i].setEnabled (enabled); labels[i].setEnabled (enabled);
+            }
             for (auto i : { osc1Width, osc2Width, osc1PulsePosition, osc2PulsePosition })
             {
                 const bool visible = analog == (i == osc1PulsePosition || i == osc2PulsePosition);

@@ -3251,4 +3251,14 @@ The Session editor contributor owns grid painting and generated scene label stat
 
 The integration contributor and engine contributor traced an extra unnamed undo entry when replacing an instrument after Undo. The integration contributor owns the small transaction-order correction, covered by the external sample and Browser sample drop tests.
 
+All opens with two measured controls after its search field. Show Filter View and the group menu act on the Content panel. A normal click chooses a type. Command/Ctrl-click adds or removes a type. Back and Forward retain the selected result and tag combination. Tests cover real saved MIDI clips, projects, presets, devices and samples, result selection, navigation and loading a filtered MIDI clip. The full macOS interface suite passed 2,938 checks with one focus-dependent skip. Raw MIDI files, audio-only clip files, custom tagging, non-Content groups and saved filter labels are still outside this browser implementation. All currently indexes the active browser folder for project, clip and sample files.
+
+The sound-engine contributor owns the two Poly Synth oscillator sub-level controls, their native editor behavior, source algorithms and offline comparisons.
+
+Poly Synth’s sine, Analog saw and Analog pulse now have a measured octave-below source on both oscillators. The original and Halftrack matched 1,039 control values and 258,048 isolated samples on ARM64. Four complete 48 kHz Session exports matched the original sub level within 0.000197 dB and the carrier within 0.000199 dB. These notes still began 27 samples later in Halftrack. The Mac instrument suite passed 456 checks, including earlier files without either control. All five PCM exports repeated exactly in a new process. Hard sync, sub modulation and the full-host phase difference remain open. [Render comparisons](research/analog-sub-oscillator.md)
+
+The integration contributor owns the Info panel’s initial and hovered rendering. The measured device-panel origin stays at the same coordinate when Info is visible.
+
+The integration contributor owns the lesson index and its scrollable reading viewport. Lesson text in Halftrack is independently written for its working features.
+
 The Session UI contributor owns the separate All-browser result presentation and regression tests. A fixed Name header, 19-point result rows and spoken item names replace the All category headings. The browser index, content-tag logic and category-specific lists keep their existing actions. Tests exercise a sorted search result through drag and keyboard activation. [Factory results](research/browser-places-contract.md#all-results-in-the-factory-browser)
