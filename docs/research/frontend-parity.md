@@ -46,6 +46,8 @@ After correcting the two native delete keys and the measured menu wording, a fre
 
 With the MIDI tool and Step Input menu actions in place, native inspection of the generated audio project found both commands disabled with the reference’s shortcut metadata. All 12 Options rows now matched, as did 27 titles and 29 chords of 30 in Edit. Candidate capture SHA-256: `d2265c9de909db0a5df7b6cec547d84e163a0a65eb9cd1a208d0280161a407d6`.
 
+After exposing the system character viewer, all **60 observed chords** from Edit, Create, Playback and Options were present in their respective menus. Fifty-eight of these 60 also matched their exact titles. The remaining two are Group/Ungroup in the captured reference context and Group Tracks/Ungroup Tracks in the Halftrack opening context. The grouping labels depend on focus. Across all seven menus at this checkpoint, 83 rows matched title and chord, and 103 chords matched within the same menu. Capture SHA-256: `829fc0a7d4e7ce3770c22c06701555dcb7d079bbcf8a7481cc2a060e06c59549`. The real macOS character viewer opened from Halftrack’s search field and was dismissed using the generated fixture. [Track grouping](https://www.ableton.com/en/manual/mixing/#group-tracks)
+
 ### Repeat the comparison
 
 1. Use the same view, focused pane, selection, playback and recording preferences in both applications. In each menu read the immediate items' name, `AXMenuItemCmdChar` and `AXMenuItemCmdModifiers`. Keep items with a nonempty shortcut character. These particular captures omit submenus, separators and every item without a shortcut.

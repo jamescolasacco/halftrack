@@ -126,3 +126,6 @@ Coordinates are relative to the secondary window's content origin. Its control s
 ## Measured macOS menu keys and wording
 
 The Edit menu supplies a native backward-delete key equivalent alongside the normal JUCE physical Backspace route for Delete and Delete Time. Create names the empty MIDI clip operation and retains its singular/plural behavior. The Playback and Options menus use the visible transport, preview and highlighting names observed in the installed 12.2.1 application. The edit range continues to fall back to the loop when the user has no time selection. [Native menu comparisons](frontend-parity.md#native-key-and-enabled-state-inspection)
+
+
+The macOS Edit menu offers Emoji & Symbols on Control–Command–Space when an editable text field has focus. A change of editing area refreshes AppKit’s cached menu state. The command delegates to the system character viewer. [Apple’s AppKit character-palette API](https://developer.apple.com/documentation/appkit/nsapplication/orderfrontcharacterpalette%28_%3A%29)

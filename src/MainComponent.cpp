@@ -21,6 +21,7 @@
 #include "Session.h"
 #include "VideoMedia.h"
 #if JUCE_MAC
+ #include "CharacterPalette.h"
  #include <juce_video/juce_video.h>
 #endif
 
@@ -581,6 +582,9 @@ class MainComponent::Impl final : public juce::Component,
                                   private juce::Timer,
                                   private juce::ChangeListener,
                                   private juce::MenuBarModel,
+                                 #if JUCE_MAC
+                                  private juce::FocusChangeListener,
+                                 #endif
                                   private juce::ListBoxModel,
                                   private juce::ScrollBar::Listener,
                                   public juce::FileDragAndDropTarget,
@@ -622,6 +626,7 @@ public:
         juce::PopupMenu appleItems;
         appleItems.addItem (menuEntry (aboutItem, "About Halftrack")); appleItems.addSeparator(); appleItems.addItem (menuEntry (14, "Preferences..."));
         juce::MenuBarModel::setMacMainMenu (this, &appleItems);
+        juce::Desktop::getInstance().addFocusChangeListener (this);
         menu.setVisible (false);
        #endif
         for (auto* child : std::initializer_list<juce::Component*> {
@@ -1021,6 +1026,7 @@ public:
         for (auto& dialog : dialogs) if (dialog != nullptr) delete dialog.getComponent();
         for (auto& alert : alerts) if (alert != nullptr) delete alert.getComponent();
        #if JUCE_MAC
+        juce::Desktop::getInstance().removeFocusChangeListener (this);
         juce::MenuBarModel::setMacMainMenu (nullptr);
        #endif
         browserList.setModel (nullptr);
@@ -18113,7 +18119,7 @@ private:
                     menuArrangementInOut, menuArrangementVolume, menuArrangementTrackOptions, menuArrangementReturns, menuArrangementOverdub,
                     menuAddFolder, menuRemoveUnavailableProjects, menuClearRecentProjects, menuShowBackups, menuRevealBackups, menuSnapAutomation, menuSaveTemplate,
                     menuQuantizeSettings, menuStartWithTap, menuDelayCompensation, menuFullHeightBrowser, menuFullSizeClip, menuContentEditor, menuEnvelopeEditor, menuExpressionEditor,
-                    menuCollectAndSave, menuReturnPlayPosition, menuFitNoteRange, menuSecondWindow, menuCloseWindow, menuApplyMidiTool, menuStepInput,
+                    menuCollectAndSave, menuReturnPlayPosition, menuFitNoteRange, menuSecondWindow, menuCloseWindow, menuApplyMidiTool, menuStepInput, menuCharacterPalette,
                     menuLastCommand, // New commands go before this.
                     menuSlice = 400, // Plus Session::SliceBy.
                     menuConvert = 407, // Plus Session::ConvertKind.
@@ -18143,6 +18149,7 @@ private:
             // Cocoa uses character 8 for the physical backward-delete key (virtual key 51).
             // JUCE reports physical Backspace events as 127, so retain those mappings below.
             { 22, key ('\b') }, { 75, key ('\b', cmd | shift) },
+            { menuCharacterPalette, key (KeyPress::spaceKey, cmd | juce::ModifierKeys::ctrlModifier) },
            #endif
             { 22, key (KeyPress::backspaceKey) }, { menuActivate, key ('0') }, { menuSelectAll, key ('a', cmd) }, { menuInvertSelection, key ('a', cmd | shift) }, { 79, key ('l', cmd) },
             { 72, key ('g', cmd) }, { 73, key ('g', cmd | shift) }, { 89, key ('x', cmd | shift) }, { 101, key ('v', cmd | shift) }, { 102, key ('d', cmd | shift) },
@@ -18248,6 +18255,15 @@ private:
     // the focused view: text being typed first, then the clip view's notes, the device chain, the
     // headers, the Session's scenes or slots, or the Arrangement.
     enum class EditArea { text, notes, devices, headers, scenes, slots, arrangement };
+   #if JUCE_MAC
+    // AppKit retains top-level menus. Rebuild their enabled states when focus changes editing area.
+    std::optional<EditArea> nativeMenuFocus;
+    void globalFocusChanged (juce::Component*) override
+    {
+        const auto area = editArea();
+        if (nativeMenuFocus != area) { nativeMenuFocus = area; menuItemsChanged(); }
+    }
+   #endif
     EditArea editArea() const
     {
         for (auto* focused = juce::Component::getCurrentlyFocusedComponent(); focused != nullptr; focused = focused->getParentComponent())
@@ -19079,6 +19095,10 @@ private:
             for (const auto& [value, name] : grids)
                 recordingGrid.addItem (menuEntry (value < 7 ? 60 + value : 113 + value, name, ! state.recording, static_cast<int> (state.recordQuantisation) == value));
             popup.addSubMenu ("Record Quantization", recordingGrid, ! menusBlocked());
+           #if JUCE_MAC
+            popup.addSeparator();
+            add (menuCharacterPalette, "Emoji & Symbols", area == EditArea::text);
+           #endif
         }
         else if (menuName == "Create")
         {
@@ -19365,6 +19385,11 @@ private:
                 else if (editArea() == EditArea::notes && pianoRoll.selectedTimespan()) pianoRoll.loopTimeRange();
                 else session.setLoop (! state.looping, state.loopStart, state.loopEnd);
                 break;
+           #if JUCE_MAC
+            case menuCharacterPalette:
+                if (editArea() == EditArea::text) showMacCharacterPalette();
+                return;
+           #endif
             case menuApplyMidiTool:
                 if (editArea() == EditArea::notes) pianoRoll.applyCurrentTool();
                 return;
@@ -27044,6 +27069,15 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         else
         {
             check (editor.hasKeyboardFocus (true), "native text entry receives real keyboard focus for shortcut isolation");
+           #if JUCE_MAC
+            auto editMenu = getMenuForIndex (1, "Edit");
+            bool paletteEnabled = false;
+            for (juce::PopupMenu::MenuItemIterator items (editMenu); items.next();)
+                if (items.getItem().itemID == menuCharacterPalette) paletteEnabled = items.getItem().isEnabled;
+            check (paletteEnabled && menuKeys.getKeyMappings()->containsMapping (menuCharacterPalette, juce::KeyPress (juce::KeyPress::spaceKey,
+                       juce::ModifierKeys (juce::ModifierKeys::commandModifier | juce::ModifierKeys::ctrlModifier), 0)),
+                   "real text focus enables Emoji and Symbols on Control-Command-Space");
+           #endif
             check (! pianoRoll.keyPressed (copyNotes) && ! pianoRoll.keyPressed (cutNotes)
                        && ! pianoRoll.keyPressed (pasteNotes) && ! pianoRoll.keyPressed (duplicateNotes)
                        && noteIds (currentMidiClip()->notes) == beforeText,
@@ -27801,9 +27835,14 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             return juce::StringArray { session.canUndo() ? "Undo" + step (session.undoDescription()) : "Nothing to Undo", session.canRedo() ? "Redo" + step (session.redoDescription()) : "Nothing to Redo" };
         }();
         check (history[0] == "Undo Add MIDI track" && history[1] == "Nothing to Redo", "Edit names the step Undo takes back (" + history.joinIntoString (", ") + ")");
-        expect ("Edit", { history[0], history[1], "-", "Cut", "Copy", "Paste", "Duplicate", "Delete", "-", "Deactivate Clip", "-", "Select All", "Invert Selection", "Select Loop", loop, "Clip Markers >", "-", "Group Tracks", "Ungroup Tracks", "-",
+        juce::StringArray edit { history[0], history[1], "-", "Cut", "Copy", "Paste", "Duplicate", "Delete", "-", "Deactivate Clip", "-", "Select All", "Invert Selection", "Select Loop", loop, "Clip Markers >", "-", "Group Tracks", "Ungroup Tracks", "-",
                           "Cut Time", "Paste Time", "Duplicate Time", "Delete Time", "Apply Transformation/Generator", "-", "Rename", "Edit Info Text", "-", "Solo Track", "Arm Track", "-",
-                          "Freeze Track", "Bounce Track in Place", "Bounce to New Track", "-", "Split", "Consolidate", "Fit to Time Range", "-", "Quantize", "Quantize Settings...", "Extract Groove", "Record Quantization >" });
+                          "Freeze Track", "Bounce Track in Place", "Bounce to New Track", "-", "Split", "Consolidate", "Fit to Time Range", "-", "Quantize", "Quantize Settings...", "Extract Groove", "Record Quantization >" };
+       #if JUCE_MAC
+        edit.addArray ({ "-", "Emoji & Symbols" });
+        check (! entry ("Edit", menuCharacterPalette)->isEnabled, "the macOS character palette is disabled without text focus");
+       #endif
+        expect ("Edit", edit);
         expect ("Create", { "Insert Audio Track", "Insert MIDI Track", "Insert Return Track", "Insert Take Lane", "-", "Insert Silence", "Capture and Insert Scene",
                             "Consolidate Time to New Scene", "-", "Insert Empty MIDI Clip", "Capture MIDI", "-", "Create Fade", "-", "Slice to New MIDI Track >", "Convert Harmony to New MIDI Track",
                             "Convert Melody to New MIDI Track", "Convert Drums to New MIDI Track", "-", "Add Locator",
