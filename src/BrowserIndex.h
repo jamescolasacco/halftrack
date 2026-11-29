@@ -19,10 +19,12 @@ class BrowserIndex
 {
 public:
     // A folder or audio file, by its UTF-8 path, its name, and its name in lower case for search.
+    enum class FileKind { sample, midiClip, set };
     struct Entry
     {
         std::string path, name, folded;
         bool directory = false;
+        FileKind kind = FileKind::sample;
     };
     struct Status
     {
@@ -41,17 +43,21 @@ public:
 
     // Starts indexing a folder, keeping at most limit entries, and cancelling the index in progress.
     // Returns false, leaving no index, while too many earlier scans are still blocked.
-    bool start (const std::string& rootUtf8, std::size_t limit = maximumEntries);
+    using MidiClipCheck = bool (*) (const std::string& utf8Path);
+    bool start (const std::string& rootUtf8, std::size_t limit = maximumEntries, MidiClipCheck = nullptr);
     void cancel();
     const std::string& root() const noexcept { return rootPath; }
     Status status() const;
     // Entries whose names contain every space-separated word of the query, ignoring ASCII case,
     // sorted by name and then path; at most limit of them. An empty query matches nothing.
     std::vector<Entry> search (const std::string& query, std::size_t limit) const;
+    // Matching files of one kind in All, including an empty text search.
+    std::vector<Entry> files (FileKind, const std::string& query, std::size_t limit) const;
     // Whether a name is one of the audio file types the browser lists.
     static bool isAudioName (const std::string& name);
 
 private:
+    std::vector<Entry> matching (const std::string&, std::size_t, const FileKind*) const;
     struct Scan;
     std::shared_ptr<Scan> scan;
     std::string rootPath;

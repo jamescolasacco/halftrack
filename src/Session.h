@@ -882,6 +882,7 @@ public:
     struct LiveClip { juce::String name; bool midi = false; double lengthBeats = 0; int devices = 0; };
     juce::Result saveLiveClip (const juce::String& clipId, const juce::File&);
     juce::Result readLiveClip (const juce::File&, LiveClip&) const;
+    static juce::Result inspectLiveClip (const juce::File&, LiveClip&);
     juce::Result loadLiveClip (const juce::File&, int trackIndex, double startBeat, juce::String& clipId);
     juce::Result loadLiveClipToSlot (const juce::File&, int trackIndex, int sceneIndex, juce::String& clipId);
     // Another project's tracks, as the reference's browser unfolds a Set: listed from its file without opening it

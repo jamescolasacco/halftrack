@@ -124,6 +124,21 @@ int runBrowserIndexTests (const juce::File& artifacts)
             std::this_thread::sleep_for (std::chrono::milliseconds (10));
             if (i == 299) check (false, "cancelled scans end and free their slots");
         }
+        {
+            const auto typed = root.getSiblingFile ("Content");
+            for (const auto* name : { "A.wav", "B.wav", "Song.HALFTRACK", "Notes.halftrackclip", "Audio.halftrackclip", "Unused.mid" })
+                touch (typed.getChildFile (name));
+            check (index.start (path (typed), BrowserIndex::maximumEntries, [] (const std::string& file)
+            { return juce::File (juce::String::fromUTF8 (file.c_str())).getFileName() == "Notes.halftrackclip"; }), "index a library with validated clip types");
+            finish (index);
+            const auto sets = index.files (BrowserIndex::FileKind::set, {}, 10);
+            const auto midiClips = index.files (BrowserIndex::FileKind::midiClip, "note", 10);
+            const auto samples = index.files (BrowserIndex::FileKind::sample, {}, 1);
+            check (sets.size() == 1 && sets.front().name == "Song.HALFTRACK" && midiClips.size() == 1 && midiClips.front().name == "Notes.halftrackclip",
+                   "All includes projects without search text and accepts only validated MIDI clips");
+            check (samples.size() == 1 && samples.front().name == "A.wav" && index.search ("song", 10).empty()
+                       && index.files (BrowserIndex::FileKind::midiClip, "Audio", 10).empty(), "per-kind limits retain sorted files and sample-only searches exclude projects");
+        }
         std::cout << "Browser index passed: " << root.getFullPathName() << std::endl; return 0;
     }
     catch (const std::exception& e) { std::cerr << "FAIL browser index: " << e.what() << std::endl; return 1; }

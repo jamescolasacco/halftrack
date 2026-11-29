@@ -13276,7 +13276,8 @@ Result Session::saveLiveClip (const String& clipId, const File& file)
     if (! root.writeTo (temporary.getFile()) || ! temporary.overwriteTargetFileWithTemporary()) return Result::fail ("Could not save the Live Clip.");
     return Result::ok();
 }
-Result Session::readLiveClip (const File& file, LiveClip& info) const
+Result Session::readLiveClip (const File& file, LiveClip& info) const { return inspectLiveClip (file, info); }
+Result Session::inspectLiveClip (const File& file, LiveClip& info)
 {
     Impl::LiveClipFile live;
     if (auto read = Impl::readLiveClipFile (file, live); read.failed()) return read;
