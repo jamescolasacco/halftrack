@@ -86,4 +86,55 @@ private:
     float peakL = 0, peakR = 0;
     bool automated = false;
 };
+
+class ArrangementKnob : public ValueSlider
+{
+public:
+    using ValueSlider::ValueSlider;
+    enum class Face { standard, pan, send, cue };
+    Face face = Face::standard;
+    juce::String sendLetter;
+
+    void paint (juce::Graphics& g) override
+    {
+        if (face == Face::standard) { ValueSlider::paint (g); return; }
+        const bool pan = face == Face::pan;
+        const float scale = juce::jmin (getWidth() / 27.0f, getHeight() / (pan ? 33.0f : 32.0f));
+        if (scale <= 0) return;
+        g.addTransform (juce::AffineTransform::scale (scale).translated ((getWidth() - 27.0f * scale) * 0.5f, 0));
+        const float x = 13.5f, y = pan ? 20.5f : 14.5f, radius = 12.0f;
+        const auto angleLimit = juce::MathConstants<float>::pi * 5.0f / 6.0f;
+        const float unit = (float) valueToProportionOfLength (getValue());
+        const float angle = juce::jmap (unit, -angleLimit, angleLimit);
+        const auto activeColour = themes::colour (face == Face::cue ? 0xff3c6ab6 : 0xff03c3d5);
+        const auto arc = [&] (float from, float to, juce::Colour colour)
+        {
+            juce::Path path; path.addCentredArc (x, y, radius, radius, 0, juce::jmin (from, to), juce::jmax (from, to), true);
+            g.setColour (colour); g.strokePath (path, juce::PathStrokeType (2.1f));
+        };
+        arc (-angleLimit, angleLimit, themes::colour (0xff111111));
+        const float origin = pan ? 0 : -angleLimit;
+        if (std::abs (angle - origin) > 0.001f) arc (origin, angle, activeColour);
+        if (pan)
+        {
+            juce::Path detent; detent.addTriangle (10, 2, 17, 2, x, 6);
+            g.setColour (std::abs (angle) < 0.001f ? themes::colour (0xff111111) : activeColour); g.fillPath (detent);
+        }
+        g.setColour (themes::colour (0xff181818));
+        const juce::Point<float> end { x + radius * std::sin (angle), y - radius * std::cos (angle) };
+        g.drawLine (x, y, end.x, end.y, 2.0f); g.fillEllipse (x - 1, y - 1, 2, 2);
+        g.setColour (themes::colour (0xffb5b5b5));
+        if (face == Face::send)
+        {
+            g.setFont (juce::Font (juce::FontOptions (9.0f)));
+            g.drawText (sendLetter, 8, 22, 11, 10, juce::Justification::centred, false);
+        }
+        else if (face == Face::cue)
+        {
+            juce::Path phones; phones.addCentredArc (x, 26.5f, 3.0f, 3.2f, 0, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, true);
+            g.strokePath (phones, juce::PathStrokeType (1));
+            g.fillRoundedRectangle (10, 26, 1.7f, 3.2f, .5f); g.fillRoundedRectangle (15.3f, 26, 1.7f, 3.2f, .5f);
+        }
+    }
+};
 }
