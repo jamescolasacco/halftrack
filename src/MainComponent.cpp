@@ -6930,9 +6930,26 @@ private:
             const int scene = (int) ((point.y - gridTop) / (double) rowHeight + offsetScene);
             return track >= 0 && track < (int) owner.state.tracks.size() && ! owner.state.tracks[(size_t) track].isReturn && scene < (int) owner.state.scenes.size() ? std::pair<int, int> { track, scene } : std::pair<int, int> { -1, -1 };
         }
+        void paintEmptyColumn (juce::Graphics& g, int x, int width, bool selected, int selectedRow) const
+        {
+            const auto grid = gridArea();
+            const juce::Graphics::ScopedSaveState clip (g);
+            g.reduceClipRegion (x, gridTop, width, grid.getHeight());
+            const int tail = juce::jmax (gridTop, sceneY ((int) owner.state.scenes.size()) + 1);
+            g.setColour (selected ? selectionBand.get() : slotColour.get());
+            if (tail < grid.getBottom() - 2) g.fillRect (x, tail, width, grid.getBottom() - 2 - tail);
+            const int first = juce::jmax (0, (int) std::floor (offsetScene));
+            const int end = juce::jmin ((int) owner.state.scenes.size(), (int) std::ceil (offsetScene + grid.getHeight() / (double) rowHeight));
+            for (int i = first; i < end; ++i)
+            {
+                g.setColour (selected || i == selectedRow ? selectionBand.get() : slotColour.get());
+                g.fillRect (x, sceneY (i), width, rowHeight - 1);
+            }
+        }
         void paint (juce::Graphics& g) override
         {
             // The two-point column gutters remain visible through the grid and mixer.
+            const int selectedRow = owner.selectedSceneIndex();
             g.fillAll (gutter);
             const auto grid = gridArea();
             const auto dark = themes::colour (0xff141414);
@@ -6949,14 +6966,14 @@ private:
                 const auto& track = owner.state.tracks[(size_t) t];
                 const bool selectedTrack = t == owner.selectedTrack;
                 const auto header = juce::Rectangle<int> (x, 0, widthOf (c), headerHeight).withTrimmedBottom (1);
-                g.setColour (selectedTrack ? track.colour.brighter (0.25f) : track.colour); g.fillRect (header);
-                g.setColour (dark); g.setFont (font (11.0f, selectedTrack));
-                g.drawText (track.name, header.reduced (6, 0), juce::Justification::centredLeft, true);
-                if (track.isReturn)
-                {
-                    g.setColour (slotColour); g.fillRect (x, gridTop, widthOf (c), grid.getHeight() + stopHeight);
-                    continue;
-                }
+                g.setColour (track.colour); g.fillRect (header);
+                g.setColour (track.colour.darker (3.1f)); g.setFont (font (11.5f, true));
+                const auto separator = track.numberLabel.length();
+                const auto label = track.userName.isEmpty() && track.name.substring (separator, separator + 1) == "-"
+                                   ? track.numberLabel + " " + track.name.substring (separator + 1) : track.name;
+                g.drawText (label, header.reduced (3, 0), juce::Justification::centredLeft, true);
+                paintEmptyColumn (g, x, widthOf (c), selectedTrack, selectedRow);
+                if (track.isReturn) continue;
                 g.saveState(); g.reduceClipRegion (grid.withWidth (tracksWidth()));
                 for (int scene = 0; scene < (int) owner.state.scenes.size(); ++scene)
                 {
@@ -6991,7 +7008,7 @@ private:
                     }
                     else
                     {
-                        g.setColour (slotColour); g.fillRect (cell);
+                        if (selected) { g.setColour (slotSelection); g.fillRect (cell); }
                         if (track.armed && ! queued)
                         {
                             // On an armed track an empty slot's button records into it.
@@ -6999,28 +7016,41 @@ private:
                         }
                         else if (slot == nullptr || slot->stopButton)
                         {
-                            g.setColour (queued ? orange.withAlpha (blink ? 1.0f : 0.45f) : themes::colour (0xff4d4d4d));
-                            g.fillRect (cell.getX() + 7, cell.getCentreY() - 3, 6, 6);
+                            g.setColour (queued ? orange.withAlpha (blink ? 1.0f : 0.45f) : slotGlyph.get());
+                            g.fillRect (cell.getX() + 4, cell.getY() + 4, 9, 9);
                         }
                     }
-                    if (selected) { g.setColour (orange); g.drawRect (cell.expanded (1, 0).withTrimmedTop (-1), 2); }
+                    if (selected && (filled || (slot != nullptr && slot->recording)))
+                    { g.setColour (slotSelection); g.drawRect (cell, 2); }
                 }
                 g.restoreState();
                 const auto stop = juce::Rectangle<int> (x, grid.getBottom(), widthOf (c), stopHeight).withTrimmedBottom (1);
-                g.setColour (slotColour.darker (0.15f)); g.fillRect (stop);
-                g.setColour (track.launcherActive ? orange : muted); g.fillRect (stop.getCentreX() - 4, stop.getCentreY() - 4, 8, 8);
+                g.setColour (slotColour); g.fillRect (stop);
+                g.setColour (track.launcherActive ? orange.get() : slotGlyph.get()); g.fillRect (stop.getX() + 4, stop.getY() + 4, 9, 9);
             }
             g.restoreState();
             // The drop area right of the tracks, which makes a track of what is dropped there.
-            if (const auto area = dropArea(); area.getWidth() >= 90)
+            if (const auto area = dropArea(); ! area.isEmpty())
             {
-                g.setColour (muted.withAlpha (0.8f)); g.setFont (font (11.5f));
-                g.drawFittedText ("Drop Files and Devices Here", area.withHeight (juce::jmin (area.getHeight(), 120)).reduced (8, 0), juce::Justification::centred, 2);
+                const auto body = area.withTrimmedRight (juce::jmin (3, area.getWidth()));
+                g.setColour (slotColour); g.fillRect (body.withY (0).withBottom (getHeight()));
+                if (selectedRow >= 0)
+                {
+                    g.setColour (selectionBand);
+                    g.fillRect (juce::Rectangle<int> (body.getX(), sceneY (selectedRow), body.getWidth(), rowHeight - 1).getIntersection (area));
+                }
+                if (body.getWidth() >= 90)
+                {
+                    const int scenes = juce::jlimit (rowHeight, area.getHeight(), sceneY ((int) owner.state.scenes.size()) - gridTop);
+                    g.setColour (gridText); g.setFont (font (12.0f));
+                    g.drawFittedText ("Drop Files and Devices Here", body.withHeight (scenes).reduced (3, 0).translated (1, -1), juce::Justification::centred, 2);
+                }
             }
             // Master column: scene launchers, with Stop All Clips under them.
             const int sceneX = masterX();
             const auto master = juce::Rectangle<int> (sceneX, 0, sceneWidth, headerHeight).withTrimmedBottom (1);
             owner.paintMainTitle (g, master);
+            paintEmptyColumn (g, sceneX, sceneWidth, false, selectedRow);
             g.saveState(); g.reduceClipRegion (sceneX, gridTop, sceneWidth, grid.getHeight());
             for (int scene = 0; scene < (int) owner.state.scenes.size(); ++scene)
             {
@@ -7029,11 +7059,11 @@ private:
                 const auto& info = owner.state.scenes[(size_t) scene];
                 // A scene with a colour of its own fills its cell with it, lighter while selected.
                 const bool coloured = ! info.colour.isTransparent();
-                g.setColour (coloured ? (selected ? info.colour.brighter (0.25f) : info.colour) : selected ? themes::colour (0xff4a4a4a) : themes::colour (0xff383838)); g.fillRect (cell);
+                g.setColour (coloured ? (selected ? info.colour.brighter (0.25f) : info.colour) : selected ? selectionBand.get() : slotColour.get()); g.fillRect (cell);
                 // A scene that changes the tempo or meter lights its launch button.
                 const bool settings = info.tempo.has_value() || info.timeSignature.has_value();
-                g.setColour (selected ? orange : settings ? green : ink.withAlpha (0.8f));
-                drawTriangle (g, cell.getX() + 6, cell.getCentreY() - 5, info.hasClips && followactions::active (info.follow));
+                g.setColour (settings ? green.get() : slotGlyph.get());
+                drawTriangle (g, cell.getX() + 4, cell.getY() + 4, info.hasClips && followactions::active (info.follow), 8, 9);
                 if (selected && owner.clickedArea == Area::scenes) { g.setColour (orange); g.drawRect (cell, 2); }
                 auto nameArea = cell.withTrimmedLeft (20).withTrimmedRight (6);
                 // Its tempo and time signature fields, while they show: its own, or the song's dimmed.
@@ -7049,7 +7079,11 @@ private:
                         g.setColour (own ? ink : muted.withAlpha (0.7f)); g.drawText (text, field, juce::Justification::centred, false);
                     }
                 }
-                g.setColour (coloured ? themes::colour (0xff141414) : ink); g.setFont (font (10.5f)); g.drawText (info.name, nameArea, juce::Justification::centredLeft, true);
+                g.setColour (coloured ? dark : gridText.get()); g.setFont (font (11.5f));
+                if (! owner.state.sceneSettingsShown)
+                    g.drawText (juce::String (scene + 1), nameArea.removeFromRight (20).withTrimmedRight (4), juce::Justification::centredRight, false);
+                else if (info.automaticName) g.drawText (juce::String (scene + 1), nameArea, juce::Justification::centredLeft, false);
+                if (! info.automaticName) g.drawText (info.name, nameArea, juce::Justification::centredLeft, true);
             }
             g.restoreState();
             const auto stopAll = stopAllBounds();
@@ -7720,7 +7754,8 @@ private:
         int widthAtDown = 0;
         std::vector<int> lefts; // Each column's left edge before scrolling, with the columns' total width last.
     private:
-        static inline const juce::Colour gutter { 0xff1a1a1a }, slotColour { 0xff2c2c2c };
+        static constexpr themes::Colour gutter { 0xff242424 }, slotColour { 0xff363636 }, selectionBand { 0xff464646 },
+                                       slotSelection { 0xffb0ddeb }, slotGlyph { 0xff1e1e1e }, gridText { 0xffb5b5b5 };
         juce::Component mixers, returnMixers;
         int firstReturn = 0;
         std::vector<std::unique_ptr<TrackRow>> rows;
@@ -7747,9 +7782,9 @@ private:
             const int scene = (int) ((point.y - gridTop) / (double) rowHeight + offsetScene);
             return scene < (int) owner.state.scenes.size() ? scene : -1;
         }
-        static void drawTriangle (juce::Graphics& g, int x, int y, bool striped = false)
+        static void drawTriangle (juce::Graphics& g, int x, int y, bool striped = false, int width = 9, int height = 10)
         {
-            juce::Path path; path.addTriangle ((float) x, (float) y, (float) x, (float) y + 10, (float) x + 9, (float) y + 5);
+            juce::Path path; path.addTriangle ((float) x, (float) y, (float) x, (float) (y + height), (float) (x + width), y + height * .5f);
             g.fillPath (path);
             if (! striped) return;
             // An active Follow Action stripes the launch button, as the reference's does.
@@ -33844,6 +33879,26 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                        "factory slot and track hit tests agree at x=" + juce::String (x));
             }
             check (LauncherGrid::sceneWidth == 103, "the factory Main column is 103 points wide");
+            const auto rendered = launcher.createComponentSnapshot (launcher.getLocalBounds(), false);
+            const auto pixel = [&] (int x, int y) { return rendered.getPixelAt (x, y).getARGB(); };
+            const auto darkColour = [] (juce::uint32 rgb) { return themes::colour (rgb).getARGB(); };
+            const int row = LauncherGrid::gridTop, next = row + LauncherGrid::rowHeight, gap = launcher.dropArea().getCentreX();
+            check (pixel (31, row + 8) == darkColour (0xffb0ddeb) && pixel (31, next + 8) == darkColour (0xff464646)
+                       && pixel (126, row + 8) == darkColour (0xff464646) && pixel (126, next + 8) == darkColour (0xff363636),
+                   "the selected empty slot, row, track and unselected slot use their four measured factory fills");
+            check (pixel (4, row + 4) == darkColour (0xff1e1e1e) && pixel (12, row + 12) == darkColour (0xff1e1e1e)
+                       && pixel (13, row + 12) == darkColour (0xffb0ddeb) && pixel (93, row + 7) == darkColour (0xff242424),
+                   "the empty stop square occupies nine points with a four-point inset and the column gutter stays dark");
+            const int bus = launcher.columnX (4) + 8;
+            check (pixel (bus, row + 7) == darkColour (0xff464646) && pixel (bus, row + 17) == darkColour (0xff242424)
+                       && pixel (bus, next + 7) == darkColour (0xff363636) && pixel (gap, row + 7) == darkColour (0xff464646)
+                       && pixel (gap, next + 7) == darkColour (0xff363636),
+                   "the selected scene crosses the return slots and blank track area, with dividers only in the return");
+            check (state.scenes[0].automaticName, "the factory scene uses its current row number");
+            check (session.renameScene (0, "Scene 1").wasOk(), "explicitly name a scene with the same words as the old default"); refresh();
+            check (! state.scenes[0].automaticName && state.scenes[0].name == "Scene 1", "the user’s explicit scene name is preserved beside its row number");
+            session.undo(); refresh();
+            check (state.scenes[0].automaticName, "undoing the explicit name restores the numeric factory label");
             const auto picture = launcher.createComponentSnapshot (launcher.getLocalBounds());
             const int sampleX = launcher.columnX (0) + 48;
             const std::array<int, 8> originalTops { 19, 37, 55, 73, 91, 109, 127, 145 };

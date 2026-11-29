@@ -99,6 +99,7 @@ void structureTests (const juce::File& root, const juce::File& audio)
     session.redo(); check (session.snapshot().scenes.back().id == sceneId && session.snapshot().tracks[1].slots.size() == 9, "redo restores scene and slots");
     ok (session.renameScene (8, "Outro"), "rename scene");
     session.undo(); check (session.snapshot().scenes[8].name == "Bridge", "undo scene name"); session.redo();
+    ok (session.renameScene (1, "Scene 2"), "give the second scene an explicit factory-style name");
     ok (session.importAudioToSlot (audio, 0, 0), "import audio into native slot");
     const auto audioId = session.snapshot().tracks[0].slots[0].clip.id;
     check (session.snapshot().tracks[0].clips.empty(), "slot import does not create arrangement clips");
@@ -129,6 +130,8 @@ void structureTests (const juce::File& root, const juce::File& audio)
     ok (session.loadProject (moved.getChildFile ("Set.halftrack")), "open relocated launcher project");
     auto reopened = session.snapshot();
     check (reopened.scenes.size() == 9 && reopened.scenes.back().id == sceneId && reopened.scenes.back().name == "Outro", "persist scene identities and names");
+    check (reopened.scenes[0].automaticName && ! reopened.scenes[1].automaticName && reopened.scenes[1].name == "Scene 2"
+            && ! reopened.scenes.back().automaticName, "reopen automatic row labels and explicitly named scenes without confusing their text");
     check (reopened.tracks[0].slots[0].clip.id == audioId && reopened.tracks[0].slots[0].clip.file.isAChildOf (moved), "persist portable slot media");
     check (reopened.tracks.back().slots[1].clip.id == midiId && reopened.tracks.back().slots[1].clip.notes[0].pitch == 64
            && reopened.launchQuantisation == Session::LaunchQuantisation::beat, "persist slot notes and launch grid");
