@@ -15023,8 +15023,9 @@ private:
     juce::String browserError;
     bool browserLoading = false;
     // Everything under the browser folder, indexed for search; what the browser last showed of it.
-    BrowserIndex browserIndex;
-    BrowserIndex::Status shownIndex;
+    BrowserIndex browserIndex, libraryContentIndex;
+    BrowserIndex::Status shownIndex, shownLibraryContent;
+    juce::File indexedLibrary;
     double indexShownAt = 0;
     static constexpr std::size_t maximumSearchResults = 2000;
     double browserScanStarted = 0;
@@ -21824,6 +21825,23 @@ private:
         { report (session.addNativeEffect (chainId, static_cast<Session::EffectKind> (choice-100002))); refresh(); }
         else if (choice > 0 && choice <= types.size()) { report (session.addPlugin (chainId, types[choice-1])); refresh(); }
     }
+    static bool indexedMidiClip (const std::string& path)
+    {
+        Session::LiveClip info;
+        return Session::inspectLiveClip (juce::File (juce::String::fromUTF8 (path.c_str())), info).wasOk() && info.midi;
+    }
+    void syncLibraryContentIndex()
+    {
+        // When the active folder already covers the library, its index supplies both.
+        auto needed = userLibrary;
+        if (needed == browserFolder || (browserFolder != juce::File() && needed.isAChildOf (browserFolder))) needed = juce::File();
+        if (needed == indexedLibrary) return;
+        libraryContentIndex.cancel();
+        indexedLibrary = juce::File();
+        shownLibraryContent = {};
+        if (needed != juce::File() && libraryContentIndex.start (needed.getFullPathName().toStdString(), BrowserIndex::maximumEntries, indexedMidiClip))
+            indexedLibrary = needed;
+    }
     void startBrowserScan()
     {
         if (browserScan) browserScan->cancelled.store (true);
@@ -21838,11 +21856,7 @@ private:
         folderScans.clear(); folderListings.clear();
         std::erase_if (openFolders, [this] (const juce::File& f) { return browserFolder == juce::File() || ! f.isAChildOf (browserFolder); });
         if (browserFolder == juce::File()) return;
-        if (! browserIndex.start (browserFolder.getFullPathName().toStdString(), BrowserIndex::maximumEntries, [] (const std::string& path)
-        {
-            Session::LiveClip info;
-            return Session::inspectLiveClip (juce::File (juce::String::fromUTF8 (path.c_str())), info).wasOk() && info.midi;
-        }))
+        if (! browserIndex.start (browserFolder.getFullPathName().toStdString(), BrowserIndex::maximumEntries, indexedMidiClip))
             browserError = "Previous folders are still waiting on the filesystem. Try again shortly.";
         auto scan = launchFolderScan (browserFolder);
         if (scan == nullptr)
@@ -22012,7 +22026,8 @@ private:
         for (auto f = file.getParentDirectory(); f != browserFolder && f.isAChildOf (browserFolder); f = f.getParentDirectory()) openFolders.insert (f);
     }
     // Still reading: the index, the listed folder or an open folder.
-    bool browserBusy() const { return browserIndex.status().indexing || browserLoading || ! folderScans.empty(); }
+    bool browserBusy() const
+    { return browserIndex.status().indexing || (browserCategory == BrowserCategory::all && libraryContentIndex.status().indexing) || browserLoading || ! folderScans.empty(); }
     std::set<juce::File> openFolders;
     std::set<juce::File> openProjects; // Projects unfolded to their tracks.
     std::map<juce::File, std::vector<Session::ProjectTrack>> projectListings;
@@ -22031,9 +22046,12 @@ private:
                 { shownSimilar = now; similarShownAt = juce::Time::getMillisecondCounterHiRes(); updateBrowser(); }
         }
         const auto now = browserIndex.status();
-        if (now.indexing == shownIndex.indexing && now.entries == shownIndex.entries && now.unreadableFolders == shownIndex.unreadableFolders) return;
-        if (now.indexing && juce::Time::getMillisecondCounterHiRes() - indexShownAt < 400) return;
-        shownIndex = now; indexShownAt = juce::Time::getMillisecondCounterHiRes();
+        const auto library = browserCategory == BrowserCategory::all ? libraryContentIndex.status() : BrowserIndex::Status {};
+        const auto unchanged = [] (const BrowserIndex::Status& a, const BrowserIndex::Status& b)
+        { return a.indexing == b.indexing && a.entries == b.entries && a.unreadableFolders == b.unreadableFolders; };
+        if (unchanged (now, shownIndex) && unchanged (library, shownLibraryContent)) return;
+        if ((now.indexing || library.indexing) && juce::Time::getMillisecondCounterHiRes() - indexShownAt < 400) return;
+        shownIndex = now; shownLibraryContent = library; indexShownAt = juce::Time::getMillisecondCounterHiRes();
         if (browserCategory == BrowserCategory::all || browserSearch.getText().trim().isNotEmpty()) updateBrowser(); else repaint();
     }
     juce::String browserIndexText() const
@@ -22312,6 +22330,7 @@ private:
             : browserCategory == BrowserCategory::packs ? "Packs"
             : browserCategory == BrowserCategory::place ? placeName (browserPlace) : "Samples") + ")", muted);
         if (browserFolder != scannedBrowserFolder) startBrowserScan();
+        if (browserCategory == BrowserCategory::all) syncLibraryContentIndex();
         const auto matches = [&query] (const juce::String& label) { return query.isEmpty() || label.containsIgnoreCase (query); };
         if (browserCategory == BrowserCategory::collection)
         {
@@ -22363,17 +22382,30 @@ private:
                 });
                 append (title, rows);
             }
+            // Templates are Sets, but their existing open-as-template result takes precedence.
+            std::set<juce::File> templates;
+            for (const auto& item : deviceItems) if (item.projectTemplate != juce::File()) templates.insert (item.projectTemplate);
             using K = BrowserIndex::FileKind;
             for (const auto& [kind, type, title] : { std::tuple { K::midiClip, BrowserContentType::midiClip, "MIDI Clips" },
                                                       std::tuple { K::sample, BrowserContentType::sample, "Samples" },
                                                       std::tuple { K::set, BrowserContentType::set, "Sets" } })
             {
-                const auto entries = browserIndex.files (kind, query.toStdString(), 200);
+                constexpr size_t limit = 200;
+                auto entries = browserIndex.files (kind, query.toStdString(), limit);
+                if (indexedLibrary != juce::File())
+                {
+                    auto more = libraryContentIndex.files (kind, query.toStdString(), limit);
+                    entries.insert (entries.end(), std::make_move_iterator (more.begin()), std::make_move_iterator (more.end()));
+                    std::sort (entries.begin(), entries.end(), [] (const auto& a, const auto& b) { return std::tie (a.folded, a.path) < std::tie (b.folded, b.path); });
+                    entries.erase (std::unique (entries.begin(), entries.end(), [] (const auto& a, const auto& b) { return a.path == b.path; }), entries.end());
+                    if (entries.size() > limit) entries.resize (limit);
+                }
                 if (entries.empty() || ! accept (type)) continue;
                 std::vector<DeviceRow> rows;
                 for (const auto& entry : entries)
                 {
                     const juce::File file (juce::String::fromUTF8 (entry.path.c_str()));
+                    if (kind == K::set && templates.contains (file)) continue;
                     DeviceRow row { file.getFileName() };
                     if (kind == K::sample) row.sample = file; else row.libraryFile = file;
                     rows.push_back (std::move (row));
@@ -24312,6 +24344,10 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             {
                 const auto sample = userLibrary.getChildFile ("Recorded.wav");
                 check (audioFixture.copyFileTo (sample), "a sample shares the library with the saved MIDI clip and Set");
+                const auto nestedSample = userLibrary.getChildFile ("Nested/Inside.wav");
+                const auto starter = userLibrary.getChildFile ("Templates/Starter.halftrack");
+                check (nestedSample.getParentDirectory().createDirectory().wasOk() && audioFixture.copyFileTo (nestedSample)
+                           && starter.getParentDirectory().createDirectory().wasOk() && project.copyFileTo (starter), "generate nested media and a valid project template");
                 scannedBrowserFolder = juce::File(); updateBrowser();
                 for (int i = 0; i < 1000 && browserBusy(); ++i) { juce::Thread::sleep (5); pollBrowserScan(); }
                 setBrowserCategory (BrowserCategory::all); updateBrowser(); resized();
@@ -24328,6 +24364,27 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                 const auto projectKey = "project:" + project.getFullPathName();
                 check (findKey (sampleKey) >= 0 && findKey (clipKey) >= 0 && findKey (projectKey) >= 0,
                        "All finds the actual sample, saved MIDI clip, and project without a search");
+                const auto originalFolder = browserFolder;
+                const auto indexAll = [this] (const juce::File& folder)
+                {
+                    browserFolder = folder; updateBrowser();
+                    for (int i = 0; i < 1000 && browserBusy(); ++i) { juce::Thread::sleep (5); pollBrowserScan(); }
+                    updateBrowser();
+                };
+                indexAll (juce::File());
+                check (findKey (sampleKey) >= 0 && findKey (clipKey) >= 0 && findKey (projectKey) >= 0,
+                       "All finds the User Library's sample, clip and Set before a sample folder is chosen");
+                const auto extraFolder = root.getChildFile ("External");
+                const auto extraSample = extraFolder.getChildFile ("Another sample.wav");
+                check (extraFolder.createDirectory().wasOk() && audioFixture.copyFileTo (extraSample), "create a separate sample folder beside the User Library");
+                indexAll (extraFolder);
+                check (findKey ("sample:" + extraSample.getFullPathName()) >= 0 && findKey (sampleKey) >= 0,
+                       "All searches both the User Library and an independent sample folder");
+                indexAll (nestedSample.getParentDirectory());
+                check (std::count_if (deviceItems.begin(), deviceItems.end(), [&] (const auto& item) { return item.sample == nestedSample; }) == 1
+                           && findKey ("template:" + starter.getFullPathName()) >= 0 && findKey ("project:" + starter.getFullPathName()) < 0,
+                       "overlapping roots display one sample and preserve the template-open action for a saved template");
+                indexAll (originalFolder);
                 browserList.selectRow (findKey (sampleKey));
                 chooseContentTag (BrowserContentType::sample, false);
                 check (selectedAllKey() == sampleKey && findKey (clipKey) < 0 && findKey (projectKey) < 0,

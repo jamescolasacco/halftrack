@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <queue>
 #include <thread>
 #include <utility>
 
@@ -165,16 +166,21 @@ std::vector<BrowserIndex::Entry> BrowserIndex::matching (const std::string& quer
         start = space + 1;
     }
     std::vector<Entry> found;
-    if (! scan || (words.empty() && kind == nullptr)) return found;
+    if (! scan || limit == 0 || (words.empty() && kind == nullptr)) return found;
+    // Keep only the requested first results. An unfiltered library can contain many more files.
+    const auto earlier = [] (const Entry* a, const Entry* b) { return a->folded != b->folded ? a->folded < b->folded : a->path < b->path; };
+    std::priority_queue<const Entry*, std::vector<const Entry*>, decltype (earlier)> first (earlier);
+    const std::lock_guard<std::mutex> lock (scan->mutex);
+    for (const auto& entry : scan->entries)
     {
-        const std::lock_guard<std::mutex> lock (scan->mutex);
-        for (const auto& entry : scan->entries)
-            if ((kind != nullptr ? ! entry.directory && entry.kind == *kind : entry.directory || entry.kind == FileKind::sample)
-                && std::all_of (words.begin(), words.end(), [&] (const auto& w) { return entry.folded.find (w) != std::string::npos; }))
-                found.push_back (entry);
+        const bool eligible = kind != nullptr ? ! entry.directory && entry.kind == *kind : entry.directory || entry.kind == FileKind::sample;
+        if (! eligible || (first.size() == limit && ! earlier (&entry, first.top()))) continue;
+        if (! std::all_of (words.begin(), words.end(), [&] (const auto& word) { return entry.folded.find (word) != std::string::npos; })) continue;
+        if (first.size() == limit) first.pop();
+        first.push (&entry);
     }
-    std::sort (found.begin(), found.end(), [] (const Entry& a, const Entry& b) { return a.folded != b.folded ? a.folded < b.folded : a.path < b.path; });
-    if (found.size() > limit) found.resize (limit);
+    found.resize (first.size());
+    for (auto i = found.size(); i > 0; --i) { found[i - 1] = *first.top(); first.pop(); }
     return found;
 }
 }
