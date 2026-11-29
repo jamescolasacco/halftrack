@@ -6596,7 +6596,7 @@ private:
         {
             columns = owner.mixerColumns (owner.state.mixerSections.returns);
             lefts.assign (1, 0);
-            for (int c = 0; c < (int) columns.size(); ++c) lefts.push_back (lefts.back() + widthOf (c));
+            for (int c = 0; c < (int) columns.size(); ++c) lefts.push_back (lefts.back() + widthOf (c) + columnGap);
         }
         int columnCount() const { return (int) columns.size(); }
         int columnOf (int track) const { for (size_t c = 0; c < columns.size(); ++c) if (columns[c].track == track) return (int) c; return -1; }
@@ -6611,12 +6611,12 @@ private:
             return own > 0 ? own : columnWidth;
         }
         int columnsWidth() const { return lefts.empty() ? 0 : lefts.back(); }
-        int columnX (int column) const { return (juce::isPositiveAndBelow (column, (int) lefts.size()) ? lefts[(size_t) column] : column * columnWidth) - (int) offsetX; }
+        int columnX (int column) const { return (juce::isPositiveAndBelow (column, (int) lefts.size()) ? lefts[(size_t) column] : column * (columnWidth + columnGap)) - (int) offsetX; }
         int columnAt (int x) const
         {
             if (x < 0 || x >= tracksWidth()) return -1;
             const auto at = x + offsetX;
-            for (int c = 0; c < (int) columns.size(); ++c) if (at >= lefts[(size_t) c] && at < lefts[(size_t) c + 1]) return c;
+            for (int c = 0; c < (int) columns.size(); ++c) if (at >= lefts[(size_t) c] && at < lefts[(size_t) c + 1] - columnGap) return c;
             return -1;
         }
         // A column's right edge in the title row, which drags its width.
@@ -6651,7 +6651,7 @@ private:
             mixers.setVisible (owner.state.mixerSections.shown); masterStrip.setVisible (owner.state.mixerSections.shown);
             const auto totalWidth = juce::jmax ((double) tracksWidth(), (double) columnsWidth());
             offsetX = juce::jlimit (0.0, juce::jmax (0.0, totalWidth - tracksWidth()), offsetX);
-            horizontal.setRangeLimits (0, totalWidth, juce::dontSendNotification); horizontal.setCurrentRange (offsetX, tracksWidth(), juce::dontSendNotification); horizontal.setSingleStepSize (columnWidth);
+            horizontal.setRangeLimits (0, totalWidth, juce::dontSendNotification); horizontal.setCurrentRange (offsetX, tracksWidth(), juce::dontSendNotification); horizontal.setSingleStepSize (columnWidth + columnGap);
             const auto visibleRows = (double) grid.getHeight() / rowHeight;
             const auto totalRows = juce::jmax (visibleRows, (double) owner.state.scenes.size());
             offsetScene = juce::jlimit (0.0, juce::jmax (0.0, totalRows - visibleRows), offsetScene);
@@ -6667,7 +6667,7 @@ private:
         }
         void paint (juce::Graphics& g) override
         {
-            // Cells sit on a dark ground with one-pixel gutters, like a console grid.
+            // The two-point column gutters remain visible through the grid and mixer.
             g.fillAll (gutter);
             const auto grid = gridArea();
             const auto dark = themes::colour (0xff141414);
@@ -6680,13 +6680,13 @@ private:
                 const int t = columns[(size_t) c].track;
                 const auto& track = owner.state.tracks[(size_t) t];
                 const bool selectedTrack = t == owner.selectedTrack;
-                const auto header = juce::Rectangle<int> (x, 0, widthOf (c), headerHeight).reduced (1, 0).withTrimmedBottom (1);
+                const auto header = juce::Rectangle<int> (x, 0, widthOf (c), headerHeight).withTrimmedBottom (1);
                 g.setColour (selectedTrack ? track.colour.brighter (0.25f) : track.colour); g.fillRect (header);
                 g.setColour (dark); g.setFont (font (11.0f, selectedTrack));
                 g.drawText (track.name, header.reduced (6, 0), juce::Justification::centredLeft, true);
                 if (track.isReturn)
                 {
-                    g.setColour (slotColour); g.fillRect (x + 1, gridTop, widthOf (c) - 2, grid.getHeight() + stopHeight);
+                    g.setColour (slotColour); g.fillRect (x, gridTop, widthOf (c), grid.getHeight() + stopHeight);
                     continue;
                 }
                 g.saveState(); g.reduceClipRegion (grid.withWidth (tracksWidth()));
@@ -6700,7 +6700,7 @@ private:
                     const bool selected = (selectedTrack && owner.state.scenes[(size_t) scene].id == owner.selectedSceneId && owner.clickedArea != Area::scenes) || owner.isSlotSelected (t, scene);
                     const bool queued = slot != nullptr && (slot->queued || slot->stopQueued);
                     const bool blink = owner.ticks % 16 < 8;
-                    const auto cell = bounds.reduced (1, 0).withTrimmedBottom (1);
+                    const auto cell = bounds.withTrimmedBottom (1);
                     if (filled)
                     {
                         const auto clipColour = slot->clip.active ? slot->clip.colour : themes::colour (0xff6a6a6a);
@@ -6738,7 +6738,7 @@ private:
                     if (selected) { g.setColour (orange); g.drawRect (cell.expanded (1, 0).withTrimmedTop (-1), 2); }
                 }
                 g.restoreState();
-                const auto stop = juce::Rectangle<int> (x, grid.getBottom(), widthOf (c), stopHeight).reduced (1, 0).withTrimmedBottom (1);
+                const auto stop = juce::Rectangle<int> (x, grid.getBottom(), widthOf (c), stopHeight).withTrimmedBottom (1);
                 g.setColour (slotColour.darker (0.15f)); g.fillRect (stop);
                 g.setColour (track.launcherActive ? orange : muted); g.fillRect (stop.getCentreX() - 4, stop.getCentreY() - 4, 8, 8);
             }
@@ -6751,12 +6751,12 @@ private:
             }
             // Master column: scene launchers, with Stop All Clips under them.
             const int sceneX = masterX();
-            const auto master = juce::Rectangle<int> (sceneX, 0, sceneWidth, headerHeight).reduced (1, 0).withTrimmedBottom (1);
+            const auto master = juce::Rectangle<int> (sceneX, 0, sceneWidth, headerHeight).withTrimmedBottom (1);
             owner.paintMainTitle (g, master);
             g.saveState(); g.reduceClipRegion (sceneX, gridTop, sceneWidth, grid.getHeight());
             for (int scene = 0; scene < (int) owner.state.scenes.size(); ++scene)
             {
-                const auto cell = juce::Rectangle<int> (sceneX, sceneY (scene), sceneWidth, rowHeight).reduced (1, 0).withTrimmedBottom (1);
+                const auto cell = juce::Rectangle<int> (sceneX, sceneY (scene), sceneWidth, rowHeight).withTrimmedBottom (1);
                 const bool selected = owner.isSceneSelected (owner.state.scenes[(size_t) scene].id);
                 const auto& info = owner.state.scenes[(size_t) scene];
                 // A scene with a colour of its own fills its cell with it, lighter while selected.
@@ -6816,7 +6816,7 @@ private:
             const auto& group = owner.state.groups[(size_t) index];
             const auto grid = gridArea();
             const auto dark = themes::colour (0xff141414);
-            const auto header = juce::Rectangle<int> (x, 0, width, headerHeight).reduced (1, 0).withTrimmedBottom (1);
+            const auto header = juce::Rectangle<int> (x, 0, width, headerHeight).withTrimmedBottom (1);
             g.setColour (group.colour); g.fillRect (header);
             juce::Path fold; const auto fx = (float) header.getX() + 7, fy = (float) header.getCentreY();
             if (group.folded) fold.addTriangle (fx, fy - 4, fx, fy + 4, fx + 6, fy);
@@ -6828,7 +6828,7 @@ private:
             g.saveState(); g.reduceClipRegion (grid.withWidth (tracksWidth()));
             for (int scene = 0; scene < (int) owner.state.scenes.size(); ++scene)
             {
-                const auto cell = juce::Rectangle<int> (x, sceneY (scene), width, rowHeight).reduced (1, 0).withTrimmedBottom (1);
+                const auto cell = juce::Rectangle<int> (x, sceneY (scene), width, rowHeight).withTrimmedBottom (1);
                 if (! cell.intersects (grid)) continue;
                 bool clips = false, playing = false, queued = false;
                 for (int t = 0; t < (int) owner.state.tracks.size(); ++t)
@@ -6851,7 +6851,7 @@ private:
             g.restoreState();
             for (const auto& track : owner.state.tracks)
                 active = active || ((track.groupId == group.id || owner.groupInside (track.groupId, group.id)) && track.launcherActive);
-            const auto stop = juce::Rectangle<int> (x, grid.getBottom(), width, stopHeight).reduced (1, 0).withTrimmedBottom (1);
+            const auto stop = juce::Rectangle<int> (x, grid.getBottom(), width, stopHeight).withTrimmedBottom (1);
             g.setColour (slotColour.darker (0.15f)); g.fillRect (stop);
             g.setColour (active ? orange : muted); g.fillRect (stop.getCentreX() - 4, stop.getCentreY() - 4, 8, 8);
         }
@@ -6886,12 +6886,12 @@ private:
                 if (track.isReturn || columnOf (t) < 0) continue;
                 for (int scene = 0; scene < (int) owner.state.scenes.size(); ++scene)
                     if (const auto b = slotBounds (t, scene); b.getBottom() > grid.getY() && b.getY() < grid.getBottom())
-                        areas.push_back ({ b.reduced (1).getIntersection (grid), "slot:" + track.id + ":" + owner.state.scenes[(size_t) scene].id });
-                areas.push_back ({ juce::Rectangle<int> (columnX (columnOf (t)), grid.getBottom(), widthOf (columnOf (t)), stopHeight).reduced (1, 0), "track:" + track.id + ":stop" });
+                        areas.push_back ({ b.withTrimmedBottom (1).getIntersection (grid), "slot:" + track.id + ":" + owner.state.scenes[(size_t) scene].id });
+                areas.push_back ({ juce::Rectangle<int> (columnX (columnOf (t)), grid.getBottom(), widthOf (columnOf (t)), stopHeight).withTrimmedBottom (1), "track:" + track.id + ":stop" });
             }
             for (int scene = 0; scene < (int) owner.state.scenes.size(); ++scene)
                 if (const auto y = sceneY (scene); y + rowHeight > grid.getY() && y < grid.getBottom())
-                    areas.push_back ({ juce::Rectangle<int> (masterX(), y, sceneWidth, rowHeight).reduced (1).getIntersection (grid.withX (masterX()).withWidth (sceneWidth)), "scene:" + owner.state.scenes[(size_t) scene].id });
+                    areas.push_back ({ juce::Rectangle<int> (masterX(), y, sceneWidth, rowHeight).withTrimmedBottom (1).getIntersection (grid.withX (masterX()).withWidth (sceneWidth)), "scene:" + owner.state.scenes[(size_t) scene].id });
             areas.push_back ({ stopAllBounds(), "transport:stopClips" });
             return areas;
         }
@@ -7065,7 +7065,7 @@ private:
         std::optional<SceneFieldDrag> sceneFieldDrag;
         std::pair<juce::Rectangle<int>, juce::Rectangle<int>> sceneFields (int scene) const
         {
-            auto cell = juce::Rectangle<int> (masterX(), sceneY (scene), sceneWidth, rowHeight).reduced (1, 0).withTrimmedBottom (1).withTrimmedRight (3);
+            auto cell = juce::Rectangle<int> (masterX(), sceneY (scene), sceneWidth, rowHeight).withTrimmedBottom (1).withTrimmedRight (3);
             const auto signature = cell.removeFromRight (28).reduced (0, 4);
             cell.removeFromRight (2);
             return { cell.removeFromRight (40).reduced (0, 4), signature };
@@ -7408,8 +7408,8 @@ private:
             owner.report (owner.session.releaseSlot (held.first, held.second)); owner.refresh();
         }
     public:
-        static constexpr int headerHeight = 22, gridTop = headerHeight, columnWidth = 120, rowHeight = 24,
-                             sceneWidth = 132, baseMixerHeight = 252 + TrackRow::inOutHeight - 48, stopHeight = 22, scrollSize = 10;
+        static constexpr int headerHeight = 22, gridTop = headerHeight, columnWidth = 93, columnGap = 2, rowHeight = 24,
+                             sceneWidth = 103, baseMixerHeight = 252 + TrackRow::inOutHeight - 48, stopHeight = 22, scrollSize = 10;
         // The strips' height (see Impl::mixerStripHeight); View > Mixer hides them, the grid taking their place.
         int mixerHeight() const { return owner.state.mixerSections.shown ? owner.mixerStripHeight (owner.state.mixerSections) : 0; }
         // The Master column follows the last track column, or the right edge once tracks scroll.
@@ -7433,7 +7433,7 @@ private:
         int tracksWidth() const { return juce::jmax (1, getWidth() - sceneWidth - scrollSize); }
         juce::Rectangle<int> gridArea() const { return { 0, gridTop, tracksWidth(), juce::jmax (rowHeight, getHeight() - gridTop - mixerHeight() - stopHeight - scrollSize) }; }
         int sceneY (int scene) const { return gridTop + (int) std::round ((scene - offsetScene) * rowHeight); }
-        juce::Rectangle<int> stopAllBounds() const { return juce::Rectangle<int> (masterX(), gridArea().getBottom(), sceneWidth, stopHeight).reduced (1, 0).withTrimmedBottom (1); }
+        juce::Rectangle<int> stopAllBounds() const { return juce::Rectangle<int> (masterX(), gridArea().getBottom(), sceneWidth, stopHeight).withTrimmedBottom (1); }
         juce::Rectangle<int> slotBounds (int track, int scene) const
         { const int column = columnOf (track); return column < 0 ? juce::Rectangle<int>() : juce::Rectangle<int> { columnX (column), sceneY (scene), widthOf (column), rowHeight }; }
         const Session::SlotInfo* slotAt (int track, int scene) const
@@ -31869,7 +31869,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             check (state.groups.size() == 1 && state.tracks[0].groupId == group && launcher.columnCount() == 3, "ungrouping the selected inner group returns its track to the outer group");
         }
         // The Master column follows the last track; its strip edits the master level; sends sit in the strips.
-        check (std::abs (launcher.stopAllPoint().x - (3 * LauncherGrid::columnWidth + LauncherGrid::sceneWidth / 2.0f)) < 2, "the Master column follows the last track column");
+        check (std::abs (launcher.stopAllPoint().x - (3 * (LauncherGrid::columnWidth + LauncherGrid::columnGap) + LauncherGrid::sceneWidth / 2.0f)) < 2, "the Master column follows the last track column");
         auto* masterFader = dynamic_cast<juce::Slider*> (findNamed (launcher, "Session master volume"));
         check (masterFader != nullptr && masterFader->isVisible(), "the Master column has a volume strip");
         masterFader->setValue (-3, juce::sendNotificationSync); refresh();
@@ -33090,6 +33090,18 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                    && selectedTrack == 0 && currentTrack()->name == "1-MIDI" && state.mixerSections.shown
                    && ! state.arrangementMixerSections.shown && ! state.dirty && ! session.canUndo(),
                "factory New opens Session with the first MIDI track, Device detail and the Session mixer");
+        {
+            for (int track = 0; track < 6; ++track)
+                check (launcher.columnX (track) == track * 95 && launcher.widthOf (track) == 93,
+                       "factory Session column " + juce::String (track + 1) + " is 93 points wide with a 2-point gutter");
+            for (int x : { 0, 92, 93, 94, 95, 187 })
+            {
+                const auto expected = x <= 92 ? 0 : x < 95 ? -1 : 1;
+                check (launcher.cellAt ({ x, LauncherGrid::gridTop + 5 }).first == expected && launcher.trackColumnAt (x) == expected,
+                       "factory slot and track hit tests agree at x=" + juce::String (x));
+            }
+            check (LauncherGrid::sceneWidth == 103, "the factory Main column is 103 points wide");
+        }
         {
             const auto project = library.getChildFile ("remember-workspace.halftrack");
             check (session.saveProject (project).wasOk(), "give the workspace test a project file"); refresh();
