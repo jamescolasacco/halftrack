@@ -301,8 +301,11 @@ public:
         bool operator== (const ControllerLane&) const = default;
     };
     // A clip's scale: the piano roll highlights its notes and Fit to Scale moves notes into it.
-    // Scale modes are appended only; never reorder.
-    static constexpr int scaleModeCount = 16;
+    // Project mode numbers are append-only. The chooser displays those same IDs in musical menu order.
+    static constexpr int scaleModeCount = 35;
+    static constexpr std::array<int, scaleModeCount> scaleMenuOrder {
+        0, 1, 2, 5, 4, 3, 6, 12, 13, 14, 11, 10, 9, 7, 16, 17, 15, 8,
+        18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34 };
     struct ScaleSettings
     {
         bool enabled = false;

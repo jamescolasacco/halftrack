@@ -266,7 +266,7 @@ Follow pages the view (the playhead starts each new page) rather than scrolling 
 
 ### Clip scale defaults
 
-Scales belong to clips (there is no project-wide current scale), the piano roll highlights rather than folds, and Fit to Scale breaks ties downward. Sixteen common scales are offered. These are simplest-default choices pending reference measurement.
+The project now carries the current scale, the editor supports folding, and the transport exposes all 35 measured modes. The native pitch lookup agreed with lower-on-tie fitting whenever its output was within the MIDI range. In 196 boundary cases the raw native result was outside 0–127. Halftrack keeps edited notes within the MIDI range pending a corresponding full note-tool measurement. [Scale measurements](research/scales-contract.md#measured-scale-vocabulary)
 
 ### Crash recovery defaults
 

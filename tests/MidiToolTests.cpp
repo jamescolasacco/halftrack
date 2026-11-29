@@ -4,6 +4,7 @@
 #include <iostream>
 #include <set>
 #include <stdexcept>
+#include <string_view>
 
 // Note tools. Each tool's result is computed by hand for small inputs and compared note by
 // note (pitch, start, length, velocity); the Session applies a tool as one undo step.
@@ -348,7 +349,25 @@ int runMidiToolTests (const juce::File& artifacts)
                && ! Session::inScale (aMinor, 70) && Session::inScale (aMinor, 72) && Session::inScale ({ false, 0, 0 }, 61), "scale membership follows root and mode; a disabled scale holds every pitch");
         check (Session::fitToScale (cMajor, 61) == 60 && Session::fitToScale (cMajor, 66) == 65 && Session::fitToScale (cMajor, 64) == 64
                && Session::fitToScale (cPentatonic, 65) == 64 && Session::fitToScale (cPentatonic, 66) == 67, "Fit to Scale takes the nearest scale tone, ties going down");
-        check (Session::scaleIntervals (0) == 0xab5 && std::string (Session::scaleModeName (11)) == "Minor Blues" && Session::scaleIntervals (16) == 0, "the scale table is exact");
+        constexpr std::array<uint16_t, 16> originalProjectModes { 0xab5, 0x5ad, 0x6ad, 0x5ab, 0xad5, 0x6b5, 0x56b, 0x9ad, 0xaad, 0x295, 0x4a9, 0x4e9, 0x555, 0x6db, 0xb6d, 0x5b3 };
+        for (size_t mode = 0; mode < originalProjectModes.size(); ++mode)
+            check (Session::scaleIntervals ((int) mode) == originalProjectModes[mode], "older project mode numbers keep their pitches");
+        uint64_t membershipHash = 14695981039346656037ull, menuHash = 14695981039346656037ull;
+        for (const int mode : Session::scaleMenuOrder)
+        {
+            for (const char c : std::string_view (Session::scaleModeName (mode)))
+                menuHash = (menuHash ^ static_cast<unsigned char> (c)) * 1099511628211ull;
+            menuHash *= 1099511628211ull; // A zero separates adjacent UTF-8 labels.
+            for (int root = 0; root < 12; ++root)
+                for (int pitch = 0; pitch < 128; ++pitch)
+                    membershipHash = (membershipHash ^ Session::inScale ({ true, root, mode }, pitch)) * 1099511628211ull;
+        }
+        check (membershipHash == 0xafdd77ee21225495ull && menuHash == 0x4a10e8b1507aa50eull,
+               "all 35 chooser labels and 53,760 memberships match the reference musical lookup");
+        check (Session::scaleIntervals (-1) == 0 && Session::scaleIntervals (35) == 0 && juce::String (Session::scaleModeName (35)).isEmpty(),
+               "unknown scale IDs have no definition");
+        expect (run (Tool::fitToScale, { { 0, 0 }, { 1, 33 } }, { note (61, 0, 1), note (69, 1, 1) }),
+                { note (60, 0, 1), note (68, 1, 1) }, "Fit to Scale uses the new Messiaen 6 intervals");
         expect (run (Tool::fitToScale, { { 0, 0 }, { 1, 0 } }, { note (61, 0, 1), note (66, 1, 1), note (70, 2, 1) }), { note (60, 0, 1), note (65, 1, 1), note (69, 2, 1) },
                 "the Fit to Scale tool moves notes into C major");
         check (s.setClipScale (clip, { true, 12, 0 }).failed() && s.setClipScale (clip, { true, 0, Session::scaleModeCount }).failed()
@@ -365,14 +384,16 @@ int runMidiToolTests (const juce::File& artifacts)
         const auto root = artifacts.getChildFile ("note-tools-" + juce::Uuid().toString());
         ok (root.createDirectory(), "create a project folder");
         const auto project = root.getChildFile ("Scale.halftrack");
+        const Session::ScaleSettings lastMode { true, 11, 34 };
+        ok (s.setClipScale (clip, lastMode), "give the clip B Messiaen 7");
         ok (s.saveProject (project), "save"); ok (s.loadProject (project), "reopen");
-        check (scaleNow() == aMinor, "the scale reopens");
+        check (scaleNow() == lastMode, "the last mode reopens with its stored root and project ID");
         auto xml = juce::XmlDocument::parse (project); check (xml != nullptr, "parse the project");
         std::function<void (juce::XmlElement&)> corrupt = [&] (juce::XmlElement& e) { if (e.hasAttribute ("halftrackScaleMode")) e.setAttribute ("halftrackScaleMode", 99); for (auto* c : e.getChildIterator()) corrupt (*c); };
         corrupt (*xml);
         const auto broken = root.getChildFile ("Broken.halftrack"); check (xml->writeTo (broken), "write an unknown scale mode");
         const auto loaded = s.loadProject (broken);
-        check (loaded.failed() && loaded.getErrorMessage().contains ("clip scale") && scaleNow() == aMinor, "an unknown scale rejects the load and keeps the open project");
+        check (loaded.failed() && loaded.getErrorMessage().contains ("clip scale") && scaleNow() == lastMode, "an unknown scale rejects the load and keeps the open project");
         {
             // The project's current scale, as the reference's Set has one: the foreground clip's, taken by new MIDI clips.
             check (s.currentScale() == Session::ScaleSettings {}, "a project starts with no current scale");

@@ -40,7 +40,7 @@ constexpr Field euclideanFields[] {
     { "Rate", 0, 4, 1, true, "", grids }, { "Gate", .1, 1, .5, false, "" }, { "Velocity", .01, 1, .8, false, "" } };
 constexpr Field fitFields[] {
     { "Root", 0, 11, 0, true, "", "C|C#|D|D#|E|F|F#|G|G#|A|A#|B" },
-    { "Scale", 0, Session::scaleModeCount - 1, 0, true, "", "Major|Minor|Dorian|Phrygian|Lydian|Mixolydian|Locrian|Harmonic Minor|Melodic Minor|Major Pentatonic|Minor Pentatonic|Minor Blues|Whole Tone|Half-whole Diminished|Whole-half Diminished|Phrygian Dominant" } };
+    { "Scale", 0, Session::scaleModeCount - 1, 0, true, "", nullptr, Display::scale } };
 constexpr Field quantizeFields[] {
     { "Grid", 0, 8, 0, true, "", "Current Grid|1/4|1/8|1/8T|1/8 + 1/8T|1/16|1/16T|1/16 + 1/16T|1/32" }, { "Start", 0, 1, 1, true, "", "Off|On" },
     { "End", 0, 1, 0, true, "", "Off|On" }, { "Amount", 0, 100, 100, true, "%" } };
@@ -673,7 +673,7 @@ bool valid (const Session::NoteToolSettings& s) noexcept
     {
         const auto v = s.values[i];
         if (i >= f.size()) { if (v != 0) return false; continue; }
-        if (! std::isfinite (v) || v < f[i].minimum || v > f[i].maximum || ((f[i].integer || f[i].choices) && v != std::floor (v))) return false;
+        if (! std::isfinite (v) || v < f[i].minimum || v > f[i].maximum || ((f[i].integer || f[i].isChoice()) && v != std::floor (v))) return false;
     }
     if (s.tool != Tool::stacks && ! s.chords.empty()) return false;
     if (! (s.tool == Tool::shape && s.values[0] == 0) && ! s.levels.empty()) return false;

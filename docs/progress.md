@@ -6,7 +6,9 @@ The coordinator owns measurements at multiple window sizes, the control bar, bro
 
 ## Opening interface evidence
 
-The interface QA contributor owns the three transport scale controls and their selection and undo tests. The coordinator owns control-bar geometry and appearance.
+The interface QA contributor owns the three transport scale controls and their selection and undo tests. The coordinator owns control-bar geometry and appearance. The interface QA contributor also owns the measured musical scale table, chooser ordering and pitch-membership tests.
+
+The transport, piano roll and Fit to Scale now offer all 35 modes in the measured order. All 53,760 pitch memberships across the 12 roots and 128 MIDI notes matched the original musical lookup. The first sixteen project IDs retain their original meaning. The note tool’s behavior at the ends of the MIDI range remains open. [Scale measurements](research/scales-contract.md#measured-scale-vocabulary)
 
 QA compared 112 observed top-level macOS shortcuts with Halftrack at `ebfe0d4`. Ninety-eight had a corresponding menu action and key binding. The [opening-window evidence](research/frontend-parity.md) lists the other 14, the observed surfaces and the outstanding visual and interaction comparisons.
 
