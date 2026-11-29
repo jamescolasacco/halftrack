@@ -4417,7 +4417,7 @@ struct Session::Impl
     }
     // An inserted track's colour, as the reference colours one: Default Track Color with Auto-Assign Track
     // Colors off; inside a group, its group's, the picker not stepping; otherwise its picker's next.
-    bool buildingProject = false; // While startProject builds tracks, which recolourNewProject then colours.
+    bool buildingProject = false; // The project supplies its track colours after construction.
     juce::Colour newTrackColour (const te::Track& t, juce::UndoManager* undo)
     {
         if (buildingProject) return {};
@@ -8756,6 +8756,16 @@ Result Session::startProject (bool builtInDefaultSet)
             // Leave the return's track name automatic. The factory devices supply the displayed names.
             impl->plugins (index).getFirst()->setCustomName (kind == EffectKind::reverb ? "Reverb" : "Delay");
         }
+        // Factory headers and the next automatic slots come from the same saved workspace.
+        constexpr std::array<juce::uint32, 6> factoryColours {
+            0xff3ec303, 0xff87ff68, 0xff02bfaf, 0xff18e9ff, 0xffffa529, 0xffff3536
+        };
+        for (int i = 0; i < (int) factoryColours.size(); ++i)
+            impl->track (i)->setColour (juce::Colour (factoryColours[(size_t) i]));
+        impl->edit->state.setProperty (mainColourProperty, juce::Colour (0xffbffb00).toString(), nullptr);
+        impl->edit->state.setProperty (colourSequenceProperty, 1153618690, nullptr);
+        impl->edit->state.setProperty (nextTrackColourProperty, 7, nullptr);
+        impl->edit->state.setProperty (nextReturnColourProperty, 16, nullptr);
         ProjectView factory;
         factory.session = true;
         factory.trackId = impl->track (0)->itemID.toString();
@@ -8767,7 +8777,7 @@ Result Session::startProject (bool builtInDefaultSet)
         scene->state.setProperty ("halftrackSceneID", juce::Uuid().toString(), nullptr);
         scene->name = "Scene " + String (scene->getIndex() + 1);
     }
-    impl->recolourNewProject (nullptr);
+    if (! builtInDefaultSet) impl->recolourNewProject (nullptr);
     impl->prepareEdit();
     impl->pristineNewDocument = true;
     return Result::ok();
