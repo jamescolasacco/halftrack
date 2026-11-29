@@ -42,6 +42,8 @@ A later, passive inspection read each immediate menu item's title, enabled flag,
 
 Both applications disabled Undo, Redo and Delete in these fixtures. The reference exported Backspace (character 8, virtual key 51, glyph 23) for Delete and Delete Time. Halftrack exposed no key for the first and forward Delete (character 127, virtual key 117, glyph 10) for the second. The pinned JUCE native menu builder drops unmodified Backspace and Delete and uses a key's character or numeric code for modified keys. This explains the difference from Halftrack's C++ shortcut registrations.
 
+After correcting the two native delete keys and the measured menu wording, a fresh Halftrack capture on the same generated Arrangement contained 100 shortcut rows. Across the seven menus, 80 of the original 112 reference rows had identical titles and chords and 100 had matching chords. Create and Playback each matched all nine of their recorded rows. Both Delete entries now exported character 8, virtual key 51 and glyph 23 with their original modifier masks. Candidate capture SHA-256: `a55d490e313dc7a9a30ffee2ac99e56c96ec855333af4e8917e4c0ab4d5f2990`.
+
 ### Repeat the comparison
 
 1. Use the same view, focused pane, selection, playback and recording preferences in both applications. In each menu read the immediate items' name, `AXMenuItemCmdChar` and `AXMenuItemCmdModifiers`. Keep items with a nonempty shortcut character. These particular captures omit submenus, separators and every item without a shortcut.

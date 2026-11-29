@@ -1005,3 +1005,6 @@ Audio and MIDI clips carry the same root, scale identity and enabled state. New 
 ## Transport scale editing
 
 The control bar, piano roll and Fit to Scale chooser use the same 35 scale names and semitone definitions. Session keeps the original project IDs and provides a separate presentation order. The control bar reads clip scale metadata from the existing Session snapshot. A multi-clip change goes through one edit gesture and modifies just the chosen field on each clip. With an empty selection, the current-scale state supplies defaults for new audio and MIDI clips. The full control and persistence behavior is in the [scale contract](research/scales-contract.md).
+
+
+The macOS Edit menu registers character 8 as the Cocoa backward-delete key equivalent before JUCE's platform-specific event code. Keyboard event handlers continue to recognize backward and forward Delete in editable regions. Other platforms retain their native registrations. [Menu key observations](research/frontend-parity.md#native-key-and-enabled-state-inspection)
