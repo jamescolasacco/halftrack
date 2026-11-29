@@ -6,6 +6,8 @@ The coordinator owns measurements at multiple window sizes, the control bar, bro
 
 ## Opening interface evidence
 
+The interface QA contributor owns the three transport scale controls and their selection and undo tests. The coordinator owns control-bar geometry and appearance.
+
 QA compared 112 observed top-level macOS shortcuts with Halftrack at `ebfe0d4`. Ninety-eight had a corresponding menu action and key binding. The [opening-window evidence](research/frontend-parity.md) lists the other 14, the observed surfaces and the outstanding visual and interaction comparisons.
 
 ## November 28, 2026 · Continuing reconstruction

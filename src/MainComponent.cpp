@@ -731,6 +731,32 @@ public:
         {
             report (session.setLaunchQuantisation (static_cast<Session::LaunchQuantisation> (quantisation.getSelectedId() - 1))); refresh();
         };
+        for (auto* component : std::initializer_list<juce::Component*> { &globalScaleButton, &globalScaleRoot, &globalScaleMode })
+        {
+            addAndMakeVisible (*component);
+            component->setMouseClickGrabsKeyboardFocus (false);
+        }
+        globalScaleButton.setName ("Scale Mode");
+        globalScaleButton.setTooltip ("Use the scale for the selected clips, or for new clips when none are selected.");
+        globalScaleButton.setClickingTogglesState (true);
+        globalScaleButton.setColour (juce::TextButton::buttonOnColourId, themes::colour (0xffbf99ff));
+        globalScaleRoot.setName ("Current Scale Root");
+        globalScaleMode.setName ("Current Scale Name");
+        for (int root = 0; root < 12; ++root)
+            globalScaleRoot.addItem (midimonitor::noteName (60 + root).dropLastCharacters (1), root + 1);
+        for (int mode = 0; mode < Session::scaleModeCount; ++mode)
+            globalScaleMode.addItem (Session::scaleModeName (mode), mode + 1);
+        globalScaleRoot.setTextWhenNothingSelected ("*");
+        globalScaleMode.setTextWhenNothingSelected ("*");
+        globalScaleButton.onClick = [this] { editControlBarScale (&Session::ScaleSettings::enabled, globalScaleButton.getToggleState()); };
+        globalScaleRoot.onChange = [this]
+        {
+            if (const int id = globalScaleRoot.getSelectedId(); id > 0) editControlBarScale (&Session::ScaleSettings::root, id - 1);
+        };
+        globalScaleMode.onChange = [this]
+        {
+            if (const int id = globalScaleMode.getSelectedId(); id > 0) editControlBarScale (&Session::ScaleSettings::mode, id - 1);
+        };
         backToArrangement.setName ("Return to Arrangement");
         backToArrangement.setTooltip ("Release Session overrides so tracks play their arrangement again");
         backToArrangement.setColour (juce::TextButton::buttonOnColourId, orange);
@@ -13695,7 +13721,8 @@ private:
     Session::TimeSignature meterDragFrom;
     AutomatedField meterLabel; // Lit while the Arrangement has time signature changes.
     NudgeButton nudgeDown { false }, nudgeUp { true };
-    juce::ComboBox quantisation;
+    juce::ComboBox quantisation, globalScaleRoot, globalScaleMode;
+    juce::TextButton globalScaleButton { juce::String::charToString (0x266f) };
     ControlBarButton backToArrangement { "Return to Arrangement", BarIcon::returnToArrangement };
     juce::TextButton followActionsButton { "FA" };
     juce::Rectangle<int> meterBounds, cpuBounds;
@@ -16989,6 +17016,80 @@ private:
         if (value[0] < offset || value[1] < offset || value[2] < offset || value[1] - offset >= meter.numerator || value[2] - offset >= perBeat) return std::nullopt;
         return (value[0] - offset) * meter.beatsPerBar() + (value[1] - offset) * 4.0 / meter.denominator + (value[2] - offset) / 4.0;
     }
+    std::vector<const Session::ClipInfo*> controlBarScaleClips() const
+    {
+        if (showSession)
+        {
+            if (selectedSlots.size() > 1) return menuSlotClips();
+            if (const auto* slot = editedLauncherSlot()) return { &slot->clip };
+            return {};
+        }
+        std::vector<const Session::ClipInfo*> clips;
+        if (const auto* track = currentTrack(); track && juce::isPositiveAndBelow (selectedClip, (int) track->clips.size()))
+            clips.push_back (&track->clips[(size_t) selectedClip]);
+        const auto add = [&] (const juce::String& id)
+        {
+            if (const auto [t, c] = locateClip (id); t >= 0)
+            {
+                const auto* clip = &state.tracks[(size_t) t].clips[(size_t) c];
+                if (std::find (clips.begin(), clips.end(), clip) == clips.end()) clips.push_back (clip);
+            }
+        };
+        for (const auto& id : selectedClipIds) add (id);
+        if (currentMidiClip() != nullptr) for (const auto& id : extraMidiClipIds) add (id);
+        return clips;
+    }
+    bool canEditControlBarScale (const std::vector<const Session::ClipInfo*>& clips) const
+    {
+        return ! session.isExporting() && std::all_of (clips.begin(), clips.end(), [] (const auto* clip) { return clip->isMidi; });
+    }
+    void syncControlBarScale()
+    {
+        const auto clips = controlBarScaleClips();
+        const bool editable = canEditControlBarScale (clips);
+        const auto* foreground = currentMidiClip();
+        const auto scale = foreground && std::find (clips.begin(), clips.end(), foreground) != clips.end() ? foreground->scale
+                         : ! clips.empty() ? clips.front()->scale : session.currentScale();
+        // Following the foreground changes only the remembered scale for creating clips.
+        if (! clips.empty() && editable && session.currentScale() != scale) session.setCurrentScale (scale);
+        const auto all = [&] (auto member)
+        {
+            return std::all_of (clips.begin(), clips.end(), [&] (const auto* clip) { return clip->scale.*member == scale.*member; });
+        };
+        const bool uniformMode = all (&Session::ScaleSettings::enabled);
+        globalScaleButton.setToggleState (scale.enabled && uniformMode, juce::dontSendNotification);
+        globalScaleButton.setButtonText (uniformMode ? juce::String::charToString (0x266f) : juce::String ("*"));
+        globalScaleRoot.setSelectedId (all (&Session::ScaleSettings::root) ? scale.root + 1 : 0, juce::dontSendNotification);
+        globalScaleMode.setSelectedId (all (&Session::ScaleSettings::mode) ? scale.mode + 1 : 0, juce::dontSendNotification);
+        globalScaleButton.setEnabled (editable); globalScaleRoot.setEnabled (editable); globalScaleMode.setEnabled (editable);
+    }
+    template <typename Value>
+    void editControlBarScale (Value Session::ScaleSettings::*member, Value value)
+    {
+        const auto clips = controlBarScaleClips();
+        if (! canEditControlBarScale (clips)) return;
+        if (clips.empty())
+        {
+            auto scale = session.currentScale();
+            scale.*member = value;
+            session.setCurrentScale (scale);
+        }
+        else
+        {
+            if (clips.size() > 1) session.beginEditGesture ("Change selected clip scales");
+            auto result = juce::Result::ok();
+            for (const auto* clip : clips)
+            {
+                auto scale = clip->scale;
+                scale.*member = value;
+                result = session.setClipScale (clip->id, scale);
+                if (result.failed()) break;
+            }
+            if (clips.size() > 1) session.endEditGesture();
+            if (result.failed()) report (result);
+        }
+        refresh();
+    }
     void refresh()
     {
         const auto previous = state;
@@ -16996,8 +17097,6 @@ private:
         state = session.snapshot(); editGrid = session.editGrid();
         if (overview.isVisible() != (arrangementDisplayed() && state.arrangementOverview)) resized(); else if (overview.isVisible()) overview.sync();
         session.setSelectedTracks (selectedTrackIds());
-        // The clip in the foreground gives new MIDI clips their scale, as the reference's manual describes.
-        if (showPiano) if (const auto* shown = currentMidiClip()) session.setCurrentScale (shown->scale);
         std::erase_if (selectedSlots, [this] (const Session::SlotRef& ref)
         { return ! juce::isPositiveAndBelow (ref.track, (int) state.tracks.size()) || ! juce::isPositiveAndBelow (ref.scene, (int) state.scenes.size()); });
         if (selectedSlots.size() < 2) selectedSlots.clear();
@@ -17036,6 +17135,7 @@ private:
         captureButton.setEnabled (! state.recording && session.hasCapturedMidi());
         clickButton.setToggleState(state.metronome.enabled,juce::dontSendNotification);
         quantisation.setSelectedId ((int) state.launchQuantisation + 1, juce::dontSendNotification);
+        syncControlBarScale();
         {
             const bool overridden = std::any_of (state.tracks.begin(), state.tracks.end(), [] (const auto& track) { return track.launcherActive; });
             backToArrangement.setEnabled (overridden); backToArrangement.setToggleState (overridden, juce::dontSendNotification);
@@ -22429,6 +22529,13 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         check (currentMidiClip()->scale == Session::ScaleSettings { true, 2, 1 }, "the controls give the clip D minor");
         refresh();
         check (session.currentScale() == Session::ScaleSettings { true, 2, 1 }, "the clip in the foreground makes D minor the scale new clips take");
+        check (globalScaleButton.getToggleState() && globalScaleRoot.getText() == "D" && globalScaleMode.getText() == "Minor",
+               "the control bar reflects the clip editor's D minor");
+        globalScaleRoot.setSelectedId (7, juce::sendNotificationSync);
+        check (currentMidiClip()->scale == Session::ScaleSettings { true, 6, 1 } && root->getText() == "F#",
+               "changing the control bar root updates the selected clip and its open editor");
+        session.undo(); refresh();
+        check (globalScaleRoot.getSelectedId() == 3, "one undo restores the clip and the control bar");
         if (const auto* configured = std::getenv ("HALFTRACK_TEST_UI_SNAPSHOT_DIRECTORY"))
             if (const juce::File directory (juce::String::fromUTF8 (configured)); directory.createDirectory().wasOk())
             {
@@ -24627,7 +24734,14 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         const int lane = (int) state.tracks.size() - 1;
         selectTrack (lane); refresh();
         const auto trackId = currentTrack()->id;
+        check (controlBarScaleClips().empty(), "a new track has no selected clip for the controls");
+        const auto rememberedScale = session.currentScale();
+        globalScaleMode.setSelectedId (5, juce::sendNotificationSync);
+        check (session.currentScale().mode == 4, "the control bar can choose a scale without selecting a clip");
         check (session.addMidiClip (trackId, 0, 4).wasOk() && session.addMidiClip (trackId, 4, 4).wasOk(), "two MIDI clips side by side"); refresh();
+        check (currentTrack()->clips[0].scale.mode == 4 && currentTrack()->clips[1].scale.mode == 4,
+               "new MIDI clips inherit the scale set with no clip selected");
+        session.setCurrentScale (rememberedScale);
         const auto firstId = state.tracks[(size_t) lane].clips[0].id, secondId = state.tracks[(size_t) lane].clips[1].id;
         check (session.addMidiNote (firstId, 60, 0, 1, .8f).wasOk() && session.addMidiNote (secondId, 64, 1, 1, .8f).wasOk(), "a note in each clip"); refresh();
         showArrangementView(); refresh();
@@ -24760,6 +24874,25 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             refresh(); showSessionView(); selectLauncherSlot (lane, 0);
             selectedSlots = { { lane, 0 }, { lane, 1 } }; openPianoRoll(); refresh();
             check (currentMidiClip()->id == four.id && extraMidiClips().size() == 1 && extraMidiClips().front()->id == six.id, "selecting both shows the second with the first");
+            {
+                auto different = six.scale;
+                different.root = (four.scale.root + 2) % 12;
+                different.enabled = ! four.scale.enabled;
+                check (session.setClipScale (six.id, different).wasOk(), "give the selected Session clips different scale settings");
+                refresh();
+                check (globalScaleRoot.getSelectedId() == 0 && globalScaleRoot.getTextWhenNothingSelected() == "*"
+                       && globalScaleButton.getButtonText() == "*", "the control bar identifies mixed roots and activation");
+                const int mode = (four.scale.mode + 1) % Session::scaleModeCount;
+                globalScaleMode.setSelectedId (mode + 1, juce::sendNotificationSync);
+                auto first = four.scale, second = different;
+                first.mode = second.mode = mode;
+                check (currentMidiClip()->scale == first && extraMidiClips().front()->scale == second,
+                       "editing the mode changes both selected clips and preserves their different roots and activation");
+                session.undo(); refresh();
+                check (currentMidiClip()->scale == four.scale && extraMidiClips().front()->scale == different,
+                       "one undo restores the scale modes of both selected clips");
+                session.undo(); refresh();
+            }
             std::vector<double> beats;
             for (const auto& ghost : pianoRoll.ghostNotes (*extraMidiClips().front())) beats.push_back (ghost.beat);
             check (beats == std::vector<double> { 0, 6 } && std::abs (pianoRoll.sessionSpan() - 12) < 1e-9 && pianoRoll.shownSpan().second >= 12 - 1e-9,
