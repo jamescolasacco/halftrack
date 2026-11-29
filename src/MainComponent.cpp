@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "ArrangementMixerControls.h"
 #include "ValueControls.h"
 #include "Theme.h"
 #include "AudioClipEditor.h"
@@ -252,6 +253,11 @@ public:
         setColour (juce::AlertWindow::textColourId, ink);
     }
 
+    juce::Slider::SliderLayout getSliderLayout (juce::Slider& slider) override
+    {
+        if (auto* fader = dynamic_cast<ArrangementFader*> (&slider); fader && fader->inArrangement) return { fader->travel(), {} };
+        return LookAndFeel_V4::getSliderLayout (slider);
+    }
     juce::Font getTextButtonFont (juce::TextButton&, int height) override
     {
         return font (juce::jlimit (10.0f, 12.0f, height * 0.52f));
@@ -3196,6 +3202,7 @@ private:
                 pan.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
                 if (sections == &Session::Snapshot::arrangementMixerSections)
                 {
+                    gain.inArrangement = true;
                     gain.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
                     pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
                     gain.setPopupDisplayEnabled (true, true, nullptr); pan.setPopupDisplayEnabled (true, true, nullptr);
@@ -3204,7 +3211,7 @@ private:
             }
             else
             {
-                for (auto* control : { &gain, &pan })
+                for (auto* control : std::initializer_list<ValueSlider*> { &gain, &pan })
                 {
                     control->setSliderStyle (juce::Slider::LinearBar);
                     control->setTextBoxStyle (juce::Slider::TextBoxLeft, false, 48, 15);
@@ -3279,6 +3286,7 @@ private:
             showAutomationState (leftSplit, track.leftSplitAutomation, "Left Split Stereo: pans the left channel. Double-click for hard left.", "Left Split Stereo");
             showAutomationState (rightSplit, track.rightSplitAutomation, "Right Split Stereo: pans the right channel. Double-click for hard right.", "Right Split Stereo");
             leftSplit.setTitle (track.name + " left split stereo pan"); rightSplit.setTitle (track.name + " right split stereo pan");
+            gain.updateMeter (track.peakL, track.peakR, ! track.volumeAutomation.points.empty());
             showAutomationState (gain, track.volumeAutomation, "Track volume. Double-click to reset to 0 dB.", "Volume");
             gain.getProperties().set ("midiMapTarget", "mixer:" + track.id + ":volume"); pan.getProperties().set ("midiMapTarget", "mixer:" + track.id + ":pan");
             showAutomationState (pan, track.panAutomation, "Track pan. Double-click to center.", "Pan");
@@ -3497,9 +3505,10 @@ private:
             if (columnLayout)
             {
                 // Two-channel meter beside the fader, 0 dB to -60 dB, with the Mixer section.
+                if (gain.inArrangement) g.fillAll (themes::colour (owner.selectedTrack == index ? 0xff464646 : 0xff363636));
                 const auto meter = meterBounds();
                 if (gain.isVisible()) drawMeterScale (g, meter, getWidth());
-                for (int channel = 0; channel < 2 && gain.isVisible(); ++channel)
+                for (int channel = 0; channel < 2 && gain.isVisible() && ! gain.inArrangement; ++channel)
                 {
                     const auto bar = meter.withWidth (4).translated (channel * 6, 0);
                     const auto level = channel == 0 ? peakL : peakR;
@@ -3718,7 +3727,8 @@ private:
         juce::Label name;
         LinkIndicator link;
         juce::TextButton mute { "M" }, solo { "S" }, arm { "R" };
-        ValueSlider gain, pan, delay, leftSplit, rightSplit;
+        ArrangementFader gain;
+        ValueSlider pan, delay, leftSplit, rightSplit;
         juce::TextButton delayUnit { "ms" };
         bool delayInSamples = false;
         double delayRangeRate = 0;
@@ -6176,11 +6186,12 @@ private:
             addAndMakeVisible (cueVolume);
             if (! horizontal && sections == &Session::Snapshot::arrangementMixerSections)
             {
+                gain.inArrangement = true;
                 gain.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0); gain.setPopupDisplayEnabled (true, true, nullptr);
             }
             if (horizontal)
             {
-                for (auto* slider : { &gain, &cueVolume })
+                for (auto* slider : std::initializer_list<ValueSlider*> { &gain, &cueVolume })
                 {
                     slider->setSliderStyle (juce::Slider::LinearBar);
                     slider->setTextBoxStyle (juce::Slider::TextBoxLeft, false, 48, 15);
@@ -6216,6 +6227,7 @@ private:
             crossfader.setEnabled (! owner.session.isExporting());
             if (! gain.isMouseButtonDown()) gain.setValue (owner.state.masterGainDb, juce::dontSendNotification);
             gain.setEnabled (! owner.session.isExporting());
+            gain.updateMeter (owner.state.masterPeakL, owner.state.masterPeakR, ! owner.state.masterVolumeAutomation.points.empty());
             showAutomationState (gain, owner.state.masterVolumeAutomation, "Main output level. Double-click for 0 dB.", "Main volume");
             gain.getProperties().set ("midiMapTarget", "master");
             if (names != outputNames) { outputNames = names; output.clear (juce::dontSendNotification); for (int i = 0; i < names.size(); ++i) output.addItem (names[i], i + 1); }
@@ -6344,7 +6356,7 @@ private:
             }
             const juce::Rectangle<int> meter { 66, gain.getY() + 4, 10, juce::jmax (10, gain.getBottom() - 20 - gain.getY()) };
             if (gain.isVisible()) drawMeterScale (g, meter, getWidth());
-            for (int channel = 0; channel < 2 && gain.isVisible(); ++channel)
+            for (int channel = 0; channel < 2 && gain.isVisible() && ! gain.inArrangement; ++channel)
             {
                 const auto bar = meter.withWidth (4).translated (channel * 6, 0);
                 const auto level = channel == 0 ? peakL : peakR;
@@ -6370,7 +6382,8 @@ private:
         FoldButton fold;
         juce::StringArray sendIds;
         std::vector<std::unique_ptr<juce::TextButton>> sendSwitches;
-        ValueSlider gain, crossfader;
+        ArrangementFader gain;
+        ValueSlider crossfader;
         juce::ComboBox output, cueOutput; juce::StringArray outputNames, cueOutputNames;
         juce::TextButton soloCue { "Solo" };
         ValueSlider cueVolume;
@@ -29452,6 +29465,46 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                 check (bounds (*mainStrip, "Arrangement master volume", { 48, 178, 29, 112 }) && bounds (*mainStrip, "Cue Out", { 3, 66, 78, 15 })
                        && bounds (*mainStrip, "Main Out", { 3, 97, 78, 15 }) && bounds (*mainStrip, "Crossfader", { 3, 299, 78, 15 }),
                        "the Main output, cue, fader and crossfader use the installed mixer's geometry");
+                auto* fader = dynamic_cast<ArrangementFader*> (findNamed (*child, "Track volume"));
+                check (fader && fader->inArrangement, "the Arrangement fader shares the track's editable gain control");
+                const auto levelBefore = fader->getValue();
+                const std::array<std::pair<double, int>, 13> sampled {{
+                    { -70, 108 }, { -65, 106 }, { -60, 102 }, { -48, 90 }, { -36, 75 }, { -24, 55 }, { -18, 45 },
+                    { -12, 35 }, { -6, 24 }, { -3, 19 }, { 0, 14 }, { 3, 8 }, { 6, 3 }
+                }};
+                bool pointers = true;
+                for (const auto& [db, y] : sampled)
+                {
+                    fader->setValue (db, juce::dontSendNotification);
+                    const auto capture = fader->createComponentSnapshot (fader->getLocalBounds());
+                    pointers = pointers && juce::roundToInt (fader->getPositionOfValue (db)) == y
+                                        && capture.getPixelAt (9, y) == themes::colour (0xffb5b5b5);
+                }
+                check (pointers, "thirteen actual fader pointer positions agree with the generated original sets");
+                fader->setValue (0, juce::dontSendNotification); fader->updateMeter (0.5f, 0.01f, false);
+                const auto meter = fader->createComponentSnapshot (fader->getLocalBounds());
+                check (meter.getPixelAt (16, 14) == themes::colour (0xff868686) && meter.getPixelAt (20, 20) == themes::colour (0xff3e3e3e)
+                       && meter.getPixelAt (16, 60) == themes::colour (0xff75c580) && meter.getPixelAt (23, 60) == themes::colour (0xff181818)
+                       && meter.getPixelAt (23, 103) == themes::colour (0xff75c580), "left and right meter readings light separate channels around a fixed unity mark");
+                const auto parentPoint = arrangementMixer.getLocalPoint (fader, juce::Point<int> (20, 55));
+                check (arrangementMixer.getComponentAt (parentPoint) == fader, "the meter area routes pointer input to its fader");
+                if (width == 1097)
+                {
+                    const auto now = juce::Time::getCurrentTime();
+                    const auto pointer = [&] (int y, bool moved)
+                    {
+                        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), { 12.0f, (float) y },
+                            juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 1, 0, 0, 0, 0,
+                            fader, fader, now, { 12.0f, 14.0f }, now, 1, moved);
+                    };
+                    fader->mouseDown (pointer (14, false)); fader->mouseDrag (pointer (55, true)); fader->mouseUp (pointer (55, true));
+                    check (std::abs (session.snapshot().tracks[(size_t) audio].gainDb + 24) < .02f,
+                           "dragging from the native unity position to its -24 dB mark applies -24 dB to the real track");
+                    child->mouseDoubleClick (pointer (55, false).getEventRelativeTo (child));
+                    check (std::abs (session.snapshot().tracks[(size_t) audio].gainDb) < .02f, "double-click resets the native-shaped fader to unity");
+                }
+                fader->setValue (levelBefore, juce::sendNotificationSync); fader->updateMeter (0, 0, false);
+
                 if (const auto* path = std::getenv ("HALFTRACK_TEST_UI_SNAPSHOT_DIRECTORY"))
                     if (const juce::File dir (juce::String::fromUTF8 (path)); dir.createDirectory().wasOk())
                     {

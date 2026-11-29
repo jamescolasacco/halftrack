@@ -109,3 +109,16 @@ Within the 325-pixel strip below the title and divider, input, input channel, mo
 Halftrack docks the returns beside Main when its width permits, leaves the ordinary tracks scrollable and retains saved column widths. On a narrow mixer the returns join the scrollable columns. Larger track counts, group-strip sizing, peak hold and exact fader artwork still need paired verification. The current route menu combines destination and channel selection.
 
 The original Main channel carried the Pre/Post switches for the returns. The 28-by-15 switches began at (12,128) and (46,145) inside its strip. Each Halftrack switch follows a stable return track ID and updates its send mode through the same action as the timeline header. The narrow monitoring row uses a 15-pixel In button, 29-pixel Auto and 22-pixel Off with single-pixel gaps.
+
+
+## Arrangement fader and stereo meter
+
+The installed 12.2.1 Mac application opened three independently generated audio sets containing known gain and pan values. Four volume controls per set supplied twelve positions. The existing −65 dB fixture supplied a thirteenth. The reference control reported its actual gain through Accessibility at each setting. The following thumb center rows are logical pixels from the top of a 29-by-112 pixel control. Pixel rows are zero-based; the triangle crosses each row's center.
+
+| dB | −70 | −65 | −60 | −48 | −36 | −24 | −18 | −12 | −6 | −3 | 0 | +3 | +6 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Thumb row | 108 | 106 | 102 | 90 | 75 | 55 | 45 | 35 | 24 | 19 | 14 | 8 | 3 |
+
+The 13-pixel meter starts at x=14 and has two dark channel fields, a one-pixel separator at x=20 and a unity mark through both channels on row 14. The neutral thumb uses RGB (181,181,181). The idle channel field uses (24,24,24), its divider (62,62,62), and the unity mark (134,134,134). The 6 dB ticks alternate in brightness. The thumb remains inside the control at either extreme.
+
+The fader interpolates between measured display graduations. Its on-screen thumb and pointer input share the same mapping. Session still applies the recovered audio gain law when given the selected decibel value. The non-reference stereo test injects independent left/right peaks and checks which pixels light. The original captures were stopped. They do not measure illuminated meter colours, smoothing, overload hold, or the clear-on-click readout.
