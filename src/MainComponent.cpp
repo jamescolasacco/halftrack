@@ -712,6 +712,7 @@ public:
         setLookAndFeel (&theme);
         formats.registerBasicFormats();
         state = session.snapshot();
+        restoreArrangementViewport();
         envelope.xOfBeat = [this] (double beat) { return (float) ((secondsAt (beat) - viewStart) * pixelsPerSecond); };
         envelope.beatOfX = [this] (float x) { return beatsAt (juce::jmax (0.0, viewStart + x / pixelsPerSecond)); };
         // Breakpoints snap to a grid line near them, as the reference's do, with Snap Automation to Grid on.
@@ -1493,9 +1494,11 @@ public:
         overview.setVisible (arrangementVisible && state.arrangementOverview);
         if (overview.isVisible()) overview.setBounds (area.removeFromTop (Overview::height));
         ruler.setBounds (area.removeFromTop (rulerHeight + (meterLaneShown() ? meterLaneHeight : 0)));
+        const auto previousTimelineWidth = canvas.timelineWidth();
         viewport.setBounds (area);
         canvas.setSize (juce::jmax (1, viewport.getWidth() - 10), juce::jmax (area.getHeight(), lanesHeight));
         canvas.resized();
+        if (canvas.timelineWidth() != previousTimelineWidth) restoreArrangementViewport();
         ruler.resized(); // Place controls using the final timeline width after window resizing.
         updateScroll();
     }
@@ -2602,7 +2605,7 @@ private:
     }
     void optimizeWidth()
     {
-        if (optimizedWidth) { viewStart = optimizedWidth->first; pixelsPerSecond = optimizedWidth->second; optimizedWidth.reset(); updateScroll(); canvas.repaint(); ruler.repaint(); return; }
+        if (optimizedWidth) { const auto saved = *optimizedWidth; optimizedWidth.reset(); setView (saved.first, saved.second); return; }
         optimizedWidth = std::pair { viewStart, pixelsPerSecond };
         fitTimeline();
     }
@@ -5290,9 +5293,8 @@ private:
                 const auto [from, start, top] = *panFrom;
                 const auto now = e.getEventRelativeTo (&owner).position;
                 owner.pauseFollow();
-                owner.viewStart = juce::jmax (0.0, start - (now.x - from.x) / owner.pixelsPerSecond);
+                owner.scrollArrangementTo (start - (now.x - from.x) / owner.pixelsPerSecond);
                 owner.viewport.setViewPosition (owner.viewport.getViewPositionX(), juce::jmax (0, top - juce::roundToInt (now.y - from.y)));
-                owner.updateScroll(); owner.canvas.repaint(); owner.ruler.repaint();
                 return;
             }
             if (owner.envelopeKey.isEmpty() && (selectingTake || selecting || draggedClip >= 0) && ! e.mods.isPopupMenu() && e.mouseWasDraggedSinceMouseDown())
@@ -5676,8 +5678,8 @@ private:
             {
                 const auto delta = event.mods.isShiftDown() ? wheel.deltaY : wheel.deltaX;
                 owner.pauseFollow();
-                owner.viewStart = juce::jmax (0.0, owner.viewStart - delta * 300.0 / owner.pixelsPerSecond);
-                owner.updateScroll(); owner.ruler.repaint(); repaint(); return;
+                owner.scrollArrangementTo (owner.viewStart - delta * 300.0 / owner.pixelsPerSecond);
+                return;
             }
             juce::Component::mouseWheelMove (event, wheel);
         }
@@ -5703,12 +5705,12 @@ private:
             if (const auto pixels = alongTime ? speed (at.x < border ? at.x - border : at.x > width - border ? at.x - (width - border) : 0) * elapsed : 0.0; pixels != 0)
             {
                 const auto before = owner.viewStart;
-                owner.viewStart = juce::jmax (0.0, owner.viewStart + pixels / owner.pixelsPerSecond);
-                if (owner.viewStart != before)
+                const auto next = juce::jmax (0.0, before + pixels / owner.pixelsPerSecond);
+                if (next != before)
                 {
                     owner.pauseFollow();
-                    dragStartX -= (owner.viewStart - before) * owner.pixelsPerSecond;
-                    owner.updateScroll(); owner.ruler.repaint(); repaint();
+                    dragStartX -= (next - before) * owner.pixelsPerSecond;
+                    owner.scrollArrangementTo (next);
                 }
             }
             const auto y = owner.viewport.getLocalPoint (this, at).y, height = owner.viewport.getMaximumVisibleHeight();
@@ -5853,8 +5855,7 @@ private:
             owner.report (owner.session.navigateLocator (forward)); owner.refresh();
             const auto width = owner.canvas.timelineWidth()/owner.pixelsPerSecond;
             if (owner.state.position < owner.viewStart || owner.state.position > owner.viewStart+width)
-                owner.viewStart = juce::jmax (0.0,owner.state.position-width*.2);
-            owner.updateScroll(); owner.canvas.repaint(); repaint();
+                owner.scrollArrangementTo (owner.state.position - width * .2);
         }
         juce::Rectangle<float> locatorBounds (const Session::LocatorInfo& marker) const
         {
@@ -6327,12 +6328,25 @@ private:
         double pressSpan = 1, pressSeconds = 0, pressView = 0, pressZoom = 1;
     };
     Overview overview { *this };
-    // Sets the Arrangement's view: its start and zoom.
+    void restoreArrangementViewport()
+    {
+        const auto view = session.arrangementViewport();
+        viewStart = secondsAt (view.firstBeat);
+        if (canvas.timelineWidth() > 0)
+            pixelsPerSecond = canvas.timelineWidth() / (secondsAt (view.firstBeat + view.visibleBeats) - viewStart);
+    }
+    void scrollArrangementTo (double start)
+    {
+        viewStart = juce::jmax (0.0, start);
+        const auto firstBeat = beatsAt (viewStart);
+        if (canvas.timelineWidth() > 0)
+            session.setArrangementViewport ({ firstBeat, beatsAt (viewStart + canvas.timelineWidth() / pixelsPerSecond) - firstBeat });
+        updateScroll(); canvas.repaint(); ruler.repaint(); timeRuler.repaint(); overview.sync();
+    }
     void setView (double start, double zoomLevel)
     {
         pixelsPerSecond = juce::jlimit (3.0, 650.0, zoomLevel);
-        viewStart = juce::jmax (0.0, start);
-        updateScroll(); canvas.repaint(); ruler.repaint(); timeRuler.repaint(); overview.sync();
+        scrollArrangementTo (start);
     }
 
     // The Arrangement's time ruler, after the reference's: below the tracks, the time in minutes and
@@ -15636,7 +15650,7 @@ private:
         if (showSession) launcher.grabKeyboardFocus(); else canvas.grabKeyboardFocus();
     }
     juce::String selectedSceneId, selectedLauncherClipId;
-    double viewStart = 0, pixelsPerSecond = 35, recordingStart = 0;
+    double viewStart = 0, pixelsPerSecond = 1, recordingStart = 0;
 
     void applyMetronomeMenu (int item)
     {
@@ -17945,6 +17959,12 @@ private:
         const auto previous = state;
         const auto selectedId = currentTrack() != nullptr ? currentTrack()->id : juce::String();
         state = session.snapshot(); editGrid = session.editGrid();
+        if (previous.projectGeneration != state.projectGeneration)
+        {
+            zoomBack.reset(); optimizedWidth.reset();
+            restoreArrangementViewport();
+        }
+        else if (previous.tempoMap != state.tempoMap) restoreArrangementViewport();
         if (overview.isVisible() != (arrangementDisplayed() && state.arrangementOverview)) resized(); else if (overview.isVisible()) overview.sync();
         session.setSelectedTracks (selectedTrackIds());
         std::erase_if (selectedSlots, [this] (const Session::SlotRef& ref)
@@ -18359,8 +18379,8 @@ private:
 
     void resetView()
     {
-        selectedTrack = -1; selectedClip = -1; selectedLauncherClipId.clear(); selectedSceneId.clear(); viewStart = 0; showPiano = false; resized();
-        refresh(); fitTimeline();
+        selectedTrack = -1; selectedClip = -1; selectedLauncherClipId.clear(); selectedSceneId.clear(); showPiano = false;
+        refresh(); resized();
     }
     // Follow pages the view: once the playhead leaves the visible time, the view starts at the playhead.
     static double followedViewStart (double position, double viewStart, double visible)
@@ -18397,7 +18417,7 @@ private:
         if (showSession && ! secondOpen) return;
         const auto visible = canvas.timelineWidth() / pixelsPerSecond;
         const auto next = session.preferences().scrollFollow ? scrolledViewStart (state.position, visible) : followedViewStart (state.position, viewStart, visible);
-        if (next != viewStart) { viewStart = next; updateScroll(); canvas.repaint(); ruler.repaint(); }
+        if (next != viewStart) scrollArrangementTo (next);
     }
     // Z zooms to the time selection (or the selected clip); X returns to the view before it.
     std::optional<std::pair<double, double>> zoomBack;
@@ -18415,15 +18435,14 @@ private:
     bool zoomBackFromSelection()
     {
         if (! zoomBack) return false;
-        std::tie (viewStart, pixelsPerSecond) = *zoomBack; zoomBack.reset();
-        updateScroll(); canvas.repaint(); ruler.repaint(); return true;
+        const auto saved = *zoomBack; zoomBack.reset();
+        setView (saved.first, saved.second); return true;
     }
     void zoom (double factor)
     {
         const auto center = viewStart + canvas.timelineWidth() / pixelsPerSecond * 0.5;
-        pixelsPerSecond = juce::jlimit (3.0, 650.0, pixelsPerSecond * factor);
-        viewStart = juce::jmax (0.0, center - canvas.timelineWidth() / pixelsPerSecond * 0.5);
-        updateScroll(); canvas.repaint(); ruler.repaint();
+        const auto newZoom = juce::jlimit (3.0, 650.0, pixelsPerSecond * factor);
+        setView (center - canvas.timelineWidth() / newZoom * 0.5, newZoom);
     }
     void fitTimeline() { setView (0, canvas.timelineWidth() / juce::jmax (8.0 * 240.0 / state.tempo, state.duration * 1.08)); }
     void updateScroll()
@@ -18436,7 +18455,7 @@ private:
         gridReadout.repaint();
     }
     void scrollBarMoved (juce::ScrollBar*, double start) override
-    { pauseFollow(); viewStart = start; canvas.repaint(); ruler.repaint(); }
+    { pauseFollow(); scrollArrangementTo (start); }
 
     // The menu bar, in the reference's order (ALiveApp 0x1002b8b34; see the main menu contract). The
     // reference's Live menu is the application menu on a Mac, which holds About Halftrack and
@@ -22943,6 +22962,50 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         if (! condition) throw std::runtime_error (message.toStdString());
         std::cout << "PASS UI " << message << std::endl;
     };
+    {
+        check (std::abs (beatsAt (viewStart) - 17.5) < 1e-6
+               && std::abs (beatsAt (viewStart + canvas.timelineWidth() / pixelsPerSecond) - 81.5) < 1e-6,
+               "a project supplied at startup restores its saved ruler range");
+        check (session.newProject().wasOk(), "prepare a default Arrangement viewport"); resetView();
+        const auto originalBounds = getBounds();
+        for (const auto [width, tickBeat, tickX] : { std::tuple { 806, 16, 63 }, std::tuple { 376, 32, 58 } })
+        {
+            setSize (getWidth() + width - canvas.timelineWidth(), 900);
+            check (canvas.timelineWidth() == width && viewStart == 0
+                   && juce::roundToInt (secondsAt (tickBeat) * pixelsPerSecond) == tickX,
+                   "the opening ruler preserves the measured range at a timeline width of " + juce::String (width));
+            const auto rulerImage = ruler.createComponentSnapshot (ruler.getLocalBounds(), true);
+            const auto measured = width == 806 ? std::vector<int> { 0, 63, 125, 188, 250, 313, 376, 438, 501, 564, 626, 689, 751 }
+                                               : std::vector<int> { 0, 58, 117, 175, 233, 292, 350 };
+            const auto factory = width == 806 ? std::vector<int> { 0, 63, 126, 188, 251, 314, 377, 439, 502, 565, 628, 690, 753 } : measured;
+            bool ticksMatch = true;
+            for (size_t i = 0; i < measured.size(); ++i)
+            {
+                const int x = juce::roundToInt (secondsAt (double (i) * tickBeat) * pixelsPerSecond);
+                ticksMatch = ticksMatch && std::abs (x - measured[i]) <= 1 && std::abs (x - factory[i]) <= 1
+                             && rulerImage.getPixelAt (x, 14) == themes::colour (0xff5d5d5d);
+            }
+            check (ticksMatch && rulerImage.getPixelAt (tickX + 1, 14) != themes::colour (0xff5d5d5d),
+                   "the labeled ruler ticks land within one logical pixel of the reference");
+        }
+        setBounds (originalBounds);
+        setView (10, 32);
+        const auto savedView = session.arrangementViewport();
+        session.setTempo (90); refresh();
+        check (std::abs (beatsAt (viewStart) - 20) < 1e-6 && std::abs (pixelsPerSecond - 24) < 1e-6,
+               "tempo edits preserve the left and right beats");
+        juce::TemporaryFile project (".halftrack");
+        check (session.saveProject (project.getFile()).wasOk(), "save the custom Arrangement viewport");
+        check (session.newProject().wasOk(), "replace the zoomed project");
+        resetView();
+        check (viewStart == 0 && std::abs (beatsAt (canvas.timelineWidth() / pixelsPerSecond) - Session::ArrangementViewport {}.visibleBeats) < 1e-6,
+               "File New restores the opening range without fitting the short project");
+        openProject (project.getFile());
+        check (session.arrangementViewport() == savedView && std::abs (beatsAt (viewStart) - 20) < 1e-6
+               && std::abs (pixelsPerSecond - 24) < 1e-6, "File Open restores the saved range");
+        check (session.newProject().wasOk(), "clear the viewport fixture"); resetView();
+        project.getFile().getSiblingFile (project.getFile().getFileNameWithoutExtension() + " Assets").deleteRecursively();
+    }
     std::function<juce::Component* (juce::Component&, const juce::String&)> findNamed;
     findNamed = [&] (juce::Component& parent, const juce::String& name) -> juce::Component*
     {
@@ -29872,7 +29935,9 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                 const auto to = from + juce::Point<float> ((float) std::round (beats * 60 / state.tempo * pixelsPerSecond), 0);
                 canvas.mouseDown (edgeEvent (from, from, false)); canvas.mouseDrag (edgeEvent (to, from, true)); canvas.mouseUp (edgeEvent (to, from, true)); refresh();
             };
-            const auto beatTolerance = state.tempo / 60 / pixelsPerSecond * 1.5; // A pixel and a half.
+            const auto previousView = std::pair { viewStart, pixelsPerSecond };
+            setView (0, 48); // Keep the one-bar clip wide enough to expose both trim handles.
+            const auto beatTolerance = state.tempo / 60 / pixelsPerSecond * 1.5;
             dragEdge (true, 4);
             check (std::abs (loopClip().lengthBeats - 8) < beatTolerance && loopClip().loop == Session::ClipLoop { true, 1, 2 },
                    "dragging the right edge makes the clip longer, repeating its loop");
@@ -29884,6 +29949,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             for (int step = 0; step < 6; ++step) session.undo();
             selectTrack (0); selectedClip = 0; refresh();
             check ((int) state.tracks.size() == loopTrack, "six undo steps remove the loops' track");
+            setView (previousView.first, previousView.second);
         }
         {
             // A time selection's clipboard: Cmd+C copies it, Cmd+V pastes it at the insert marker
@@ -30430,7 +30496,8 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
     if(dialogs.back()!=nullptr)delete dialogs.back().getComponent();
 
     check(session.importAudio(audioFixture,0).wasOk(),"import direct fade gesture fixture");
-    showArrangementView();pixelsPerSecond=4000;viewStart=0;selectedTrack=0;selectedClip=0;refresh();
+    const auto setRangeTestZoom = [&] { pixelsPerSecond = 4000; scrollArrangementTo (0); }; // 10 ms per 40-pixel drag.
+    showArrangementView(); setRangeTestZoom(); selectedTrack=0;selectedClip=0;refresh();
     const auto fadeEvent = [&] (juce::Point<float> at,juce::Point<float> down,bool dragged=false)
     {
         const auto now=juce::Time::getCurrentTime();
@@ -30577,12 +30644,14 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
     // Set a grid small enough to expose snapping inside the bounded 100 ms source.
     session.setTempo(300);
     check(session.setAudioClipRange(rangeId,.02,.06,.01).wasOk(),"restore absolute range after tempo change");refresh();
+    setRangeTestZoom();
     // A fixed 1/16 grid: a quarter beat, 50 ms at 300 BPM.
     setGrid (sixteenths);
     rangeDrag(rangePoint(false),40,0);
     check(rangeIs(.05,.03,.04),"edge trim snaps to project grid unless the bypass modifier is held");session.undo();refresh();
     setGrid ({});
     session.setTempo(120);refresh();
+    setRangeTestZoom();
     // Drag the same identity through multiple owners within one gesture.
     selectedClip=0;refresh();
     auto movingClip=state.tracks[0].clips[0];const auto moveFrom=canvas.clipBarPoint(movingClip,0);
@@ -30611,7 +30680,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             "stale range and body gestures cannot edit a replacement clip");
     }
     check(session.newProject().wasOk()&&session.importAudio(audioFixture,0).wasOk()
-        &&session.importAudio(audioFixture,0,.03).wasOk(),"prepare overlapping clips for trim sorting");refresh();
+        &&session.importAudio(audioFixture,0,.03).wasOk(),"prepare overlapping clips for trim sorting");refresh(); setRangeTestZoom();
     const auto sortId=state.tracks[0].clips[0].id;
     check(session.setAudioClipRange(sortId,.02,.06,.01).wasOk(),"set sortable trim range");refresh();selectedTrack=0;selectedClip=0;
     rangeDrag(rangePoint(false),80,freeRange);
@@ -30827,7 +30896,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         setBounds (oldBounds);
     }
 
-    check(session.newProject().wasOk(),"prepare locator UI project");showArrangementView();pixelsPerSecond=100;viewStart=0;refresh();
+    check(session.newProject().wasOk(),"prepare locator UI project");showArrangementView();refresh();setView (0, 100);
     auto* addLocatorButton=dynamic_cast<juce::TextButton*>(findNamed(ruler,"Add locator at playhead"));
     auto* previousLocatorButton=dynamic_cast<juce::TextButton*>(findNamed(ruler,"Previous locator"));
     auto* nextLocatorButton=dynamic_cast<juce::TextButton*>(findNamed(ruler,"Next locator"));
@@ -30988,7 +31057,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
 
     check(session.newProject().wasOk()&&session.addMidiTrack("Move source").wasOk()
         &&session.addMidiTrack("Move target").wasOk()&&session.addMidiTrack("Further target").wasOk(),"prepare MIDI body-move UI tracks");
-    refresh();showArrangementView();viewStart=0;pixelsPerSecond=100;resized();
+    refresh();showArrangementView();resized();setView (0, 100);
     check(session.addMidiClip(state.tracks[2].id,2,4).wasOk(),"prepare MIDI body-move UI clip");refresh();
     const auto movingMidi=state.tracks[2].clips[0].id;
     check(session.addMidiNote(movingMidi,60,0,1,.7f).wasOk(),"prepare movable MIDI note");refresh();selectArrangementClip(movingMidi);
@@ -33765,6 +33834,7 @@ int MainComponent::runInteractionTests()
         auto port = juce::MidiInput::createNewDevice (portPrefix + " Out", &ignore);
         auto surfacePort = juce::MidiOutput::createNewDevice (portPrefix + " Surface"); // A control surface's input.
         Session session (false, makeFourOutputSyntheticTestDeviceType(), port != nullptr ? portPrefix : juce::String());
+        session.setArrangementViewport ({ 17.5, 64 });
         MainComponent component (session);
         component.impl->captureTestErrors = true;
         component.impl->runInteractionChecks (audioFixture.getFile());

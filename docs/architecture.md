@@ -6,6 +6,8 @@ One C++20 JUCE application runs on macOS, Windows, and Linux. Tracktion owns edi
 
 `MainComponent` consumes the message-thread-only `Session` facade. Snapshots are value copies for the UI. Position and audio-clip duration use seconds; MIDI note times use beats as specified below. IDs are persisted strings; array indexes are short-lived lookup conveniences, not persistent identity.
 
+The Session facade owns the Arrangement viewport as a first beat and a visible beat count. The UI converts those endpoints through the tempo map to draw, pan and zoom, and reprojects them when the timeline width changes. The project writer includes that view in saved copies without adding undo or dirty state on navigation. [Measured Arrangement opening range](research/timeline-navigation-contract.md#opening-range-and-window-resizing)
+
 The View menu, its keyboard shortcuts and the two detail-view selector arrows share the clip and device visibility state. Each panel opens independently. The hide/restore command remembers both panels, and a selected clip keeps its active editor while hidden. [Measured View commands](research/clip-view-contract.md#installed-mac-view-menu)
 
 The Arrangement canvas owns the common timeline boundary, track title and mixer columns. Horizontal and vertical track controls use the same Session gain, pan and routing operations. A short project leaves its spare viewport height above the returns and Main. The timeline Main header reuses the same master, cue and output bindings as both mixers. Its ruler aligns the locator, automation and envelope lock commands to the track title boundary. [Track dimensions](research/track-heights-contract.md#installed-mac-arrangement-headers)

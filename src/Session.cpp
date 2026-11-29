@@ -83,6 +83,7 @@ const juce::Identifier firstClipNameProperty { "halftrackFirstClipName" }, first
 const juce::Identifier mixerInOutProperty { "halftrackMixerInOut" }, mixerSendsProperty { "halftrackMixerSends" }, mixerReturnsProperty { "halftrackMixerReturns" }, mixerVolumeProperty { "halftrackMixerVolume" },
                        mixerTrackDelayProperty { "halftrackMixerTrackDelay" }, mixerCrossfaderProperty { "halftrackMixerCrossfader" }, mixerShownProperty { "halftrackMixerInSession" },
                        mixerVolumeHeightProperty { "halftrackMixerVolumeHeight" }, arrangementMixerVolumeHeightProperty { "halftrackArrangementMixerVolumeHeight" },
+                       arrangementFirstBeat { "halftrackArrangementFirstBeat" }, arrangementVisibleBeats { "halftrackArrangementVisibleBeats" },
                        arrangementOverviewProperty { "halftrackArrangementOverview" }, timeRulerFormatProperty { "halftrackTimeRulerFormat" },
                        snapAutomationProperty { "halftrackSnapAutomationToGrid" }, delayCompensationProperty { "halftrackDelayCompensation" }, arrangementInOutProperty { "halftrackArrangementInOut" },
                        arrangementVolumeProperty { "halftrackArrangementVolume" }, arrangementTrackOptionsProperty { "halftrackArrangementTrackOptions" },
@@ -8063,6 +8064,12 @@ struct Session::Impl
     }
     bool useDevices;
     uint64_t projectGeneration = 0;
+    ArrangementViewport arrangementView;
+    void saveArrangementView (juce::ValueTree& state) const
+    {
+        state.setProperty (arrangementFirstBeat, arrangementView.firstBeat, nullptr);
+        state.setProperty (arrangementVisibleBeats, arrangementView.visibleBeats, nullptr);
+    }
     bool explicitChanges = false, pristineNewDocument = false, exporting = false;
     double lastTap=-1;
     std::array<double,4> tapIntervals {};
@@ -8673,6 +8680,7 @@ Result Session::startProject (bool builtInDefaultSet)
     impl->audition.reset(); // Its states belong to the replaced Edit.
     impl->previewing.clear();
     impl->edit = std::make_unique<te::Edit> (std::move (options));
+    impl->arrangementView = {};
     ++impl->projectGeneration; impl->recentClipColours.clear(); impl->recordingClipColour.reset(); // The clip picker belongs to the project.
     impl->currentScale = {};
     impl->edit->getMasterVolumePlugin()->setVolumeDb (0);
@@ -8849,6 +8857,9 @@ Result Session::loadProject (const File& file)
     impl->audition.reset(); // Its states belong to the replaced Edit.
     stopNotePreviews();
     impl->edit = std::move (candidate);
+    const ArrangementViewport defaultView;
+    setArrangementViewport ({ impl->edit->state.getProperty (arrangementFirstBeat, defaultView.firstBeat),
+                              impl->edit->state.getProperty (arrangementVisibleBeats, defaultView.visibleBeats) });
     ++impl->projectGeneration; impl->recentClipColours.clear(); impl->recordingClipColour.reset(); // The clip picker belongs to the project.
     impl->currentScale = { static_cast<bool> (impl->edit->state.getProperty (currentScaleProperty, false)), static_cast<int> (impl->edit->state.getProperty (currentScaleRootProperty, 0)),
                            static_cast<int> (impl->edit->state.getProperty (currentScaleModeProperty, 0)) };
@@ -8954,6 +8965,7 @@ Result Session::writeRecovery (const File& destination)
     if (impl->projectFile != File()) document.setAttribute ("halftrackRecoveryOf", impl->projectFile.getFullPathName());
     auto recovered = impl->edit->state.createCopy();
     impl->saveCurrentScale (recovered);
+    impl->saveArrangementView (recovered);
     document.addChildElement (recovered.createXml().release());
     juce::TemporaryFile temp (destination);
     if (! document.writeTo (temp.getFile()) || ! temp.overwriteTargetFileWithTemporary()) return Result::fail ("Could not write the recovery copy.");
@@ -8967,7 +8979,9 @@ Result Session::saveDefaultSet (const File& destination)
     impl->edit->flushState();
     juce::XmlElement document ("HALFTRACK");
     document.setAttribute ("version", 1);
-    document.addChildElement (impl->edit->state.createCopy().createXml().release());
+    auto state = impl->edit->state.createCopy();
+    impl->saveArrangementView (state);
+    document.addChildElement (state.createXml().release());
     juce::TemporaryFile temp (destination);
     if (! document.writeTo (temp.getFile()) || ! temp.overwriteTargetFileWithTemporary()) return Result::fail ("Could not write the default set.");
     return Result::ok();
@@ -9780,6 +9794,7 @@ Result Session::writeProject (const File& destination, bool copy)
     impl->edit->flushState();
     auto state = impl->edit->state.createCopy();
     impl->saveCurrentScale (state);
+    impl->saveArrangementView (state);
     std::map<String, File> copied;
     std::vector<std::pair<te::Clip*, File>> sources;
     for (auto* t : te::getAudioTracks (*impl->edit))
@@ -17062,6 +17077,14 @@ void Session::setLockEnvelopes (bool locked)
 {
     auto next = impl->prefs; next.lockEnvelopes = locked;
     setPreferences (next);
+}
+Session::ArrangementViewport Session::arrangementViewport() const { return impl->arrangementView; }
+void Session::setArrangementViewport (ArrangementViewport view)
+{
+    const ArrangementViewport fallback;
+    if (! std::isfinite (view.firstBeat) || view.firstBeat < 0 || view.firstBeat > 1.0e9) view.firstBeat = fallback.firstBeat;
+    if (! std::isfinite (view.visibleBeats) || view.visibleBeats < 1.0e-6 || view.visibleBeats > 1.0e9) view.visibleBeats = fallback.visibleBeats;
+    impl->arrangementView = view;
 }
 bool Session::arrangementOverview() const { return impl->edit->state.getProperty (arrangementOverviewProperty, true); }
 void Session::setArrangementOverview (bool shown)

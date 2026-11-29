@@ -2,6 +2,12 @@
 
 The Arrangement and piano roll follow the playhead and zoom to selections, after the reference's Follow switch and zoom commands ([Arrangement View: Navigation](https://www.ableton.com/en/live-manual/12/arrangement-view/), consulted 2026-10-20). This is Halftrack's own interface behaviour; paging versus continuous scrolling is a simplest default, not a measurement.
 
+## Opening range and window resizing
+
+Two captures of one generated 120 BPM, 4/4 Set on macOS show the same musical range at different window sizes. The timeline begins at x319 in both. At 1710 points its visible width is 806 points. Bars 1, 5, 9 and 49 start at x319, 382, 444 and 1070. At 1280 points the visible width is 376 points. Bars 1, 9, 17 and 49 start at x319, 377, 436 and 669. The labels change from four-bar to eight-bar intervals. A second original instance opened a generated copy of the installed factory project. After switching its default Session view to Arrangement, the narrower ruler had the same tick positions. In the wider window its bars 5, 9 and 49 began at x382, 445 and 1072. A span of 205.75 quarter-note beats puts all 40 labeled ticks in the four captures within one logical pixel. Both projects have the same saved navigator zoom field and zero horizontal origin. The meaning of the native serialized zoom field for arbitrary Sets is unverified.
+
+Halftrack starts new and older projects at beat zero with this span. It stores the first beat and visible beat count on explicit saves, including project copies, recovery copies and templates. Zooming, scrolling and following playback update the view without creating undo steps or marking the song changed. Opening from the command line and from File restores the same range. Resizing the timeline or changing the tempo map keeps both musical endpoints. The existing Fit command remains an explicit navigation action. Its padding at other zooms and the horizontal spacing of intermediate bars through tempo ramps still need reference measurements.
+
 ## Behaviour
 
 - **Follow** (control bar button, Playback > Playback Options > Follow, Option+Shift+F as in the reference) is on by default. While playing, a playhead that leaves the visible time turns the view to the page that starts at the playhead.

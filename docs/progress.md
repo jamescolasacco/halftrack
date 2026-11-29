@@ -8,6 +8,10 @@ Edit shows visibility switches for all seven labels. The browser keeps saved cho
 
 Sounds lists saved native instrument, rack and scanned instrument plug-in presets. A generated Poly Synth preset was saved, found with a case-insensitive search and loaded from an audio track into a new MIDI track. The isolated Mac UI run passed 2,877 checks. Factory content and sound-tag filtering remain open.
 
+## Arrangement timeline scale
+
+The Arrangement UI contributor owns the opening ruler scale and, with the coordinator’s approval, the Session viewport properties, persistence paths and tests. New and older projects open at beat zero with 205.75 beats visible. Project saves, templates and recovery copies keep user zoom and scroll. The measured ruler matches all 40 sampled major tick positions within one logical pixel over two window widths in the generated audio project and the factory project. The original fit-command padding and tempo-ramp spacing remain unverified.
+
 ## File menu
 
 The coordinator owns the Set names in the native File menu. New, Open, Save, Save As, Recent, Backups and Save as Template follow the observed wording with Halftrack as the product name.
