@@ -1,5 +1,10 @@
 # Open questions and working defaults
 
+## Session clip drops into the blank track area
+
+The documented behavior includes the selected clips and source devices. Until the original is measured directly, Halftrack applies its usual move and copy modifiers, keeps scene offsets, and creates one normal track per source. New tracks use its saved-clip track settings. Track naming, mixer transfer and multi-source placement remain open. [Session clip behavior](research/session-clip-editing-contract.md#dropping-clips-after-the-tracks)
+
+
 - The supplied phase roadmap was superseded by the instruction to ignore phases. The preview has been delivered, and the latest instruction authorizes further research and implementation. No preview gate currently blocks work.
 - The newer scope excludes programmable patching, branded hardware and cloud work. Default: remove those targets from the active product scope.
 - A strict callback ban cannot be asserted for arbitrary external plug-ins or all upstream internals by inspecting our code alone. Default: enforce it for owned DSP, document engine thread boundaries, add executable offline checks, and keep whole-engine/dependency guarantees explicitly unverified.

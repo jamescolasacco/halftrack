@@ -1,5 +1,9 @@
 # Halftrack architecture
 
+## Session clip drops
+
+The grid calls `Session::dropSlotsOnNewTracks` with the selected slots, dragged slot, target scene and copy modifier. The engine checks the full selection before creating tracks, copies the source device state, and remaps each clip envelope and rack macro together with its destination devices. The command returns the anchor track’s new ID. It uses the existing undo manager, audio source references and project collection path. [Clip transfer behavior](research/session-clip-editing-contract.md#dropping-clips-after-the-tracks)
+
 ## Shared application
 
 One C++20 JUCE application runs on macOS, Windows, and Linux. Tracktion owns edit/playback state, graph scheduling, streaming, recording, and rendering. Halftrack owns commands, its interface, project envelope, and built-in DSP. This is an independent implementation with original assets.
