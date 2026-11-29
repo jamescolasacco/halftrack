@@ -11276,6 +11276,13 @@ Result Session::importAudioToSlot (const File& source, int trackIndex, int scene
     }
     impl->changed(); return Result::ok();
 }
+Result Session::validateSessionMidiFile (const File& file) const
+{
+    if (impl->exporting || impl->edit->getTransport().isRecording())
+        return Result::fail ("Stop recording or finish exporting before importing MIDI.");
+    std::vector<MidiFilePart> parts;
+    return readMidiFileParts (file, 0, *impl->edit, parts);
+}
 Result Session::importMidiFileToSlot (const File& file, int trackIndex, int sceneIndex, String& clipId)
 {
     if (impl->exporting) return Result::fail ("Finish or cancel the current export first.");

@@ -15507,7 +15507,11 @@ private:
         }
         const auto& item = deviceItems[(size_t) row];
         if (item.header || item.projectTemplate != juce::File()) return {};
-        if (item.libraryFile != juce::File()) return (isProject (item.libraryFile) ? "project:" : "clip:") + item.libraryFile.getFullPathName();
+        if (item.libraryFile != juce::File())
+        {
+            const auto prefix = isProject (item.libraryFile) ? "project:" : isLiveClip (item.libraryFile) ? "clip:" : "midifile:";
+            return prefix + item.libraryFile.getFullPathName();
+        }
         if (item.sample != juce::File()) return "sample:" + item.sample.getFullPathName();
         if (item.preset != juce::File()) return "preset:" + juce::String (item.kind) + ":" + item.preset.getFullPathName();
         if (item.pluginId.isNotEmpty()) return "plugin:" + item.pluginId;
@@ -15537,6 +15541,11 @@ private:
             for (int i = 0; i < (int) library.size(); ++i) if (library[(size_t) i].name == value) { DeviceRow row { value }; row.groove = i; return row; }
         }
         if (key.startsWith ("groovefile:")) { const juce::File file (value); if (file.existsAsFile()) { DeviceRow row { file.getFileNameWithoutExtension() }; row.grooveFile = file; return row; } }
+        if (key.startsWith ("midifile:"))
+        {
+            const juce::File file (value);
+            if (file.existsAsFile() && file.hasFileExtension ("mid;midi")) { DeviceRow row { file.getFileName() }; row.libraryFile = file; return row; }
+        }
         if (key.startsWith ("sample:")) { const juce::File file (value); if (file.existsAsFile()) { DeviceRow row { file.getFileName() }; row.sample = file; return row; } }
         if (key.startsWith ("plugin:"))
             for (const auto& type : session.knownPlugins().getTypes())
@@ -16393,6 +16402,9 @@ private:
             for (int i = 0; i < files.size(); ++i)
                 if (const auto scene = firstScene + i; scene < (int) state.tracks[(size_t) track].slots.size() && state.tracks[(size_t) track].slots[(size_t) scene].hasClip)
                 { report (juce::Result::fail ("A destination slot already contains a clip. Clear it before importing a replacement.")); return; }
+        if (files.size() > 1 || track < 0 || firstScene >= (int) state.scenes.size())
+            for (const auto& path : files)
+                if (const auto valid = session.validateSessionMidiFile (juce::File (path)); valid.failed()) { report (valid); return; }
         session.beginEditGesture ("Import Session clips");
         auto id = track >= 0 ? state.tracks[(size_t) track].id : juce::String();
         if (id.isEmpty())
@@ -22514,6 +22526,7 @@ private:
             for (const auto& item : deviceItems) if (item.projectTemplate != juce::File()) templates.insert (item.projectTemplate);
             using K = BrowserIndex::FileKind;
             for (const auto& [kind, type] : { std::pair { K::midiClip, BrowserContentType::midiClip },
+                                               std::pair { K::midiFile, BrowserContentType::midiFile },
                                                std::pair { K::sample, BrowserContentType::sample },
                                                std::pair { K::set, BrowserContentType::set } })
             {
@@ -22604,6 +22617,11 @@ private:
             else if (item.pluginId.isNotEmpty())
             {
                 g.drawRect (indent + 3, height / 2 - 5, 9, 11); g.drawHorizontalLine (height / 2 - 2, (float) indent + 1, (float) indent + 14); g.drawHorizontalLine (height / 2 + 3, (float) indent + 1, (float) indent + 14);
+            }
+            else if (item.libraryFile != juce::File() && item.libraryFile.hasFileExtension ("mid;midi"))
+            {
+                for (const auto& [x, y] : { std::pair { 3, 0 }, std::pair { 7, -3 }, std::pair { 5, 3 } })
+                    g.fillRect (indent + x, height / 2 + y, 4, 1);
             }
             else if (item.projectTemplate != juce::File() || item.libraryFile != juce::File())
             {
@@ -22750,6 +22768,14 @@ private:
             if (item.libraryFile != juce::File())
             {
                 if (isProject (item.libraryFile)) openProject (item.libraryFile);
+                else if (item.libraryFile.hasFileExtension ("mid;midi"))
+                {
+                    const auto* track = currentTrack();
+                    const int destination = track != nullptr && track->isMidi && ! track->isReturn ? selectedTrack : -1;
+                    const juce::StringArray paths { item.libraryFile.getFullPathName() };
+                    if (showSession) importLauncherMidiFiles (paths, destination, selectedSceneIndex());
+                    else importFiles (paths, destination, state.insertMarker);
+                }
                 else
                 {
                     juce::String loaded;
@@ -22847,10 +22873,9 @@ private:
             { report (collections.toggle (key, collection), "Added to " + collections.name (collection) + "."); updateBrowser(); resized(); }
             return;
         }
-        if (key.startsWith ("sample:"))
+        if (key.startsWith ("sample:") || key.startsWith ("midifile:"))
         {
-            // A sound imports where it lands, as a dropped file does.
-            filesDropped (juce::StringArray { key.fromFirstOccurrenceOf ("sample:", false, false) }, at.x, at.y);
+            filesDropped (juce::StringArray { key.fromFirstOccurrenceOf (":", false, false) }, at.x, at.y);
             return;
         }
         if (key.startsWith ("clip:")) { liveClipDropped (juce::File (key.fromFirstOccurrenceOf ("clip:", false, false)), at); return; }
@@ -24509,6 +24534,14 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             {
                 const auto sample = userLibrary.getChildFile ("Recorded.wav");
                 check (audioFixture.copyFileTo (sample), "a sample shares the library with the saved MIDI clip and Set");
+                const auto midiFile = userLibrary.getChildFile ("Phrase.MID");
+                const auto invalidMidiFile = userLibrary.getChildFile ("Broken.midi");
+                const auto fixtureClip = state.tracks[(size_t) riff].clips[0].id;
+                check (session.addMidiNote (fixtureClip, 64, 0, 1, .8f).wasOk()
+                           && session.exportMidiClip (fixtureClip, midiFile).wasOk()
+                           && invalidMidiFile.replaceWithText ("incomplete MIDI file"),
+                       "write a real MIDI file and a malformed neighbor in the library");
+                session.undo(); refresh();
                 const auto nestedSample = userLibrary.getChildFile ("Nested/Inside.wav");
                 const auto starter = userLibrary.getChildFile ("Templates/Starter.halftrack");
                 check (nestedSample.getParentDirectory().createDirectory().wasOk() && audioFixture.copyFileTo (nestedSample)
@@ -24570,8 +24603,29 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                        "hiding Filter View preserves the active filter");
                 filterToggle.setToggleState (true, juce::dontSendNotification); filterToggle.onClick();
                 chooseContentTag (BrowserContentType::midiClip, false);
+                const auto midiFileKey = "midifile:" + midiFile.getFullPathName();
+                chooseContentTag (BrowserContentType::midiFile, false);
+                const int midiFileRow = findKey (midiFileKey);
+                check (midiFileRow >= 0 && findKey (clipKey) < 0 && findKey (sampleKey) < 0 && collectionRow (midiFileKey).has_value(),
+                       "the MIDI File filter exposes an actual standard file independently of saved MIDI clips and samples");
+                juce::SparseSet<int> midiRows; midiRows.addRange ({ midiFileRow, midiFileRow + 1 });
+                check (getDragSourceDescription (midiRows).toString() == juce::String (browserDragPrefix) + midiFileKey,
+                       "dragging a sorted MIDI file preserves its path and kind");
                 selectTrack (riff); refresh();
                 const auto before = state.tracks[(size_t) riff].clips.size();
+                browserList.selectRow (midiFileRow);
+                check (browserList.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)), "Return opens a standard MIDI file from the browser");
+                refresh();
+                check (state.tracks[(size_t) riff].clips.size() == before + 1
+                       && std::any_of (state.tracks[(size_t) riff].clips.begin(), state.tracks[(size_t) riff].clips.end(), [] (const auto& clip)
+                                      { return std::any_of (clip.notes.begin(), clip.notes.end(), [] (const auto& n) { return n.pitch == 64; }); }),
+                       "an imported standard MIDI file yields editable notes in the selected Arrangement track");
+                session.undo(); refresh();
+                const auto originalTracks = state.tracks.size(), originalHistory = session.undoSteps().size();
+                importLauncherMidiFiles ({ invalidMidiFile.getFullPathName() }, -1, 0);
+                check (state.tracks.size() == originalTracks && session.undoSteps().size() == originalHistory,
+                       "an invalid MIDI file dropped beside Session tracks leaves the project and undo history untouched");
+                chooseContentTag (BrowserContentType::midiClip, false);
                 const int clipRow = findKey (clipKey);
                 check (clipRow >= 0, "the filtered MIDI clip remains available for loading");
                 browserList.selectRow (clipRow);

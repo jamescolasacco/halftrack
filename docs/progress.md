@@ -3272,3 +3272,5 @@ The Session UI contributor owns the separate All-browser result presentation and
 The integration contributor owns the measured Play and Session Record glyphs and the tests that exercise their native paint methods.
 
 The README and feature ledger now describe the current target for the entire desktop interface. The opening-window measurements cover the factory Session state at a fixed size and display scale.
+
+The integration contributor owns the All browser's Standard MIDI File filter, index and import tests, coordinating the read-only Session validation used before creating tracks or scenes for a file.
