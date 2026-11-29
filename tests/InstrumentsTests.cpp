@@ -901,6 +901,28 @@ void capturedFilter24()
     check (words.size() == 39096 && juce::SHA256 (words.data(), words.size() * sizeof (words[0])).toHexString()
                == "0df22efd5e9bca2d78a21ba0029da47c748b12182b9891390679f4f2ade7d61a",
            "the Mac coefficient calculation and both filter sections match all 39,096 original samples");
+
+    words.clear();
+    for (float sr : { 8000.f, 32000.f, 44100.f, 48000.f, 96000.f, 192000.f })
+    {
+        LowPass filter;
+        const auto coefficients = Coefficients::from (sr, 833.7823486f, 3.5621593f);
+        unsigned sample = 0;
+        for (int frames : { 1, 7, 8, 9, 16, 24, 31, 44, 45, 48, 64, 113, 128, 255, 256, 398, 511, 512, 1024 })
+        {
+            const int width = controlBlockWidth (frames, sr);
+            for (int start = 0; start < frames; start += width)
+            {
+                const int length = std::min (width, frames - start);
+                for (int i = 0; i < length; ++i)
+                    words.push_back (std::bit_cast<std::uint32_t> (
+                        filter.next (input (sample++), coefficients, arithmeticForFrame (i, length))));
+            }
+        }
+    }
+    check (words.size() == 20964 && juce::SHA256 (words.data(), words.size() * sizeof (words[0])).toHexString()
+               == "d4e07445a95934753e5a80e1fefc44690903c43909f2da6786b53660c1eebc62",
+           "20,964 samples match the complete filter graph across 19 block sizes and six sample rates");
    #endif
     namespace poly = instruments::poly;
     auto patch = pureSine();
