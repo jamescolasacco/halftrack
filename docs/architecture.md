@@ -1094,3 +1094,5 @@ The Help panel keeps its close, history and index controls fixed while its lesso
 The macOS screenshot comparison utility normalizes both captures into the same eight-bit Display P3 representation and rejects mismatched dimensions. It accepts physical-pixel regions and reports exact matches per region. It is a development tool separate from the application.
 
 The All browser uses a fixed Name header and a flat list of catalog rows. With no query or Content filters, it sorts devices first, followed by files, alphabetically within each group. Searching and filtering sort matching names together. Activating the Name column toggles ascending or descending order and retains the selected result. The model retains identity keys for selection, history, activation and drag operations. Other category lists keep their own groups. [Result ordering and geometry](research/browser-places-contract.md#all-results-in-the-factory-browser)
+
+The primary and secondary transport controls use the same button painter. The Play and Session Record marks scale around the centre of their 19-point interactive areas.

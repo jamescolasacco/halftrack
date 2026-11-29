@@ -104,3 +104,7 @@ To repeat on a Mac using your own paired images, build the comparator and pass r
 swiftc -O scripts/compare_ui_captures.swift -o /tmp/halftrack-compare-ui
 /tmp/halftrack-compare-ui original.png candidate.png content 0 56 3420 2054 session 638 122 2194 1520 devices 484 1658 2348 380
 ```
+
+## Transport symbols
+
+In the idle 19-point transport controls, the original Play mark has a 13-point horizontal extent and stands 15 points high. Its left edge is 3 points inside the control. Session Record has a 9-point outer diameter and a 7-point inner diameter. These measurements come from the separately captured 2× factory window. Halftrack draws both from geometric primitives.

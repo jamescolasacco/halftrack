@@ -475,11 +475,11 @@ public:
         const auto r = getLocalBounds().toFloat().withSizeKeepingCentre (13.f, 13.f);
         const bool on = getToggleState();
         g.setColour (on ? (kind == play ? green : red) : themes::colour (0xffb5b5b5));
-        if (kind == sessionRecord) { g.drawEllipse (r.reduced (2.25f), 1.f); return; }
+        if (kind == sessionRecord) { g.drawEllipse (r.reduced (2.5f), 1.f); return; }
         if (kind == play)
         {
             juce::Path path;
-            path.addTriangle (r.getX() + 1, r.getY() - 1, r.getX() + 1, r.getBottom() + 1, r.getRight(), r.getCentreY());
+            path.addTriangle (r.getX(), r.getY() - 1, r.getX(), r.getBottom() + 1, r.getRight(), r.getCentreY());
             g.fillPath (path);
         }
         else if (kind == stop) g.fillRect (r);
@@ -23358,6 +23358,29 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         if (! condition) throw std::runtime_error (message.toStdString());
         std::cout << "PASS UI " << message << std::endl;
     };
+    {
+        const auto face = themes::colour (0xff363636);
+        const auto ink = themes::colour (0xffb5b5b5);
+        const auto paintIdle = [] (TransportButton::Kind kind)
+        {
+            TransportButton button (kind);
+            button.setSize (19, 19);
+            juce::Image image (juce::Image::RGB, 38, 38, true);
+            juce::Graphics g (image);
+            g.fillAll (themes::colour (0xff2a2a2a));
+            g.addTransform (juce::AffineTransform::scale (2.0f));
+            button.paintButton (g, false, false);
+            return image;
+        };
+        const auto play = paintIdle (TransportButton::play);
+        check (play.getPixelAt (6, 12) == ink && play.getPixelAt (5, 12) != ink
+               && play.getPixelAt (24, 18) == ink && play.getPixelAt (24, 8) != ink,
+               "Play draws its fifteen-point triangle from the measured left edge");
+        const auto ring = paintIdle (TransportButton::sessionRecord);
+        check (ring.getPixelAt (18, 9) == face && ring.getPixelAt (18, 11) == ink
+               && ring.getPixelAt (18, 18) == face,
+               "Session Record draws a nine-point outer ring with an open centre");
+    }
     {
         check (std::abs (beatsAt (viewStart) - 17.5) < 1e-6
                && std::abs (beatsAt (viewStart + canvas.timelineWidth() / pixelsPerSecond) - 81.5) < 1e-6,
