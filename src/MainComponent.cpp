@@ -320,7 +320,7 @@ public:
 
     juce::Slider::SliderLayout getSliderLayout (juce::Slider& slider) override
     {
-        if (auto* fader = dynamic_cast<ArrangementFader*> (&slider); fader && fader->inArrangement) return { fader->travel(), {} };
+        if (auto* fader = dynamic_cast<ArrangementFader*> (&slider); fader && fader->useMeterFader) return { fader->travel(), {} };
         return LookAndFeel_V4::getSliderLayout (slider);
     }
     juce::Font getTextButtonFont (juce::TextButton&, int height) override
@@ -3514,16 +3514,13 @@ private:
             }
             if (columnLayout)
             {
-                gain.setSliderStyle (juce::Slider::LinearVertical); gain.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 54, 16);
-                pan.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag); pan.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 42, 15);
+                gain.setSliderStyle (juce::Slider::LinearVertical);
+                pan.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
                 pan.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
-                if (sections == &Session::Snapshot::arrangementMixerSections)
-                {
-                    gain.inArrangement = true; pan.face = ArrangementKnob::Face::pan;
-                    gain.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-                    pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-                    gain.setPopupDisplayEnabled (true, true, nullptr); pan.setPopupDisplayEnabled (true, true, nullptr);
-                }
+                gain.useMeterFader = true; pan.face = ArrangementKnob::Face::pan;
+                gain.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+                pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+                gain.setPopupDisplayEnabled (true, true, nullptr); pan.setPopupDisplayEnabled (true, true, nullptr);
                 name.setVisible (false); // The column title bar names the track.
             }
             else
@@ -3824,18 +3821,8 @@ private:
             if (columnLayout)
             {
                 // Two-channel meter beside the fader, 0 dB to -60 dB, with the Mixer section.
-                if (gain.inArrangement) g.fillAll (themes::colour (owner.selectedTrack == index ? 0xff464646 : 0xff363636));
-                const auto meter = meterBounds();
-                if (gain.isVisible()) drawMeterScale (g, meter, getWidth());
-                for (int channel = 0; channel < 2 && gain.isVisible() && ! gain.inArrangement; ++channel)
-                {
-                    const auto bar = meter.withWidth (4).translated (channel * 6, 0);
-                    const auto level = channel == 0 ? peakL : peakR;
-                    const auto fraction = juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (level, -60.0f) + 60.0f) / 60.0f);
-                    g.setColour (themes::colour (0xff181818)); g.fillRect (bar);
-                    const auto lit = bar.withTop (bar.getBottom() - juce::roundToInt (bar.getHeight() * fraction));
-                    g.setColour (level >= 1.0f ? red : green); g.fillRect (lit);
-                }
+                g.fillAll (themes::colour (owner.selectedTrack == index ? 0xff464646 : 0xff363636));
+                if (gain.isVisible()) drawMeterScale (g, meterBounds(), getWidth());
                 if (sections == &Session::Snapshot::arrangementMixerSections)
                 {
                     const auto layout = owner.arrangementStripLayout();
@@ -3857,6 +3844,16 @@ private:
                                     3, layout.mixTop() + 6, 37, 15, juce::Justification::centred);
                     }
                     return;
+                }
+                if ((owner.state.*sections).inOut)
+                {
+                    g.setColour (ink); g.setFont (font (9.5f));
+                    if (! returnTrack)
+                    {
+                        g.drawText (midi ? "MIDI From" : "Audio From", 3, 0, getWidth() - 6, 9, juce::Justification::centredLeft);
+                        g.drawText ("Monitor", 3, 40, getWidth() - 6, 11, juce::Justification::centredLeft);
+                    }
+                    g.drawText (midiTo ? "MIDI To" : "Audio To", 3, 66, getWidth() - 6, 11, juce::Justification::centredLeft);
                 }
                 if (returnTrack && sendMode.isVisible()) { g.setColour (muted); g.setFont (font (9.0f)); g.drawText ("SEND INPUT", 6, 27, getWidth() - 12, 16, juce::Justification::centred); }
                 g.setColour (muted); g.setFont (font (9.0f, true));
@@ -3921,31 +3918,36 @@ private:
                 // crossfader assignment above the Mixer's activator / solo / arm.
                 const auto& shown = owner.state.*sections;
                 name.setBounds (6, 2, getWidth() - 12, 18);
-                input.setBounds (5, 4, getWidth() - 10, 19); inputDetail.setBounds (5, 25, getWidth() - 10, 19);
-                monitor.setBounds (5, 46, getWidth() - 10, 19); output.setBounds (5, 67, getWidth() - 10, 19);
-                sendMode.setBounds (5, 4, getWidth() - 10, 19);
+                const int width = getWidth();
+                input.setBounds (3, 9, width - 6, 15); inputDetail.setBounds (3, 25, width - 6, 15);
+                monitor.setBounds (3, 51, width - 6, 15); output.setBounds (3, 77, width - 6, 15);
+                sendMode.setBounds (3, 9, width - 6, 15);
                 int top = shown.inOut ? inOutHeight : 4;
                 for (size_t i = 0; i < sends.size(); ++i)
                     sends[i]->setBounds (8 + (int) (i % 3) * 36, top + (int) (i / 3) * 40, 34, 28);
                 if (shown.sends) top += sendOffset();
+
                 int bottom = getHeight();
-                const int buttons = getHeight() - 28, w = (getWidth() - 14) / 3;
-                mute.setBounds (5, buttons, w, 22); solo.setBounds (7 + w, buttons, w, 22); arm.setBounds (9 + 2 * w, buttons, w, 22);
-                if (shown.mixer) bottom -= 28;
                 if (sideA != nullptr)
                 {
-                    const int half = (getWidth() - 12) / 2;
+                    const int half = (width - 12) / 2;
                     sideA->setBounds (5, bottom - 24, half, 20); sideB->setBounds (7 + half, bottom - 24, half, 20);
                 }
                 if (shown.crossfader) bottom -= 24;
-                delay.setBounds (5, bottom - 22, getWidth() - 38, 19); delayUnit.setBounds (getWidth() - 31, bottom - 22, 26, 19);
+                delay.setBounds (5, bottom - 22, width - 38, 19); delayUnit.setBounds (width - 31, bottom - 22, 26, 19);
                 if (shown.trackDelay) bottom -= 22;
-                pan.setBounds ((getWidth() - 46) / 2, top + 2, 46, 50);
+                const int controlsX = juce::jmax (1, (width - 69) / 2);
+                mute.setBounds (controlsX, bottom - 62, 25, 25);
+                solo.setBounds (controlsX, bottom - 35, 25, 15);
+                arm.setBounds (controlsX, bottom - 18, 25, 15);
+                const int scaleTop = bottom - 114 - shown.extraVolumeHeight;
+                pan.setBounds (controlsX - 1, scaleTop + 18, 27, 33);
                 // The split pans stack Left over Right, labelled when the strip is wide enough.
                 const int labels = getWidth() >= 93 ? 14 : 0;
                 leftLabel.setBounds (5, top + 8, labels, 16); rightLabel.setBounds (5, top + 27, labels, 16);
                 leftSplit.setBounds (5 + labels, top + 8, getWidth() - 10 - labels, 16); rightSplit.setBounds (5 + labels, top + 27, getWidth() - 10 - labels, 16);
-                gain.setBounds (6, top + 58, 54, juce::jmax (20, bottom - 4 - (top + 58)));
+                const int scaleX = juce::jmax (controlsX + 26, width / 2 - 2);
+                gain.setBounds (scaleX, scaleTop, juce::jmin (43, width - scaleX - 2), juce::jmax (15, bottom - 2 - scaleTop));
                 return;
             }
             const int mixerX = getWidth() - arrangementMixerWidth;
@@ -4083,7 +4085,7 @@ private:
         {
             if (columnLayout && sections == &Session::Snapshot::arrangementMixerSections)
                 return { getWidth() - 13, gain.getY() + 2, 10, juce::jmax (4, gain.getHeight() - 4) };
-            return { 66, gain.getY() + 4, 10, juce::jmax (10, gain.getBottom() - 20 - gain.getY()) };
+            return { gain.getRight() - 15, gain.getY() + 2, 13, juce::jmax (1, gain.getHeight() - 4) };
         }
         ChildMouseEvents childMouse { *this };
     public:
@@ -6517,7 +6519,7 @@ private:
             addAndMakeVisible (cueVolume);
             if (! horizontal && sections == &Session::Snapshot::arrangementMixerSections)
             {
-                gain.inArrangement = true; cueVolume.face = ArrangementKnob::Face::cue;
+                gain.useMeterFader = true; cueVolume.face = ArrangementKnob::Face::cue;
                 gain.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0); gain.setPopupDisplayEnabled (true, true, nullptr);
             }
             if (horizontal)
@@ -6687,7 +6689,7 @@ private:
             }
             const juce::Rectangle<int> meter { 66, gain.getY() + 4, 10, juce::jmax (10, gain.getBottom() - 20 - gain.getY()) };
             if (gain.isVisible()) drawMeterScale (g, meter, getWidth());
-            for (int channel = 0; channel < 2 && gain.isVisible() && ! gain.inArrangement; ++channel)
+            for (int channel = 0; channel < 2 && gain.isVisible() && ! gain.useMeterFader; ++channel)
             {
                 const auto bar = meter.withWidth (4).translated (channel * 6, 0);
                 const auto level = channel == 0 ? peakL : peakR;
@@ -30883,7 +30885,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                        && bounds (*mainStrip, "Main Out", { 3, 97, 78, 15 }) && bounds (*mainStrip, "Crossfader", { 3, 299, 78, 15 }),
                        "the Main output, cue, fader and crossfader use the installed mixer's geometry");
                 auto* fader = dynamic_cast<ArrangementFader*> (findNamed (*child, "Track volume"));
-                check (fader && fader->inArrangement, "the Arrangement fader shares the track's editable gain control");
+                check (fader && fader->useMeterFader, "the Arrangement fader shares the track's editable gain control");
                 const auto levelBefore = fader->getValue();
                 const std::array<std::pair<double, int>, 13> sampled {{
                     { -70, 108 }, { -65, 106 }, { -60, 102 }, { -48, 90 }, { -36, 75 }, { -24, 55 }, { -18, 45 },
@@ -33551,6 +33553,26 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                        "factory slot and track hit tests agree at x=" + juce::String (x));
             }
             check (LauncherGrid::sceneWidth == 103, "the factory Main column is 103 points wide");
+        }
+        {
+            TrackRow* strip = nullptr;
+            for (auto* pane : launcher.getChildren())
+                for (auto* component : pane->getChildren())
+                    if (auto* row = dynamic_cast<TrackRow*> (component); row && row->getTrackId() == state.tracks[2].id)
+                        strip = row;
+            const auto matches = [&] (const char* name, juce::Rectangle<int> rect)
+            {
+                const auto* control = strip ? findNamed (*strip, name) : nullptr;
+                return control && control->getBounds() == rect;
+            };
+            check (strip && strip->getWidth() == 93 && strip->getHeight() == 288
+                   && matches ("Track audio input", { 3, 9, 87, 15 }) && matches ("Track monitoring", { 3, 51, 87, 15 })
+                   && matches ("Track output", { 3, 77, 87, 15 }),
+                   "factory Session audio routing occupies the three measured selector rows");
+            check (matches ("Track pan", { 11, 192, 27, 33 }) && matches ("Track volume", { 44, 174, 43, 112 })
+                   && matches ("Track activator", { 12, 226, 25, 25 }) && matches ("Track solo", { 12, 253, 25, 15 })
+                   && matches ("Record arm", { 12, 270, 25, 15 }),
+                   "factory Session places the actual pan, volume, numbered activator, solo and record controls on their measured targets");
         }
         {
             const auto project = library.getChildFile ("remember-workspace.halftrack");

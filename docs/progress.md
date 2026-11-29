@@ -3212,3 +3212,5 @@ The transport contributor owns the two-window sample-rate display and its click 
 
 The integration owner is correcting the Browser parent-folder button’s spoken title after the native accessibility pass exercised the factory workspace.
 The Session editor contributor owns right docking, horizontal scroll and native drop targets. In the combined factory window, all seven channel origins and widths matched the measured reference. Native UI tests exercise audio dropped into the open space at the indicated scene, onto a return and onto Main. A dense track list scrolls beside pinned returns. With less room, returns join the scrolling tracks and Main stays visible. [Factory Session columns and limits](research/mixer-sections-contract.md#factory-session-columns)
+
+The integration contributor owns the vertical Session routing and mixer control geometry and native comparison for ordinary tracks. Horizontal docking and clip drop behavior remain owned by the Session grid contributor.
