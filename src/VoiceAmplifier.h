@@ -80,4 +80,23 @@ inline Stereo apply (float input, float envelope, float envelopeDepth, Stereo ga
     const float sample = input * amplitude;
     return { sample * gains.left, sample * gains.right };
 }
+
+// The graph feeds its stereo output at quarter level and restores that gain
+// after shaping. Its full four-frame groups round the slope product before
+// adding the offset. The final one to three frames use a fused multiply-add.
+inline float hostOutputSample (float input, bool scalarTail = false) noexcept
+{
+    const float magnitude = std::abs (input * 0.25f);
+    if (! (static_cast<double> (magnitude) > 1.0e-9))
+        return 0.0f;
+    if (static_cast<double> (magnitude) <= 0.7)
+        return input;
+
+    constexpr auto slope = std::bit_cast<float> (std::uint32_t { 0x3f8e38e4 });
+    constexpr auto offset = std::bit_cast<float> (std::uint32_t { 0x3e638e38 });
+    const float knee = scalarTail ? std::fma (magnitude, slope, offset)
+                                  : std::fma (magnitude, slope, 0.0f) + offset;
+    const float cube = (knee * knee) * knee;
+    return std::copysign (4.0f * (1.0f - 0.3f / cube), input);
+}
 }

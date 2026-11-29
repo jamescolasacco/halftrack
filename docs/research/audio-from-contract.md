@@ -37,6 +37,8 @@ As the reference's (its manual, section 17.4), an audio track's Audio From offer
 - **Its own output.** As the manual says the recording track's own output is suppressed during resampling, a track whose Resampling input records or monitors (armed with Auto monitoring, or In) plays nothing, so it is not in what it records and the main output does not feed back into it.
   - The reference's manual says this of recording; Halftrack also silences the track while it only monitors, which keeps an armed track from feeding back. Whether the reference plays an armed resampling track's clips is not known.
 
+The compiled mute state depends on the armed destination even with monitoring Off. A change in arm state now requests a graph rebuild as part of the existing input-change dispatch. The regression first plays the disarmed track, then arms, disarms and re-arms it without waiting on a timer.
+
 Evidence: `tests/AudioFromTests.cpp` puts four clicks on track A and one on B, with B taking Resampling. Armed and playing, and then recording, the main output holds A's four clicks once each; the take holds them at 0.5, 1, 1.5 and 2 s to the sample, without B's click. Resampling is not listed with the interface's inputs, and an unknown input is refused. The UI suite finds Resampling after Ext. In, chooses it with no chooser under it, and undoes it.
 
 ## Not yet covered

@@ -1037,10 +1037,11 @@ void InstrumentDSP::render (float* left, float* right, int samples) noexcept
         }
         if (usePolyMaster)
         {
-            // The exported synth remains linear above 0.7. The shared master
-            // follows the voice sum, with Halftrack's additional dB trim last.
-            l = (static_cast<float> (l) * polyMasterGain) * gain;
-            r = (static_cast<float> (r) * polyMasterGain) * gain;
+            // The host scales into and out of its output shaper after the
+            // shared master. Halftrack's separate output trim stays last.
+            const bool scalarTail = i >= samples - samples % 4;
+            l = amplifier::hostOutputSample (static_cast<float> (l) * polyMasterGain, scalarTail) * gain;
+            r = amplifier::hostOutputSample (static_cast<float> (r) * polyMasterGain, scalarTail) * gain;
         }
         lfo.advance();
         if (left) left[i] += static_cast<float> (effects::finite (l));

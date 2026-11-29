@@ -192,15 +192,23 @@ int runAudioFromTests (const juce::File& artifacts)
             ok (r.setTrackInput (1, Session::resamplingInputName), "B takes Resampling");
             check (r.snapshot().tracks[1].inputName == Session::resamplingInputName && r.setTrackInput (0, "Resamplings").failed(),
                    "B shows Resampling as its input, and an unknown input is refused");
-            ok (r.setTrackArmed (1, true), "arm B");
-            // The engine rebuilds its playback graph for the arming asynchronously, which takes longer on a loaded machine.
-            pumpSyntheticTestDevice (r, 8); juce::MessageManager::getInstance()->runDispatchLoopUntil (400); pumpSyntheticTestDevice (r, 8);
+            const auto playedClicks = [&]
+            {
+                r.seek (0); ok (r.play(), "play resampling project");
+                const auto clicks = clicksIn (captureSyntheticTestDevice (r, 450));
+                r.stop();
+                return clicks;
+            };
             const auto listed = [] (const std::vector<int>& at) { juce::String text; for (const auto n : at) text << n << " "; return text; };
-            r.seek (0); ok (r.play(), "play, B armed and monitoring");
-            const auto armed = captureSyntheticTestDevice (r, 450);
-            r.stop();
-            check (clicksIn (armed) == std::vector<int> { 24000, 48000, 72000, 96000 },
-                   "the main output holds A's clicks once each: B, monitoring its Resampling input, plays nothing, its own click included (" + listed (clicksIn (armed)) + ")");
+            const std::vector<int> bothTracks { 24000, 36000, 48000, 72000, 96000 };
+            check (playedClicks() == bothTracks, "B's click is audible while its resampling input is disarmed with monitoring off");
+            ok (r.setTrackArmed (1, true), "arm B");
+            const auto armed = playedClicks();
+            check (armed == std::vector<int> { 24000, 48000, 72000, 96000 },
+                   "arming an existing resampling route suppresses B's click (" + listed (armed) + ")");
+            ok (r.setTrackArmed (1, false), "disarm B");
+            check (playedClicks() == bothTracks, "disarming the resampling input immediately restores B's own clip");
+            ok (r.setTrackArmed (1, true), "re-arm B to record");
             pumpSyntheticTestDevice (r, 8);
             r.seek (0); ok (r.record(), "record");
             const auto recording = captureSyntheticTestDevice (r, 470);
