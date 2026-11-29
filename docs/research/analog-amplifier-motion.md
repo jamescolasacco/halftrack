@@ -22,3 +22,7 @@ The two arrival samples were measured from the level export. The same arrivals p
 | Pan center | 192,070 | −119.55 dB | −7.59 dB | 1.17 |
 
 The control ticks are 442 intervals of 109 frames apart. Their offsets relative to the ruler were −108 and +70 samples. Halftrack reproduces the amplifier response and keeps its existing engine automation schedule. The measured offsets apply to these captures only. PCM payload SHA-256 values were `7789e42cd8bc9562cbb4adfc3bb9665dfa46274fe98e23d993cc5ad4222d7f53` for the level export and `0939644ecfb79f5830624ac83203b3bc2d28d7e6893b08a9078e7684f9e4508f` for pan.
+
+## Halftrack Session exports
+
+A normal Halftrack project recorded the same near-step automation on the device parameters and exported the sustained MIDI note. Both level and pan began moving on frames 144,138 and 192,207, respectively 246 samples (5.125 ms) and 137 samples (2.854 ms) after the original application. QA derived gains from 64-frame windows in each application's actual renders. Before timing alignment the level transition residuals were −25.72 and −30.30 dB, and the pan residuals were −27.75 and −32.78 dB. After aligning only those two arrivals, residuals were −118.91 and −118.68 dB for level, and −116.62 and −117.14 dB for pan. These comparisons cover the sustained note in a Session. They expose the remaining host automation scheduling difference separately from the instrument’s gain trajectory.
