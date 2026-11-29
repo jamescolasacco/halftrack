@@ -1004,6 +1004,8 @@ One editor controller owns the Arrangement timeline, Session grid, selection and
 
 For a clip drag between windows, the controller resolves the screen point against the visible desktop component and converts it into Arrangement or Session coordinates. Both directions use the same project edit and clipboard-free copy logic as dragging over a view selector.
 
+In two-window mode the single Clip editor and Device editor also have separate parents. Shift+Tab exchanges these parents independently of the Arrangement and Session views. Each window retains its own detail visibility. The controller uses the selected clip identity when the editor is on another surface. Closing the second window retains the detail of the focused window.
+
 Audio and MIDI clips carry the same root, scale identity and enabled state. New clips inherit the current scale. Editing the three properties writes an undoable clip change. Project loading validates their type and bounds before replacing the edit. An audio clip's scale settings are metadata available to scale-aware features. [Reference behavior](https://www.ableton.com/en/manual/live-concepts/#scale-awareness)
 
 ## Transport scale editing
