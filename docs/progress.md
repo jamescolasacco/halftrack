@@ -3258,3 +3258,5 @@ The sound-engine contributor owns the two Poly Synth oscillator sub-level contro
 Poly Synth’s sine, Analog saw and Analog pulse now have a measured octave-below source on both oscillators. The original and Halftrack matched 1,039 control values and 258,048 isolated samples on ARM64. Four complete 48 kHz Session exports matched the original sub level within 0.000197 dB and the carrier within 0.000199 dB. These notes still began 27 samples later in Halftrack. The Mac instrument suite passed 456 checks, including earlier files without either control. All five PCM exports repeated exactly in a new process. Hard sync, sub modulation and the full-host phase difference remain open. [Render comparisons](research/analog-sub-oscillator.md)
 
 The integration contributor owns the Info panel’s initial and hovered rendering. The measured device-panel origin stays at the same coordinate when Info is visible.
+
+The integration contributor owns the lesson index and its scrollable reading viewport. Lesson text in Halftrack is independently written for its working features.

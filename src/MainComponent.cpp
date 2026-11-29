@@ -29199,11 +29199,25 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                        && mixerViewOptions.getRight() < helpView.getX(), "Help View docks beside the workspace and its status controls");
             const auto action = [&] (const char* name)
             { return dynamic_cast<juce::Button*> (findNamed (helpView, name)); };
-            auto* lesson = action ("Play a MIDI clip"); auto* back = action ("Back"); auto* forward = action ("Forward"); auto* home = action ("View All Lessons");
+            auto* lesson = action ("Playing Software Instruments"); auto* back = action ("Back"); auto* forward = action ("Forward"); auto* home = action ("View All Lessons");
             auto* close = action ("Close Help View");
             check (lesson && back && forward && home && close && ! back->isEnabled() && ! forward->isEnabled()
                        && close->getBounds() == juce::Rectangle<int> (2, 1, 15, 15)
                        && home->getBounds() == juce::Rectangle<int> (259, 1, 15, 15), "the lesson pane has the measured header and an empty navigation history");
+            auto* firstTopic = action ("Explore Halftrack"); auto* lastTopic = action ("MIDI Controllers");
+            auto* reader = dynamic_cast<juce::Viewport*> (findNamed (helpView, "Lesson content"));
+            check (firstTopic && lastTopic && reader && helpView.getLocalArea (firstTopic, firstTopic->getLocalBounds()) == juce::Rectangle<int> (4, 123, 260, 40)
+                   && helpView.getLocalArea (lastTopic, lastTopic->getLocalBounds()) == juce::Rectangle<int> (4, 550, 260, 40),
+                   "the eight real lesson links use the first and last measured factory row positions");
+            if (reader)
+            {
+                const auto tall = helpView.getBounds();
+                helpView.setSize (tall.getWidth(), 385);
+                reader->setViewPosition (0, 400);
+                check (reader->getViewPositionY() > 0 && close->getY() == 1, "a short window scrolls the lesson list independently of its header");
+                lastTopic->onClick(); check (reader->getViewPositionY() == 0 && ! firstTopic->isVisible(), "selecting the last lesson scrolls back to its instructions");
+                back->onClick(); helpView.setBounds (tall);
+            }
             lesson->onClick(); check (! lesson->isVisible() && back->isEnabled(), "opening a lesson displays its instructions");
             back->onClick(); check (lesson->isVisible() && forward->isEnabled(), "Back restores the lesson index");
             forward->onClick(); home->onClick(); check (lesson->isVisible() && ! forward->isEnabled(), "Forward reopens a lesson and View All Lessons returns to the index");
