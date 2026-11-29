@@ -1393,7 +1393,7 @@ public:
         if (showInfo && showDetail && (browserAbove || ! browserShown))
         {
             info.setBounds (detail.removeFromLeft (infoCornerWidth));
-            detail.removeFromLeft (9);
+            detail.removeFromLeft (2);
         }
         else if (showInfo && ! browserShown && ! showDetail)
             info.setBounds (area.removeFromBottom (infoHeight).removeFromLeft (infoCornerWidth));
@@ -21198,7 +21198,7 @@ private:
     {
     public:
         InfoView() { setName ("Info View"); setInterceptsMouseClicks (false, false); startTimerHz (10); }
-        juce::String title, body { "Point at a control to see what it does." };
+        juce::String title, body;
         // Describes a component, or the nearest of its parents that says what it is. A header with its
         // own info text shows that, as the reference's Info View shows Edit Info Text's.
         void describe (juce::Component* component)
@@ -21222,19 +21222,23 @@ private:
                 nextBody = tip;
                 break;
             }
-            if (nextTitle.isEmpty()) nextBody = "Point at a control to see what it does.";
             if (unavailable) nextBody << (nextBody.isEmpty() ? "" : " ") << "Not available here now.";
             if (nextTitle == title && nextBody == body) return;
             title = nextTitle; body = nextBody; repaint();
         }
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (themes::colour (0xff363636));
-            auto area = getLocalBounds().reduced (5, 3);
+            g.fillAll (themes::colour (0xff2a2a2a));
+            const auto surface = getLocalBounds().reduced (0, 1);
+            juce::Path outline; outline.addRoundedRectangle (surface.toFloat(), 3.0f);
+            g.reduceClipRegion (outline);
+            g.setColour (themes::colour (0xff363636)); g.fillRect (surface);
+            const auto header = surface.withHeight (17);
+            g.setColour (themes::colour (0xff464646)); g.fillRect (header);
             g.setColour (ink); g.setFont (font (11.0f, true));
-            g.drawText (title, area.removeFromTop (16), juce::Justification::centredLeft, true);
+            g.drawText (title, header.reduced (5, 0), juce::Justification::centredLeft, true);
             g.setColour (muted); g.setFont (font (10.5f));
-            g.drawFittedText (body, area, juce::Justification::topLeft, 6, 1.0f);
+            g.drawFittedText (body, surface.withTrimmedTop (17).reduced (5, 3), juce::Justification::topLeft, 6, 1.0f);
         }
     private:
         void timerCallback() override
@@ -21257,7 +21261,7 @@ private:
         }
         helpView.setVisible (visible); resized(); menuItemsChanged(); repaint();
     }
-    static constexpr int infoCornerWidth = 224;
+    static constexpr int infoCornerWidth = 231;
     static constexpr int infoHeight = 110;
     // Preferences, after the reference's Record, Warp & Launch settings.
     // Preferences' Display & Input page: the display zoom, Follow Behavior, and in Mouse and Pen Input,
@@ -23376,7 +23380,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         }
         if (showDetail && ! showPiano && showInfo && ! session.preferences().fullHeightBrowser)
             check (deviceChain.getX() == 242 && deviceChain.getY() == 646 && deviceChain.getHeight() == 190
-                   && info.getBounds() == juce::Rectangle<int> (9, deviceChain.getY(), 224, 190)
+                   && info.getBounds() == juce::Rectangle<int> (9, deviceChain.getY(), 231, 190)
                    && browserBounds.getBottom() + 8 == deviceChain.getY(),
                    "the Info View shares the lower row with the 190-point device area");
         if (showDetail && ! showPiano && ! showSession)
@@ -28102,7 +28106,9 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         playButton.setEnabled (false); info.describe (&playButton); playButton.setEnabled (true);
         check (info.body.endsWith ("Not available here now."), "and says when a control is unavailable");
         info.describe (nullptr);
-        check (info.title.isEmpty() && info.body.isNotEmpty(), "with nothing under the pointer it invites pointing at a control");
+        const auto infoImage = info.createComponentSnapshot (info.getLocalBounds());
+        check (info.title.isEmpty() && info.body.isEmpty() && infoImage.getPixelAt (15, 8) == themes::colour (0xff464646)
+               && infoImage.getPixelAt (15, 18) == themes::colour (0xff363636), "Info clears both text fields away from controls and preserves its 17-point header");
         handleKey (juce::KeyPress ('/', juce::ModifierKeys::shiftModifier, '?'));
         check (! info.isVisible(), "? hides it");
         handleKey (juce::KeyPress ('/', juce::ModifierKeys::shiftModifier, '?'));
