@@ -3610,7 +3610,7 @@ private:
             input.setVisible (! returnTrack); monitor.setVisible (! returnTrack); arm.setVisible (! returnTrack);
             inputDetail.setVisible (! returnTrack && inputDetailShown);
             input.setName (midi ? "Track MIDI input" : "Track audio input");
-            sendMode.setVisible (columnLayout && returnTrack);
+            sendMode.setVisible (false);
             sendToggle.setButtonText (track.sendMode == Session::SendMode::pre ? "Pre" : "Post");
             sendMode.setSelectedId (track.sendMode == Session::SendMode::pre ? 1 : 2, juce::dontSendNotification);
             peakL = track.peakL; peakR = track.peakR;
@@ -3735,7 +3735,7 @@ private:
                 const auto& shown = owner.state.*sections;
                 input.setVisible (shown.inOut && ! returnTrack); monitor.setVisible (shown.inOut && ! returnTrack);
                 inputDetail.setVisible (shown.inOut && ! returnTrack && inputDetailShown);
-                sendMode.setVisible (shown.inOut && returnTrack && sections != &Session::Snapshot::arrangementMixerSections); output.setVisible (shown.inOut);
+                sendMode.setVisible (false); output.setVisible (shown.inOut);
                 // A Session track that still outputs MIDI has no audio signal to pan, send or meter.
                 const bool audioStrip = sections != &Session::Snapshot::mixerSections || ! midiTo;
                 for (auto& send : sends) send->setVisible (shown.sends && audioStrip);
@@ -3883,7 +3883,7 @@ private:
                     }
                     g.drawText (midiTo ? "MIDI To" : "Audio To", 3, 66, getWidth() - 6, 11, juce::Justification::centredLeft);
                 }
-                if (returnTrack && sendMode.isVisible()) { g.setColour (muted); g.setFont (font (9.0f)); g.drawText ("SEND INPUT", 6, 27, getWidth() - 12, 16, juce::Justification::centred); }
+
                 g.setColour (muted); g.setFont (font (9.0f, true));
                 for (size_t i = 0; i < sends.size() && sends[i]->isVisible(); ++i)
                     g.drawText (juce::String::charToString ((juce::juce_wchar) ('A' + (int) i)), sends[i]->getBounds().withY (sends[i]->getBottom()).withHeight (11), juce::Justification::centred);
@@ -6545,7 +6545,7 @@ private:
             cueVolume.onValueChange = [this] { owner.report (owner.session.setCueVolume ((float) cueVolume.getValue())); };
             cueVolume.setPopupDisplayEnabled (true, true, nullptr);
             addAndMakeVisible (cueVolume);
-            if (! horizontal && sections == &Session::Snapshot::arrangementMixerSections)
+            if (! horizontal)
             {
                 gain.useMeterFader = true; cueVolume.face = ArrangementKnob::Face::cue;
                 gain.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0); gain.setPopupDisplayEnabled (true, true, nullptr);
@@ -6601,7 +6601,7 @@ private:
                 gain.setVisible (controls.volume); cueVolume.setVisible (controls.volume);
                 soloCue.setVisible (false); crossfader.setVisible (false); fold.folded = ! owner.mainExpanded;
             }
-            if (! horizontal && sections == &Session::Snapshot::arrangementMixerSections)
+            if (! horizontal)
             {
                 juce::StringArray ids;
                 for (const auto& track : owner.state.tracks) if (track.isReturn) ids.add (track.id);
@@ -6660,15 +6660,20 @@ private:
                     sendSwitches[i]->setBounds (w / 2 - 30 + (int) (i % 2) * 34, layout.routes + 12 + (int) i * 17, 28, 15);
                 return;
             }
-            // In line with the tracks' monitor and Audio To rows, and their pan knobs, as the
-            // mixer's sections are shown.
             const auto& shown = owner.state.*sections;
-            const int top = shown.inOut ? TrackRow::inOutHeight : 4;
-            cueOutput.setBounds (5, 46, getWidth() - 10, 19);
-            output.setBounds (5, 67, getWidth() - 10, 19);
-            soloCue.setBounds (5, top + 9, 44, 18); cueVolume.setBounds (getWidth() - 39, top + 3, 32, 32);
-            const int bottom = getHeight() - (shown.crossfader ? 56 : 34);
-            gain.setBounds (6, top + 58, 54, juce::jmax (20, bottom - (top + 58))); crossfader.setBounds (16, getHeight() - 34, getWidth() - 32, 22);
+            const int width = getWidth();
+            cueOutput.setBounds (3, 62, width - 6, 15); output.setBounds (3, 93, width - 6, 15);
+            const int bottom = getHeight() - (shown.crossfader ? 24 : 0) - (shown.trackDelay ? 22 : 0);
+            const int faderTop = bottom - 114 - shown.extraVolumeHeight;
+            gain.setBounds (width / 2, faderTop, 43, juce::jmax (15, bottom - 2 - faderTop));
+            const int left = width / 2 - 33;
+            soloCue.setBounds (left, bottom - 52, 27, 15); cueVolume.setBounds (left, bottom - 35, 27, 32);
+            crossfader.setBounds (3, getHeight() - 19, width - 6, 15);
+            const int sendTop = shown.inOut ? 124 : 38;
+            const int sendBottom = shown.mixer ? faderTop : bottom;
+            const int step = juce::jlimit (8, 17, (sendBottom - sendTop - 15) / juce::jmax (1, (int) sendSwitches.size() - 1));
+            for (size_t i = 0; i < sendSwitches.size(); ++i)
+                sendSwitches[i]->setBounds (width / 2 - 31 + (int) (i % 2) * 34, sendTop + (int) i * step, 28, 15);
         }
         void mouseDown (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) owner.selectChain (Session::mainChain); }
         void paint (juce::Graphics& g) override
@@ -6711,20 +6716,17 @@ private:
             }
             else
             {
-                g.setColour (muted); g.setFont (font (9.0f, true)); g.drawText ("MAIN", 6, 4, getWidth() - 12, 16, juce::Justification::centred);
-                if (cueVolume.isVisible()) g.drawText ("CUE", cueVolume.getX(), cueVolume.getBottom(), 32, 10, juce::Justification::centred);
-                if (crossfader.isVisible()) { g.drawText ("A", 4, getHeight() - 34, 12, 22, juce::Justification::centred); g.drawText ("B", getWidth() - 16, getHeight() - 34, 12, 22, juce::Justification::centred); }
+                g.fillAll (themes::colour (0xff363636));
+                g.setColour (ink); g.setFont (font (9.5f));
+                if (cueOutput.isVisible())
+                {
+                    g.drawText ("Cue Out", 3, 51, getWidth() - 6, 11, juce::Justification::centredLeft);
+                    g.drawText ("Main Out", 3, 77, getWidth() - 6, 16, juce::Justification::centredLeft);
+                }
+                if (! sendSwitches.empty() && sendSwitches.front()->isVisible())
+                    g.drawText ("Sends", getWidth() / 2, sendSwitches.front()->getY() - 9, getWidth() / 2 - 4, 11, juce::Justification::centredRight);
             }
-            const juce::Rectangle<int> meter { 66, gain.getY() + 4, 10, juce::jmax (10, gain.getBottom() - 20 - gain.getY()) };
-            if (gain.isVisible()) drawMeterScale (g, meter, getWidth());
-            for (int channel = 0; channel < 2 && gain.isVisible() && ! gain.useMeterFader; ++channel)
-            {
-                const auto bar = meter.withWidth (4).translated (channel * 6, 0);
-                const auto level = channel == 0 ? peakL : peakR;
-                const auto fraction = juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (level, -60.0f) + 60.0f) / 60.0f);
-                g.setColour (themes::colour (0xff181818)); g.fillRect (bar);
-                g.setColour (level >= 1.0f ? red : green); g.fillRect (bar.withTop (bar.getBottom() - juce::roundToInt (bar.getHeight() * fraction)));
-            }
+            if (gain.isVisible()) drawMeterScale (g, { gain.getRight() - 15, gain.getY() + 2, 13, juce::jmax (1, gain.getHeight() - 4) }, getWidth());
             g.setColour (line); g.drawRect (getLocalBounds());
         }
         // The crossfader's curves, the project's ticked; an item's id is its curve's index plus one.
@@ -27342,8 +27344,9 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
     launcher.mouseDown (launcherEvent (returnPoint)); launcher.mouseDoubleClick (launcherEvent (returnPoint));
     check (currentTrack()->id == firstReturnId && ! showPiano && clipIdentities() == beforeReturnKeys,
            "return column pointer handlers select the return without creating or launching clips");
-    auto* returnMode = dynamic_cast<juce::ComboBox*> (findNamed (*sessionReturnLabel->getParentComponent(), "Return send position"));
-    returnMode->setSelectedId (2, juce::sendNotificationSync);
+    auto* sendModeSwitch = dynamic_cast<juce::Button*> (findNamed (launcher, "Send A Pre/Post"));
+    check (sendModeSwitch && sendModeSwitch->isVisible(), "Session Main exposes the pre/post switch for return A");
+    sendModeSwitch->onClick();
     check (currentTrack()->sendMode == Session::SendMode::post, "Session return mixer changes the same destination to Post-fader");
     if (const auto* configured = std::getenv ("HALFTRACK_TEST_UI_SNAPSHOT_DIRECTORY"))
     {
@@ -33866,6 +33869,14 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                    && matches ("Track activator", { 12, 226, 25, 25 }) && matches ("Track solo", { 12, 253, 25, 15 })
                    && matches ("Record arm", { 12, 270, 25, 15 }),
                    "factory Session places the actual pan, volume, numbered activator, solo and record controls on their measured targets");
+            auto* main = findNamed (launcher, "Session master strip");
+            const auto at = [&] (const char* name, juce::Rectangle<int> expected)
+            { const auto* part = main ? findNamed (*main, name) : nullptr; return part && part->isVisible() && part->getBounds() == expected; };
+            check (at ("Cue Out", { 3, 62, 97, 15 }) && at ("Main Out", { 3, 93, 97, 15 })
+                   && at ("Solo/Cue", { 18, 236, 27, 15 }) && at ("Cue volume", { 18, 253, 27, 32 })
+                   && at ("Session master volume", { 51, 174, 43, 112 }), "factory Main routing, solo/cue, cue gain and master fader use the native rectangles");
+            check (at ("Send A Pre/Post", { 20, 124, 28, 15 }) && at ("Send B Pre/Post", { 54, 141, 28, 15 }),
+                   "the two real return tap switches are staggered in the factory Main strip");
         }
         {
             const auto firstId = state.tracks.front().id;
