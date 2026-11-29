@@ -27503,6 +27503,21 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                        && secondSurface.sessionSelector.getBounds() == juce::Rectangle<int> (941, 1, 19, 17)
                        && secondSurface.arrangementSelector.getBounds() == juce::Rectangle<int> (960, 1, 20, 17),
                    "the secondary Control area, CPU meter and view selector bounds match the reference");
+            struct WiderBar { int width, scale, follow, play, overdub, punch, draw, midi, cpu; };
+            for (const auto& observed : { WiderBar { 1280, 262, 411, 530, 606, 797, 963, 1039, 1119 },
+                                          WiderBar { 1440, 269, 452, 575, 655, 853, 1123, 1199, 1279 } })
+            {
+                secondWindow->setContentComponentSize (observed.width, 675);
+                check (at (globalScaleButton).getX() == observed.scale && at (followButton).getX() == observed.follow
+                           && at (playButton).getX() == observed.play && at (overdubButton).getX() == observed.overdub
+                           && at (punchInButton).getX() == observed.punch && at (drawButton).getX() == observed.draw
+                           && at (midiMapButton).getX() == observed.midi
+                           && secondSurface.cpu == juce::Rectangle<int> (observed.cpu, 0, 58, 19)
+                           && secondSurface.transport.counterpart (loopStartLabel)->isVisible()
+                           && secondSurface.transport.counterpart (loopLengthLabel)->isVisible(),
+                       "secondary transport groups match the measured " + juce::String (observed.width) + "-point window");
+            }
+            secondWindow->setContentComponentSize (990, 675);
             auto* secondTempo = dynamic_cast<ValueField*> (secondSurface.transport.counterpart (tempo));
             secondTempo->setText ("137.25", juce::sendNotificationSync);
             check (state.tempo == 137.25 && tempo.getText() == secondTempo->getText(), "secondary tempo edit updates the shared transport and primary display");
