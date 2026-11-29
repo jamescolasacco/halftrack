@@ -137,3 +137,11 @@ The generated sets provided nine pan settings, six send levels (−50 through 0 
 | Original needle angle, degrees | −111.8 | −78.6 | −31.0 | 59.2 | 105.1 | 150.0 |
 
 Halftrack draws the independent graphics directly on its existing sliders. Pan uses its linear control position. Sends and cue use their own level conversions. The UI tests measure the rendered needle angles from pixels, confirm that the controls receive hits and check the resulting track pan and send gain. The comparison fixture uses the actual reference track gain and stored palette indices.
+
+## Factory Session columns
+
+In the isolated factory Set at 1710 × 1055 points, the four ordinary track headers measured 93 points wide, beginning at x = 319, 414, 509 and 604. Clip slots used the same x coordinates and widths. The two returns measured 93 points each and Main measured 103. The saved factory Set contained the same six widths of 93 and Main width of 103.
+
+Before the correction, the first four Halftrack mixer strips were 120 points wide and began at x = 319, 439, 559 and 679. The native measurements after the correction showed four 93-point strips at x = 319, 414, 509 and 604. The mixer, clip slots, title, stop row and control mapping now use the same track body. A two-point gutter follows each one. An explicit project width sets the body of that track or group. The Mac interaction checks exercise both sides of the gutter and drag-resized strips.
+
+The original pinned its return and Main headers to the right of the Session area, at x = 1123, 1218 and 1313. In this candidate they followed the ordinary tracks at x = 699, 794 and 889. The y positions, child controls and destination of drops in the empty Session space need separate comparison.
