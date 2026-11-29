@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## Session clips on new tracks
+
+The Session engine contributor owns the clip-drop operation and its slot tests. The Session interface contributor owns the drop target and mouse interaction. The model now moves or copies a selection into new audio and MIDI tracks in one undo step. Its tests cover source order, relative scenes, rack macros, nested device settings, clip envelopes, MIDI note identity and collection of source audio. The original behavior for track naming, mixer state and multi-track drags remains under comparison.
+
 ## Browser Collections
 
 Edit shows visibility switches for all seven labels. The browser keeps saved choices, reveals a hidden empty label on its first assignment, and shows at most three colour marks on each result. Native tests verified the five-label sidebar geometry against the installed application, preserved all four underlying tags in the three-mark test, and restored the previous state on a failed save. Unmeasured default colours remain for the two hidden labels.

@@ -4507,6 +4507,20 @@ struct Session::Impl
         state.removeProperty (te::IDs::frozenIndividually, nullptr);
         return state;
     }
+    // The supplied track state already has new device IDs. Clips can therefore point to the copied devices.
+    te::AudioTrack* appendDeviceTrack (juce::ValueTree state)
+    {
+        const auto original = state.createCopy();
+        auto* undo = &edit->getUndoManager();
+        edit->state.addChild (state, -1, undo);
+        auto* track = dynamic_cast<te::AudioTrack*> (te::findTrackForState (*edit, state));
+        if (track == nullptr) return nullptr;
+        freshCopy (*track, original);
+        track->getClipSlotList().ensureNumberOfSlots (edit->getSceneList().getNumScenes());
+        placeNewTrack (*track, {});
+        track->setColour (newTrackColour (*track, undo));
+        return track;
+    }
     // A device in a track's chain, as Live Clips count them: a native device or rack, the Utility, the built-in synth
     // or a plug-in, not the mixer, sends, returns' inputs or the track delay.
     static bool isDeviceState (const juce::ValueTree& plugin)
@@ -4585,21 +4599,15 @@ struct Session::Impl
         te::EditItemID::remapIDs (combined, nullptr, *edit);
         for (const auto& plugin : combined) if (isMixerState (plugin)) savedMixer = plugin[te::IDs::id].toString();
         combined.removeChild (clipState, nullptr);
-        auto* undo = &edit->getUndoManager();
         const bool withDevices = t == nullptr || (allTrackClips (*t).isEmpty() && ! hasDevices (*t));
         bool fromSaved = false;
         if (t == nullptr)
         {
             if (live.track.isValid())
             {
-                const auto original = combined.createCopy();
-                edit->state.addChild (combined, -1, undo);
-                t = dynamic_cast<te::AudioTrack*> (te::findTrackForState (*edit, combined));
+                t = appendDeviceTrack (combined);
                 if (t == nullptr) return Result::fail ("Could not make a track for the Live Clip.");
-                freshCopy (*t, original);
-                t->getClipSlotList().ensureNumberOfSlots (edit->getSceneList().getNumScenes());
-                placeNewTrack (*t, {}); lastCreated = t;
-                t->setColour (newTrackColour (*t, undo));
+                lastCreated = t;
                 fromSaved = true;
             }
             else
@@ -11463,6 +11471,66 @@ Result Session::moveSlotClips (const std::vector<SlotRef>& slots, int trackDelta
     for (const auto& ref : order)
         if (auto r = moveSlotClip (ref.track, ref.scene, ref.track + trackDelta, ref.scene + sceneDelta, copy); r.failed()) { endEditGesture(); undo(); return r; }
     endEditGesture();
+    return Result::ok();
+}
+Result Session::dropSlotsOnNewTracks (const std::vector<SlotRef>& slots, SlotRef anchor, int targetScene, bool copy, String& newAnchorTrackId)
+{
+    const std::set<SlotRef> selected (slots.begin(), slots.end());
+    if (! selected.contains (anchor)) return Result::fail ("Choose a clip to drag.");
+    const int scenes = impl->edit->getSceneList().getNumScenes();
+    if (! juce::isPositiveAndBelow (anchor.scene, scenes) || ! juce::isPositiveAndBelow (targetScene, scenes)) return Result::fail ("Scene not found.");
+    struct Transfer { te::ClipSlot* source; int scene; juce::ValueTree clip; };
+    std::map<int, std::vector<Transfer>> byTrack;
+    for (const auto& ref : selected)
+    {
+        te::ClipSlot* source = nullptr;
+        if (auto result = impl->editableSlot (ref.track, ref.scene, source); result.failed()) return result;
+        auto* clip = source->getClip();
+        if (clip == nullptr) return Result::fail ("There is no clip in a selected slot.");
+        const int scene = targetScene + (ref.scene - anchor.scene);
+        if (! juce::isPositiveAndBelow (scene, scenes)) return Result::fail ("The clips would leave the grid.");
+        byTrack[ref.track].push_back ({ source, scene, {} });
+    }
+    impl->transaction (copy ? "Copy clips to new tracks" : "Move clips to new tracks");
+    const te::Edit::UndoTransactionInhibitor inhibitor (*impl->edit);
+    auto* undo = &impl->edit->getUndoManager();
+    String anchorId;
+    for (auto& [index, transfers] : byTrack)
+    {
+        auto combined = impl->deviceTrackState (*impl->track (index));
+        te::EditItemID::IDMap identities;
+        for (auto& transfer : transfers)
+        {
+            auto* original = transfer.source->getClip();
+            transfer.clip = te::ClipCopy::fromClip (*original).getState();
+            combined.appendChild (transfer.clip, nullptr);
+            if (! copy) identities[original->itemID] = original->itemID;
+        }
+        // Remap clip envelopes, device IDs and macro assignments together, before attachment to the edit.
+        te::EditItemID::remapIDs (combined, nullptr, *impl->edit, &identities);
+        for (auto& transfer : transfers) combined.removeChild (transfer.clip, nullptr);
+        auto* destination = impl->appendDeviceTrack (combined);
+        if (destination == nullptr) { undo->undoCurrentTransactionOnly(); return Result::fail ("Could not create the destination track."); }
+        if (index == anchor.track) anchorId = destination->itemID.toString();
+        for (auto& transfer : transfers)
+        {
+            if (copy)
+            {
+                te::assignNewIDsToAutomationCurveModifiers (*impl->edit, transfer.clip);
+                renewMidiNoteIDs (transfer.clip);
+            }
+            else transfer.source->getClip()->removeFromParent();
+            auto* to = destination->getClipSlotList().getClipSlots()[transfer.scene];
+            if (to == nullptr || te::insertClipCopy (*to, te::ClipCopy::fromClipboardState (transfer.clip, true)) == nullptr)
+            {
+                undo->undoCurrentTransactionOnly();
+                return Result::fail ("Could not place the clip on its new track.");
+            }
+        }
+    }
+    impl->normaliseGroupOutputs();
+    impl->refreshRouting(); impl->changed();
+    newAnchorTrackId = anchorId;
     return Result::ok();
 }
 namespace

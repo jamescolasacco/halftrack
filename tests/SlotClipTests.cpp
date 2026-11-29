@@ -1,4 +1,5 @@
 #include "Session.h"
+#include "NativeEffects.h"
 #include <tracktion_engine/tracktion_engine.h>
 #include <tracktion_engine/testing/tracktion_EnginePlayer.h>
 #include <functional>
@@ -99,6 +100,92 @@ void groupTests()
     check (pitch (one, 0) == -1 && pitch (one, 1) == -1 && s.hasSlotClipboard(), "the cut empties both");
     ok (s.pasteSlotClip (two, 2), "paste them on the other MIDI track");
     check (pitch (two, 2) == 60 && pitch (two, 3) == 61 && three >= 0, "they paste there in order");
+}
+void dropOnNewTrackTests (const juce::File& root)
+{
+    Session s (false);
+    while (s.snapshot().scenes.size() < 5) ok (s.addScene(), "make room for the dragged scenes");
+    ok (s.addMidiTrack ("Notes"), "add the other source track");
+    ok (s.addReturnTrack ("Echo"), "prepare a return after the drop area");
+    const auto file = tone (root);
+    ok (s.importAudioToSlot (file, 0, 0), "prepare the selected audio clip");
+    ok (s.importAudioToSlot (file, 0, 1), "prepare another selected clip on the same track");
+    ok (s.importAudioToSlot (file, 0, 2), "prepare an unselected Session clip");
+    ok (s.importAudio (file, 0), "prepare an unrelated Arrangement clip");
+    const auto midi = s.snapshot().tracks[2].id;
+    ok (s.addMidiClipToSlot (midi, 1, 4), "prepare the selected MIDI clip");
+    const auto midiClip = s.snapshot().tracks[2].slots[1].clip.id;
+    ok (s.addMidiNote (midiClip, 67, .5, 1, .75), "prepare its note");
+    ok (s.addNativeEffect (0, Session::EffectKind::audioEffectRack), "prepare the source rack");
+    const auto rack = s.snapshot().tracks[0].plugins[0].id;
+    juce::String chain, eq;
+    ok (s.addRackChain (rack, "Filtered", chain), "make a named chain");
+    ok (s.addRackDevice (chain, Session::EffectKind::equalizer, eq), "place an EQ inside the rack");
+    auto eqSettings = s.snapshot().tracks[0].plugins[0].chains[0].devices[0].effect;
+    const auto parameters = effectParameters (eqSettings.kind);
+    const auto output = std::find_if (parameters.begin(), parameters.end(), [] (const auto& p) { return juce::String (p.key) == "outputDb"; });
+    check (output != parameters.end(), "find the nested EQ output");
+    eqSettings.values[(size_t) (output - parameters.begin())] = -11;
+    ok (s.setNativeEffectSettings (eq, eqSettings), "set a nondefault nested EQ gain");
+    ok (s.setRackMacroMapping (rack, { 0, chain, 0, -30, -6 }), "map a macro to the inner chain's volume");
+    ok (s.setClipEnvelope (s.snapshot().tracks[0].slots[0].clip.id,
+                           { { rack, 0 }, Session::EnvelopeMode::automation, { { 0, 63 }, { 1, 90 } } }), "automate the rack from the clip");
+    const auto before = s.snapshot();
+    const auto sourceClip = before.tracks[0].slots[0].clip;
+    const auto sourceNote = before.tracks[2].slots[1].clip.notes[0].id;
+    const std::vector<Session::SlotRef> selected { { 2, 1 }, { 0, 1 }, { 0, 0 } };
+    juce::String anchorId = "unchanged";
+    const auto history = s.undoSteps();
+    check (s.dropSlotsOnNewTracks (selected, { 2, 1 }, 0, false, anchorId).failed()
+           && s.dropSlotsOnNewTracks ({ { 0, 4 } }, { 0, 4 }, 2, true, anchorId).failed()
+           && anchorId == "unchanged" && s.snapshot().tracks.size() == before.tracks.size() && s.undoSteps() == history,
+           "invalid selections and off-grid offsets leave tracks, selection and undo history untouched");
+    for (const bool copy : { true, false })
+    {
+        ok (s.dropSlotsOnNewTracks (selected, { 2, 1 }, 3, copy, anchorId), copy ? "copy to two new tracks" : "move to two new tracks");
+        const auto after = s.snapshot();
+        check (after.tracks.size() == 6 && after.tracks[3].slots[2].hasClip && after.tracks[4].slots[3].hasClip
+               && after.tracks[3].slots[3].hasClip && ! after.tracks[3].isMidi && after.tracks[4].isMidi && after.tracks[4].hasInstrument
+               && after.tracks[4].id == anchorId && after.tracks[5].id == before.tracks[3].id,
+               "new tracks keep source order, relative scenes and their instruments before the return");
+        const auto& audio = after.tracks[3].slots[2].clip;
+        const auto& notes = after.tracks[4].slots[3].clip;
+        check (after.tracks[0].slots[0].hasClip == copy && after.tracks[2].slots[1].hasClip == copy
+               && (notes.id != midiClip) == copy && (notes.notes[0].id != sourceNote) == copy
+               && notes.notes[0].pitch == 67 && audio.file == sourceClip.file && (audio.id != sourceClip.id) == copy,
+               "moves retain clip and note identity; copies have fresh identities and use the same audio");
+        check (after.tracks[0].slots[2].hasClip && after.tracks[0].clips.size() == 1 && after.tracks[3].clips.empty()
+               && std::count_if (after.tracks[3].slots.begin(), after.tracks[3].slots.end(), [] (const auto& slot) { return slot.hasClip; }) == 2,
+               "unrelated clips stay exclusively on their source track");
+        const auto& newRack = after.tracks[3].plugins[0];
+        check (newRack.id != rack && newRack.chains.size() == 1 && newRack.chains[0].id != chain
+               && newRack.chains[0].settings == before.tracks[0].plugins[0].chains[0].settings
+               && newRack.chains[0].devices.size() == 1 && newRack.chains[0].devices[0].id != eq
+               && newRack.chains[0].devices[0].effect == before.tracks[0].plugins[0].chains[0].devices[0].effect
+               && newRack.mappings.size() == 1 && newRack.mappings[0].targetId == newRack.chains[0].id
+               && newRack.mappings[0].minimum == -30 && newRack.mappings[0].maximum == -6,
+               "the copied rack keeps its devices and macro settings with independent target identities");
+        check (audio.envelopes.size() == 1 && audio.envelopes[0].target == Session::EnvelopeTarget { newRack.id, 0 }
+               && audio.envelopes[0].points == sourceClip.envelopes[0].points,
+               "the clip envelope addresses the new rack and retains its original points");
+        s.undo();
+        check (s.snapshot().tracks.size() == 4 && s.snapshot().tracks[0].slots[0].clip.id == sourceClip.id
+               && s.snapshot().tracks[2].slots[1].clip.id == midiClip && s.undoSteps() == history, "one undo restores the complete selection and track list");
+        s.redo();
+        check (s.snapshot().tracks[3].slots[2].clip.id == audio.id && s.snapshot().tracks[4].id == anchorId,
+               "one redo restores the same new track and clip identities");
+        s.undo();
+    }
+    ok (s.dropSlotsOnNewTracks (selected, { 2, 1 }, 3, false, anchorId), "prepare the moved clips for saving");
+    const auto project = root.getChildFile ("drop-workspace").getChildFile ("drop.halftrack");
+    ok (s.saveProject (project), "save the new tracks and collect their media");
+    ok (s.loadProject (project), "reopen the project after the drop");
+    const auto reopened = s.snapshot();
+    const auto& reopenedAudio = reopened.tracks[3].slots[2].clip;
+    check (reopened.tracks[4].id == anchorId && reopened.tracks[4].slots[3].clip.notes[0].id == sourceNote
+           && reopenedAudio.id == sourceClip.id && reopenedAudio.file.isAChildOf (project.getParentDirectory())
+           && reopenedAudio.file.hasIdenticalContentTo (file) && reopenedAudio.envelopes[0].target.pluginId == reopened.tracks[3].plugins[0].id,
+           "reopening keeps the moved notes, copied rack envelope and collected source audio together");
 }
 int runSlotClipTests (const juce::File& artifacts)
 {
@@ -302,6 +389,7 @@ int runSlotClipTests (const juce::File& artifacts)
             check (! m.snapshot().tracks[(size_t) midiTrack].slots[0].hasClip, "undo empties the slot");
         }
         groupTests();
+        dropOnNewTrackTests (root);
         root.deleteRecursively();
         std::cout << "Slot clips passed" << std::endl;
         return 0;
