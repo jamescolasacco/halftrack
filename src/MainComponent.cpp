@@ -26016,7 +26016,11 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                     && png.writeImageToStream (createComponentSnapshot (getLocalBounds(), true, 1.0f), *stream))
                     std::cout << "UI SNAPSHOT " << output.getFullPathName() << std::endl;
             }
-        timeSelection = { .25, .5, { trackId } };
+        const auto& compTrack = state.tracks[(size_t) t];
+        const auto selectedComp = compSourceRanges (compTrack, compTrack.takeLanes[0], compTrack.takeLanes[0].clips[0]);
+        check (selectedComp.size() == 1 && selectedComp[0].first < .3 && selectedComp[0].second > .3,
+               "the original mouse-selected comp contains the point to cycle");
+        timeSelection = { selectedComp[0].first, selectedComp[0].second, { trackId } };
         check (handleKey (juce::KeyPress (juce::KeyPress::downKey, juce::ModifierKeys::commandModifier, 0)), "Cmd+Down is handled"); refresh();
         check (playing (.3) == takeTwo, "Cmd+Down cycles the range to the next take");
         auto* speaker = dynamic_cast<juce::Button*> (findNamed (*header, "Audition take lane"));
