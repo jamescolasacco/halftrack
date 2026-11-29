@@ -418,9 +418,9 @@ constexpr EffectParameter polySynthFields[] {
     { "sourceMasterLevel", "Synth master", 0, 1, instruments::poly::stockMasterLevel, 0, "%" },
     { "ampSustainTimed", "Amp sustain mode", 0, 1, 1, 0, "", "Hold|Timed" },
     { "ampSustainSeconds", "Amp sustain time", .1f, 1000, 1000, 0, " s" },
-    { "filter24Model", "Low-pass 24 model", 0, 1, 0, 0, "", "Standard|Filter 1" },
-    { "filter1CutoffHz", "Filter 1 cutoff", 30, 22000, 1000, 0, " Hz" },
-    { "filter1Q", "Filter 1 Q", .1f, 120, 1, 0, "" } };
+    { "filter24Model", "Low-pass 24 model", 0, 1, 1, 0, "", "Standard|Filter 1" },
+    { "filter1CutoffHz", "Filter 1 cutoff", 30, 22000, 22000, 0, " Hz" },
+    { "filter1Q", "Filter 1 Q", .1f, 120, .1f, 0, "" } };
 #define OPERATOR(N, L, D, S) { "op" N "Coarse", "Op " N " coarse", 0, 48, 1, 0, "", nullptr, true }, { "op" N "Fine", "Op " N " fine", 0, 1, 0, 0, "" }, \
     { "op" N "Level", "Op " N " level", 0, 1, L, 0, "%" }, { "op" N "Attack", "Op " N " attack", 0, 10000, 1, 100, " ms" }, \
     { "op" N "Decay", "Op " N " decay", 1, 10000, D, 300, " ms" }, { "op" N "Sustain", "Op " N " sustain", 0, 1, S, 0, "%" }, \
@@ -1112,6 +1112,7 @@ Settings NativeEffectPlugin::readSettings() const
     for (size_t i = 0; i < fields.size(); ++i) s.values[i] = state.getProperty (fields[i].key, fields[i].initial);
     if (kind == Kind::polySynth && ! state.hasProperty ("noiseColorHz"))
         s.values[instruments::poly::noiseColorHz] = noise::maximumColorHz;
+    if (kind == Kind::polySynth && ! state.hasProperty ("filter24Model")) s.values[instruments::poly::filter24Model] = 0;
     if (kind == Kind::polySynth && ! state.hasProperty ("ampSustainTimed")) s.values[instruments::poly::ampSustainTimed] = 0;
     if (kind == Kind::polySynth && ! state.hasProperty ("ampPathMode"))
     {

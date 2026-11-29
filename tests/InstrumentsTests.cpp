@@ -41,7 +41,11 @@ Settings with (Kind kind, std::initializer_list<std::pair<const char*, float>> v
 {
     auto s = defaultEffectSettings (kind);
     // Source/allocator fixtures observe the voice ahead of the optional amplifier.
-    if (kind == Kind::polySynth) s.values[instruments::poly::ampPathMode] = 0;
+    if (kind == Kind::polySynth)
+    {
+        s.values[instruments::poly::ampPathMode] = 0;
+        s.values[instruments::poly::filter24Model] = 0;
+    }
     for (const auto& [key, value] : values)
     {
         const auto index = effectParameterIndex (kind, key);
@@ -901,6 +905,28 @@ void capturedFilter24()
     check (words.size() == 39096 && juce::SHA256 (words.data(), words.size() * sizeof (words[0])).toHexString()
                == "0df22efd5e9bca2d78a21ba0029da47c748b12182b9891390679f4f2ade7d61a",
            "the Mac coefficient calculation and both filter sections match all 39,096 original samples");
+
+    words.clear();
+    for (float sr : { 8000.f, 32000.f, 44100.f, 48000.f, 96000.f, 192000.f })
+    {
+        LowPass filter;
+        const auto coefficients = Coefficients::from (sr, 833.7823486f, 3.5621593f);
+        unsigned sample = 0;
+        for (int frames : { 1, 7, 8, 9, 16, 24, 31, 44, 45, 48, 64, 113, 128, 255, 256, 398, 511, 512, 1024 })
+        {
+            const int width = controlBlockWidth (frames, sr);
+            for (int start = 0; start < frames; start += width)
+            {
+                const int length = std::min (width, frames - start);
+                for (int i = 0; i < length; ++i)
+                    words.push_back (std::bit_cast<std::uint32_t> (
+                        filter.next (input (sample++), coefficients, arithmeticForFrame (i, length))));
+            }
+        }
+    }
+    check (words.size() == 20964 && juce::SHA256 (words.data(), words.size() * sizeof (words[0])).toHexString()
+               == "d4e07445a95934753e5a80e1fefc44690903c43909f2da6786b53660c1eebc62",
+           "20,964 samples match the complete filter graph across 19 block sizes and six sample rates");
    #endif
     namespace poly = instruments::poly;
     auto patch = pureSine();
@@ -1094,8 +1120,9 @@ void amplifierProject (const juce::File& root)
     const auto factory = info().effect;
     check (factory.values[poly::ampPathMode] == 1 && factory.values[poly::ampPathLevel] == .474311769f
                && factory.values[poly::ampPathPan] == .5f, "new instruments use the stock enabled amplifier");
-    check (factory.values[poly::filter24Model] == 0 && factory.values[poly::filterType] == 2,
-           "a new instrument retains its existing low-pass filter until the alternative model is selected");
+    check (factory.values[poly::filter24Model] == 1 && factory.values[poly::filterType] == 2
+               && factory.values[poly::filter1CutoffHz] == 22000 && factory.values[poly::filter1Q] == .1f,
+           "a fresh insert selects the observed four-pole filter at 22 kHz and Q 0.1");
     check (factory.values[poly::ampSustainTimed] == 1 && factory.values[poly::ampSustainSeconds] == 1000,
            "new instruments use the finite 1000-second sustain");
     {
@@ -1106,12 +1133,14 @@ void amplifierProject (const juce::File& root)
         juce::ComboBox* sustainMode = nullptr;
         juce::Slider* filterCutoff = nullptr;
         juce::Slider* filterQ = nullptr;
+        juce::Slider* standardCutoff = nullptr;
         juce::ComboBox* filterModel = nullptr;
         for (auto* control : editor->getChildren())
         {
             if (control->getName() == "ampPathMode") mode = dynamic_cast<juce::ComboBox*> (control);
             if (control->getName() == "ampPathPan") pan = dynamic_cast<juce::Slider*> (control);
             if (control->getName() == "filter1CutoffHz") filterCutoff = dynamic_cast<juce::Slider*> (control);
+            if (control->getName() == "cutoffHz") standardCutoff = dynamic_cast<juce::Slider*> (control);
             if (control->getName() == "filter1Q") filterQ = dynamic_cast<juce::Slider*> (control);
             if (control->getName() == "filter24Model") filterModel = dynamic_cast<juce::ComboBox*> (control);
             if (control->getName() == "ampSustainSeconds") sustainTime = dynamic_cast<juce::Slider*> (control);
@@ -1125,6 +1154,11 @@ void amplifierProject (const juce::File& root)
                    && std::abs (filterCutoff->proportionOfLengthToValue (.5) - 833.7823486) < .001
                    && std::abs (filterQ->proportionOfLengthToValue (.5) - 3.5621593) < .00001,
                "the editor exposes both low-pass models and the measured cutoff and resonance curves");
+        check (filterCutoff->isEnabled() && standardCutoff && ! standardCutoff->isEnabled(),
+               "a fresh insert exposes the active cutoff controls");
+        filterModel->setSelectedId (1, juce::sendNotificationSync);
+        check (standardCutoff->isEnabled() && ! filterCutoff->isEnabled() && ! filterQ->isEnabled(),
+               "selecting the historical filter enables its existing controls");
         filterModel->setSelectedId (2, juce::sendNotificationSync);
         filterCutoff->setValue (22000, juce::sendNotificationSync);
         filterQ->setValue (2.75, juce::sendNotificationSync);
@@ -1158,6 +1192,11 @@ void amplifierProject (const juce::File& root)
     ok (session.loadProject (project), "reopen amplifier control values");
     check (info().effect.values == altered.values, "project retains the complete amplifier configuration");
     const auto legacy = root.getChildFile ("legacy-voice-amplifier.halftrack");
+    const auto oldFilter = root.getChildFile ("legacy-filter-24.halftrack");
+    writeProjectWithoutControl (project, oldFilter, "filter24Model");
+    ok (session.loadProject (oldFilter), "reopen an instrument saved before the native four-pole model");
+    check (info().effect.values[poly::filter24Model] == 0 && info().effect.values[poly::filterType] == 2,
+           "old four-pole selections and their cutoff automation retain their existing model");
     auto oldSustain = root.getChildFile ("legacy-sustain.halftrack");
     writeProjectWithoutControl (project, oldSustain, "ampSustainTimed");
     ok (session.loadProject (oldSustain), "reopen an instrument from before timed sustain");
