@@ -3226,3 +3226,5 @@ The Session editor contributor owns mouse targeting, drop feedback and interacti
 The integration contributor owns Session header and scene-row sizing and the native pointer and rendering checks. This change uses the grid contributor’s column placement and the original factory scene rectangles.
 
 The integration contributor owns the empty MIDI Device View and its native external-file and Browser drop behavior. The two original factory views were compared independently.
+
+The integration contributor owns the Session Main strip’s routing controls, fader, cue and return send switches. The engine retains responsibility for the underlying routing/gain and factory colour state.

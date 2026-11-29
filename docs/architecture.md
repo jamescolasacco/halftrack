@@ -1070,3 +1070,5 @@ A drag from a filled launcher slot resolves three destinations through the Sessi
 Session track and Main headers have a 17-point face. The first scene begins 19 points below the Session area’s top. Painted cells, pointer targeting, scene drag destinations and vertical scrolling share the same 18-point row pitch.
 
 Device View derives its empty MIDI drop surface from the selected track’s instrument and ordered device chain. A file or Browser sample dropped there uses the engine’s single sample-load transaction on that track. Undo restores the empty chain and its drop surface.
+
+Session Main exposes one Pre/Post switch per return, looked up by stable return ID. Its output and cue selectors, cue level, solo/cue switch and stereo level fader use the same engine actions as their Arrangement counterparts.
