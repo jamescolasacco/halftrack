@@ -1599,7 +1599,18 @@ private:
     // index into its keys).
     struct Lane { bool group = false; int index = -1, y = 0, height = 0, automation = -1, take = -1; };
     std::vector<Lane> lanes;
-    int lanesHeight = 0;
+    int lanesHeight = 0, naturalLanesHeight = 0, returnGap = 0;
+    size_t firstReturnLane = 0;
+    bool mainExpanded = false;
+    int mainHeaderHeight() const { return mainExpanded ? trackHeight : foldedTrackHeight; }
+    void placeReturnLanes (int availableHeight)
+    {
+        const int gap = firstReturnLane < lanes.size() ? juce::jmax (0, availableHeight - naturalLanesHeight - mainHeaderHeight()) : 0;
+        if (gap != returnGap)
+            for (size_t i = firstReturnLane; i < lanes.size(); ++i) lanes[i].y += gap - returnGap;
+        returnGap = gap;
+        lanesHeight = naturalLanesHeight + gap;
+    }
     // Automation Mode: each track's lane shows one envelope over its clips, and lanes below it show more.
     bool automationMode = false;
     static constexpr int automationLaneHeight = 54;
@@ -2065,9 +2076,14 @@ private:
             if (! item (lane) || lane.height <= 0) continue;
             auto next = i + 1;
             while (next < lanes.size() && ! item (lanes[next])) ++next;
-            const int bottom = next < lanes.size() ? lanes[next].y : lanesHeight;
+            const auto& last = lanes[next - 1];
+            const int bottom = last.y + last.height;
             if (y >= bottom) continue;
-            if (y < lane.y) return std::nullopt;
+            if (y < lane.y)
+            {
+                if (! returns && i == firstReturnLane) return TrackDrop { {}, {}, lane.y - returnGap };
+                return std::nullopt;
+            }
             const bool after = y >= (lane.y + bottom) / 2;
             const auto id = laneItemId (lane);
             juce::String level;
@@ -2231,6 +2247,7 @@ private:
     void buildLanes()
     {
         lanes.clear(); int y = 0;
+        returnGap = 0; firstReturnLane = std::numeric_limits<size_t>::max();
         for (const auto& item : visualOrder())
         {
             // A header lane for each group, above what is in it; a folded group hides everything
@@ -2250,6 +2267,7 @@ private:
             const auto& track = state.tracks[(size_t) t];
             const int height = anyFolded (track.groupId) || (track.isReturn && ! state.arrangementControls.returns) ? 0
                              : track.folded ? foldedTrackHeight : track.height > 0 ? track.height : trackHeight;
+            if (track.isReturn && height > 0) firstReturnLane = juce::jmin (firstReturnLane, lanes.size());
             lanes.push_back ({ false, t, y, height }); y += height;
             if (height > 0 && ! track.folded && takeLanesShown.count (track.id))
                 for (int k = 0; k < (int) track.takeLanes.size(); ++k)
@@ -2261,7 +2279,8 @@ private:
                 if (const auto found = automationLanes.find (track.id); found != automationLanes.end())
                     for (int k = 0; k < found->second.size(); ++k) { lanes.push_back ({ false, t, y, automationLaneHeight, k }); y += automationLaneHeight; }
         }
-        lanesHeight = y;
+        naturalLanesHeight = y;
+        placeReturnLanes (viewport.getHeight());
     }
     int laneY (int track) const
     { for (const auto& lane : lanes) if (! lane.group && lane.automation < 0 && lane.take < 0 && lane.index == track) return lane.y; return track * trackHeight; }
@@ -2333,7 +2352,7 @@ private:
                 else if (lane.height > 0) ++count;
             for (const auto& t : state.tracks) saved[t.id] = t.height;
             if (count == 0) return;
-            const int each = juce::jlimit (Session::minimumTrackHeight, Session::maximumTrackHeight, (viewport.getHeight() - fixed) / count);
+            const int each = juce::jlimit (Session::minimumTrackHeight, Session::maximumTrackHeight, (viewport.getHeight() - mainHeaderHeight() - fixed) / count);
             for (const auto& t : state.tracks) report (session.setTrackHeight (t.id, each));
             optimizedHeights = std::move (saved);
         }
@@ -3465,15 +3484,15 @@ private:
             // The title occupies the full lane height. Nesting takes space from the title only.
             const int mixerX = getWidth() - arrangementMixerWidth;
             const bool selected = owner.selectedTrack == index || owner.multiSelectedTracks.contains (trackId);
-            const auto title = juce::Rectangle<int> (1, 0, juce::jmax (0, mixerX - 1), juce::jmax (0, getHeight() - 2));
+            const auto title = juce::Rectangle<int> (1, returnTrack && folded ? 2 : 0, juce::jmax (0, mixerX - 1), juce::jmax (0, getHeight() - 2));
             g.fillAll (themes::colour (0xff242424));
             g.setColour (selected ? colour.brighter (0.2f) : colour); g.fillRect (title);
-            g.setColour (themes::colour (0xff444444)); g.fillRect (mixerX + 1, 0, arrangementMixerWidth - 1, title.getHeight());
-            g.setColour (themes::colour (0xff242424)); g.drawEllipse (3, 2, 12, 12, 1);
+            g.setColour (themes::colour (0xff444444)); g.fillRect (mixerX + 1, title.getY(), arrangementMixerWidth - 1, title.getHeight());
+            g.setColour (themes::colour (0xff242424)); g.drawEllipse (3, 2 + title.getY(), 12, 12, 1);
             juce::Path triangle;
             if (folded) triangle.addTriangle (7, 5, 7, 11, 12, 8);
             else triangle.addTriangle (5.5f, 6.5f, 12.5f, 6.5f, 9, 11.5f);
-            g.fillPath (triangle);
+            g.fillPath (triangle, juce::AffineTransform::translation (0, (float) title.getY()));
             if (owner.multiSelectedTracks.contains (trackId)) { g.setColour (orange); g.drawRect (title, 2); }
             else if (linkId.isNotEmpty() && linkId == owner.hoveredLink) { g.setColour (ink); g.drawRect (title); }
             for (int channel = 0; channel < 2; ++channel)
@@ -3523,7 +3542,8 @@ private:
             }
             const int mixerX = getWidth() - arrangementMixerWidth;
             const int nameX = returnTrack ? 28 : 18;
-            name.setBounds (nameX, 2, juce::jmax (1, mixerX - nameX - (linkId.isEmpty() ? 2 : 20)), 13);
+            const int firstLine = returnTrack && folded ? 3 : 1;
+            name.setBounds (nameX, firstLine + 1, juce::jmax (1, mixerX - nameX - (linkId.isEmpty() ? 2 : 20)), 13);
             link.setBounds (mixerX - 19, 1, 17, 15);
             const int routeX = mixerX + 3, controlX = mixerX + 79, panX = controlX + 50;
             // Routing reveals its source and monitor controls above the output as the lane expands.
@@ -3531,11 +3551,11 @@ private:
             input.setBounds (routeX, routeTop, 72, 15);
             inputDetail.setBounds (routeX, routeTop + 17, 72, 15);
             monitor.setBounds (routeX, routeTop + 34, 72, 15);
-            output.setBounds (routeX, juce::jmax (1, routeTop + 51), 72, 15);
-            mute.setBounds (controlX, 1, 48, 15);
-            solo.setBounds (panX, 1, returnTrack ? 19 : 23, 15);
+            output.setBounds (routeX, juce::jmax (firstLine, routeTop + 51), 72, 15);
+            mute.setBounds (controlX, firstLine, 48, 15);
+            solo.setBounds (panX, firstLine, returnTrack ? 19 : 23, 15);
             arm.setBounds (panX + 25, 1, 23, 15);
-            sendMode.setBounds (panX + 21, 1, 27, 15);
+            sendMode.setBounds (panX + 21, firstLine, 27, 15);
             gain.setBounds (controlX, 18, 48, 15);
             pan.setBounds (panX, 18, 48, 15);
             leftSplit.setBounds (panX, 18, 23, 15); rightSplit.setBounds (panX + 25, 18, 23, 15);
@@ -4080,6 +4100,7 @@ private:
         SpeakerButton audition;
         int heightAtDown = 0;
     };
+    class MasterStrip;
     class Canvas final : public juce::Component, private juce::ChangeListener
     {
     public:
@@ -4092,6 +4113,14 @@ private:
         void syncRows()
         {
             bool layout = owner.syncTrackRows (*this, rows, false);
+            if (! mainHeader)
+            {
+                mainHeader = std::make_unique<MasterStrip> (owner, &Session::Snapshot::arrangementMixerSections, "Timeline", true);
+                addAndMakeVisible (*mainHeader); layout = true;
+            }
+            // Ordinary rows retain their order for keyboard and accessibility traversal.
+            if (layout) mainHeader->toFront (false);
+            mainHeader->sync();
             bool same = groupHeaders.size() == owner.state.groups.size();
             for (size_t i = 0; same && i < groupHeaders.size(); ++i) same = groupHeaders[i]->getId() == owner.state.groups[i].id;
             if (! same)
@@ -4215,6 +4244,10 @@ private:
         int timelineWidth() const { return getWidth() - trackWidth; }
         void resized() override
         {
+            owner.placeReturnLanes (owner.viewport.getHeight());
+            const int heightNeeded = juce::jmax (owner.viewport.getHeight(), owner.naturalLanesHeight + owner.mainHeaderHeight());
+            if (getHeight() != heightNeeded) { setSize (getWidth(), heightNeeded); return; }
+            if (mainHeader) mainHeader->setBounds (timelineWidth(), heightNeeded - owner.mainHeaderHeight(), trackWidth, owner.mainHeaderHeight());
             // Each header after its strips.
             const auto indent = [this] (const juce::String& id) { return (int) owner.groupsAround (id).size() * Impl::nestingStrip; };
             for (size_t i = 0; i < rows.size() && i < owner.state.tracks.size(); ++i)
@@ -4647,11 +4680,6 @@ private:
             g.restoreState();
             g.setColour (line); g.drawVerticalLine (tw, 0.0f, (float) getHeight());
             // The drop area under the tracks' headers, which makes a track of what is dropped there.
-            if (const auto drop = juce::Rectangle<int> (tw, owner.lanesHeight, getWidth() - tw, getHeight() - owner.lanesHeight); drop.getHeight() >= 30)
-            {
-                g.setColour (muted.withAlpha (0.8f)); g.setFont (font (11.5f));
-                g.drawFittedText ("Drop Files and Devices Here", drop.withHeight (juce::jmin (drop.getHeight(), 60)).reduced (8, 0), juce::Justification::centred, 2);
-            }
         }
         void mouseDown (const juce::MouseEvent& e) override
         {
@@ -5292,6 +5320,7 @@ private:
     private:
         Impl& owner;
         std::vector<std::unique_ptr<TrackRow>> rows;
+        std::unique_ptr<MasterStrip> mainHeader;
         bool dragClock = false;
         double verticalCarry = 0; // The part of a pixel the lanes have yet to scroll by.
         std::optional<std::tuple<int, int, double, int, int>> lastDrag;
@@ -5952,7 +5981,8 @@ private:
     {
     public:
         // Its view names it: "Session master strip" or "Arrangement master strip", and its volume likewise.
-        MasterStrip (Impl& o, Sections shownSections, const juce::String& view) : owner (o), sections (shownSections)
+        MasterStrip (Impl& o, Sections shownSections, const juce::String& view, bool inTimeline = false)
+            : owner (o), sections (shownSections), horizontal (inTimeline)
         {
             setName (view + " master strip");
             gain.setName (view + " master volume"); gain.setSliderStyle (juce::Slider::LinearVertical);
@@ -6008,6 +6038,19 @@ private:
             cueVolume.onValueChange = [this] { owner.report (owner.session.setCueVolume ((float) cueVolume.getValue())); };
             cueVolume.setPopupDisplayEnabled (true, true, nullptr);
             addAndMakeVisible (cueVolume);
+            if (horizontal)
+            {
+                for (auto* slider : { &gain, &cueVolume })
+                {
+                    slider->setSliderStyle (juce::Slider::LinearBar);
+                    slider->setTextBoxStyle (juce::Slider::TextBoxLeft, false, 48, 15);
+                    slider->textFromValueFunction = [floor = slider->getMinimum()] (double db) { return db <= floor ? juce::String ("-inf") : juce::String (db, db == 0 ? 0 : 1); };
+                    slider->updateText();
+                }
+                fold.setName ("Fold Main track"); fold.setTooltip ("Fold or unfold the Main track");
+                fold.onClick = [this] { owner.mainExpanded = ! owner.mainExpanded; owner.refresh(); owner.resized(); };
+                addAndMakeVisible (fold);
+            }
         }
         void sync()
         {
@@ -6038,10 +6081,25 @@ private:
             if (names != outputNames) { outputNames = names; output.clear (juce::dontSendNotification); for (int i = 0; i < names.size(); ++i) output.addItem (names[i], i + 1); }
             output.setSelectedId (names.indexOf (owner.session.masterOutput()) + 1, juce::dontSendNotification);
             output.setEnabled (names.size() > 1 && ! owner.session.isExporting());
+            if (horizontal)
+            {
+                const auto& controls = owner.state.arrangementControls;
+                output.setVisible (controls.inOut); cueOutput.setVisible (controls.inOut && owner.mainExpanded);
+                gain.setVisible (controls.volume); cueVolume.setVisible (controls.volume);
+                soloCue.setVisible (false); crossfader.setVisible (false); fold.folded = ! owner.mainExpanded;
+            }
             peakL = owner.state.masterPeakL; peakR = owner.state.masterPeakR; repaint();
         }
         void resized() override
         {
+            if (horizontal)
+            {
+                const int firstLine = owner.mainExpanded ? 1 : 3;
+                fold.setBounds (2, firstLine, 15, 15);
+                output.setBounds (97, owner.mainExpanded ? 18 : firstLine, 72, 15); cueOutput.setBounds (97, 1, 72, 15);
+                gain.setBounds (173, firstLine, 48, 15); cueVolume.setBounds (223, firstLine, 48, 15);
+                return;
+            }
             // In line with the tracks' monitor and Audio To rows, and their pan knobs, as the
             // mixer's sections are shown.
             const auto& shown = owner.state.*sections;
@@ -6055,6 +6113,24 @@ private:
         void mouseDown (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) owner.selectChain (Session::mainChain); }
         void paint (juce::Graphics& g) override
         {
+            if (horizontal)
+            {
+                g.fillAll (themes::colour (0xff242424));
+                const int top = owner.mainExpanded ? 0 : 2;
+                g.setColour (themes::colour (0xffeeeeee)); g.fillRect (1, top, 93, getHeight() - 2);
+                g.setColour (themes::colour (0xff242424)); g.setFont (font (11.5f, true));
+                g.drawText ("Main", 20, top + 2, 72, 13, juce::Justification::centredLeft);
+                g.setColour (themes::colour (0xff444444)); g.fillRect (95, top, getWidth() - 95, getHeight() - 2);
+                for (int ch = 0; ch < 2; ++ch)
+                {
+                    const auto bar = juce::Rectangle<int> (getWidth() - 17 + ch * 4, 2, 3, getHeight() - 6);
+                    g.setColour (themes::colour (0xff181818)); g.fillRect (bar);
+                    const auto level = ch == 0 ? peakL : peakR;
+                    const auto amount = juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (level, -60.0f) + 60.0f) / 60.0f);
+                    g.setColour (level >= 1 ? red : green); g.fillRect (bar.withTop (bar.getBottom() - juce::roundToInt (amount * bar.getHeight())));
+                }
+                return;
+            }
             g.fillAll (themes::colour (0xff383838));
             g.setColour (muted); g.setFont (font (9.0f, true)); g.drawText ("MAIN", 6, 4, getWidth() - 12, 16, juce::Justification::centred);
             if (cueVolume.isVisible()) g.drawText ("CUE", cueVolume.getX(), cueVolume.getBottom(), 32, 10, juce::Justification::centred);
@@ -6083,6 +6159,8 @@ private:
     private:
         Impl& owner;
         Sections sections;
+        const bool horizontal;
+        FoldButton fold;
         ValueSlider gain, crossfader;
         juce::ComboBox output, cueOutput; juce::StringArray outputNames, cueOutputNames;
         juce::TextButton soloCue { "Solo" };
@@ -25498,8 +25576,8 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
     selectTrack (returnIndex); showArrangementView(); refresh();
     check (! importButton.isEnabled() && ! newMidiClipButton.isEnabled() && ! findNamed (deviceChain, "Track sends")->isVisible(),
            "selected return disables clip actions and has no outgoing-send panel");
-    viewport.setViewPosition (0, returnIndex * trackHeight);
-    const auto returnDrop = getLocalPoint (&canvas, juce::Point<int> (40, returnIndex * trackHeight + 42));
+    viewport.setViewPosition (0, laneY (returnIndex));
+    const auto returnDrop = getLocalPoint (&canvas, juce::Point<int> (40, laneY (returnIndex) + laneHeight (returnIndex) / 2));
     const auto beforeReturnDrop = clipIdentities();
     filesDropped ({ audioFixture.getFullPathName() }, returnDrop.x, returnDrop.y);
     check (clipIdentities() == beforeReturnDrop && currentTrack()->clips.empty(),
@@ -25550,7 +25628,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                 const auto oldBounds = host->getBounds(); host->setSize (width, height);
                 selectTrack (returnSelected ? launcherIndices (firstReturnId, {}).first : sourceTrack);
                 if (sessionView) { showSessionView(); launcher.scrollSelectionIntoView(); }
-                else { showArrangementView(); viewport.setViewPosition (0, returnSelected ? selectedTrack * trackHeight : 0); }
+                else { showArrangementView(); viewport.setViewPosition (0, returnSelected ? laneY (selectedTrack) : 0); }
                 refresh();
                 const auto image = host->createComponentSnapshot (host->getLocalBounds(), true, 1.0f);
                 const auto output = directory.getChildFile (view + "-" + juce::String (width) + "x" + juce::String (height) + ".png");
@@ -29034,6 +29112,41 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
     session.undo();refresh();
     bool restoredSorted=false;for(const auto& clip:state.tracks[0].clips)if(clip.id==sortId)restoredSorted=std::abs(clip.start-.02)<1e-8;
     check(restoredSorted,"sorted trim still restores its whole gesture in one undo");
+
+    {
+        check (session.newProject().wasOk(), "start the Arrangement geometry fixture"); refresh();
+        check (state.tracks.size() == 2 && session.removeTracks ({ state.tracks[1].id }).wasOk() && session.renameTrack (0, "Measurement").wasOk()
+               && session.addReturnTrack ("Reverb").wasOk() && session.addReturnTrack ("Delay").wasOk(),
+               "create the one-audio two-return Arrangement geometry fixture");
+        showArrangementView(); refresh();
+        const auto track = std::find_if (state.tracks.begin(), state.tracks.end(), [] (const auto& t) { return ! t.isReturn; });
+        const int audio = (int) std::distance (state.tracks.begin(), track);
+        juce::StringArray returns;
+        for (const auto& t : state.tracks) if (t.isReturn) returns.add (t.id);
+        check (track != state.tracks.end() && state.tracks.size() == 3 && returns.size() == 2, "the generated fixture exposes its audio and both returns");
+        setTrackHeights ({ track->id }, 37); foldTracks (returns, true); refresh();
+        auto* main = findNamed (canvas, "Timeline master strip");
+        auto* masterGain = dynamic_cast<juce::Slider*> (findNamed (canvas, "Timeline master volume"));
+        auto* fold = dynamic_cast<juce::Button*> (findNamed (canvas, "Fold Main track"));
+        check (main && masterGain && fold, "the Arrangement Main strip exposes its mixer and fold controls");
+        const auto oldBounds = getBounds();
+        for (const auto size : { juce::Point<int> { 1280, 820 }, juce::Point<int> { 1710, 900 } })
+        {
+            setSize (size.x, size.y);
+            const int returnA = trackIndex (returns[0]), returnB = trackIndex (returns[1]);
+            check (laneHeight (audio) == 37 && laneHeight (returnA) == 19 && laneHeight (returnB) == 19
+                   && laneY (returnB) == laneY (returnA) + 19 && main->getY() == laneY (returnB) + 19
+                   && main->getBottom() == canvas.getHeight(),
+                   "resizing preserves the measured 19-pixel return and Main pitches beneath the 37-pixel track");
+            check (main->getX() == canvas.timelineWidth() && masterGain->getBounds() == juce::Rectangle<int> (173, 3, 48, 15),
+                   "Main volume lines up with the track volume column at both window sizes");
+        }
+        masterGain->setValue (-11, juce::sendNotificationSync); refresh();
+        check (std::abs (state.masterGainDb + 11) < .01f, "the compact Main volume changes the real master gain");
+        fold->onClick(); check (main->getHeight() == trackHeight, "the Main triangle expands the output controls");
+        fold->onClick(); check (main->getHeight() == 19, "the Main triangle restores the 19-pixel row");
+        setBounds (oldBounds);
+    }
 
     check(session.newProject().wasOk(),"prepare locator UI project");showArrangementView();pixelsPerSecond=100;viewStart=0;refresh();
     auto* addLocatorButton=dynamic_cast<juce::TextButton*>(findNamed(ruler,"Add locator at playhead"));

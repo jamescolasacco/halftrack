@@ -2,7 +2,7 @@
 
 ## November 29, 2026 · Arrangement track headers
 
-The UI contributor owns the Arrangement track header geometry, its regression tests and the observations in the track-height contract.
+The UI contributor owns the Arrangement track headers, ruler controls and lane geometry. The 291-pixel headers passed 2,541 macOS UI assertions, including two window widths and a rendered color-boundary check. A separate fixture exercises the 37-pixel audio lane, folded returns and Main, window resizing and master gain. [Track dimensions and gaps](research/track-heights-contract.md#installed-mac-arrangement-headers)
 
 ## November 29, 2026 · Native View commands
 
