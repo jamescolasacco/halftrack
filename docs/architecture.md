@@ -1074,3 +1074,5 @@ Device View derives its empty MIDI drop surface from the selected track’s inst
 In All, the browser matches its text query against device and preset rows and against background file indexes of the configured User Library and active browser folder. The indexes cover sample files, validated MIDI clips and projects. They merge overlapping paths and retain the earliest matching 200 paths per file type. Content filters use the existing device and clip actions. Per-window navigation history keeps the chosen content types and restores a selected result by its stable identity. The Filter View toggle and group visibility change the layout independently of the results. [Content filtering](research/browser-places-contract.md#content-filtering-in-all)
 
 Session Main exposes one Pre/Post switch per return, looked up by stable return ID. Its output and cue selectors, cue level, solo/cue switch and stereo level fader use the same engine actions as their Arrangement counterparts.
+
+The empty MIDI surface paints its fixed insets relative to the Device View bounds. It has no child controls; the full panel remains the instrument drop destination.

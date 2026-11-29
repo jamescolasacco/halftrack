@@ -3236,3 +3236,5 @@ All opens with two measured controls after its search field. Show Filter View an
 The browser contributor extended the file index and All result tests to include the configured User Library before any sample folder is opened. An independent sample folder adds its files. Overlapping paths are merged and templates retain their original open behavior. Each file-type lookup keeps at most its requested result count in working memory. The follow-up passed 26 filesystem checks and 2,943 UI checks on macOS with one focus skip.
 
 The integration contributor owns the Session Main strip’s routing controls, fader, cue and return send switches. The engine retains responsibility for the underlying routing/gain and factory colour state.
+
+The native empty MIDI panel now uses the measured background, edge inset and prompt size. Its first Halftrack rendering matched 97.96% of the fixed reference region before the edge adjustment.
