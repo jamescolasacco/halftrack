@@ -100,6 +100,7 @@ te::Edit::CountIn countInMode (int bars)
     return bars == 1 ? te::Edit::CountIn::oneBar : bars == 2 ? te::Edit::CountIn::twoBar : bars == 4 ? te::Edit::CountIn::fourBar : te::Edit::CountIn::none;
 }
 const juce::Identifier inputTapProperty { "halftrackInputTap" }; // Read by the track-inputs engine patch.
+const juce::Identifier sceneAutomaticNameProperty { "halftrackAutomaticSceneName" };
 const juce::Identifier sceneTempoProperty { "halftrackSceneTempo" }, sceneNumeratorProperty { "halftrackSceneNumerator" },
                        sceneDenominatorProperty { "halftrackSceneDenominator" };
 const juce::Identifier midiTrackProperty { "halftrackMidiTrack" };
@@ -8457,6 +8458,7 @@ Session::Snapshot Session::snapshot() const
         if (scene->state.hasProperty (te::IDs::colour)) info.colour = scene->colour.get();
         info.follow = readFollow (scene->state);
         info.hasClips = impl->sceneHasClips ((int) s.scenes.size());
+        info.automaticName = scene->state.getProperty (sceneAutomaticNameProperty, false);
         s.followActionsInUse = s.followActionsInUse || (info.hasClips && followactions::active (info.follow));
         s.scenes.push_back (std::move (info));
     }
@@ -8748,6 +8750,7 @@ Result Session::startProject (bool builtInDefaultSet)
     {
         scene->state.setProperty ("halftrackSceneID", juce::Uuid().toString(), nullptr);
         scene->name = "Scene " + String (scene->getIndex() + 1);
+        scene->state.setProperty (sceneAutomaticNameProperty, true, nullptr);
     }
     impl->recolourNewProject (nullptr);
     impl->prepareEdit();
@@ -10925,6 +10928,7 @@ Result Session::addScene (String name)
     auto* scene = list.getScenes()[count];
     scene->state.setProperty ("halftrackSceneID", juce::Uuid().toString(), &impl->edit->getUndoManager());
     scene->name = name.trim().isEmpty() ? "Scene " + String (count + 1) : name.trim();
+    scene->state.setProperty (sceneAutomaticNameProperty, name.trim().isEmpty(), &impl->edit->getUndoManager());
     impl->changed(); return Result::ok();
 }
 Result Session::setSceneColours (const juce::StringArray& ids, std::optional<juce::Colour> colour)
@@ -10998,6 +11002,7 @@ Result Session::duplicateScene (const String& id, String& duplicatedId)
     const auto newId = juce::Uuid().toString();
     sceneState.setProperty ("halftrackSceneID", newId, nullptr);
     sceneState.setProperty (te::IDs::name, list.getScenes()[index]->name.get() + " copy", nullptr);
+    sceneState.removeProperty (sceneAutomaticNameProperty, nullptr);
     impl->transaction ("Duplicate scene");
     auto* undo = &impl->edit->getUndoManager();
     auto* scene = list.insertScene (index + 1);
@@ -11140,7 +11145,10 @@ Result Session::renameScene (int index, const String& name)
     auto& list = impl->edit->getSceneList();
     if (! juce::isPositiveAndBelow (index, list.getNumScenes())) return Result::fail ("Scene not found.");
     if (name.trim().isEmpty()) return Result::fail ("Enter a scene name.");
-    impl->transaction ("Rename scene"); list.getScenes()[index]->name = name.trim();
+    impl->transaction ("Rename scene");
+    auto* scene = list.getScenes()[index];
+    scene->name = name.trim();
+    scene->state.removeProperty (sceneAutomaticNameProperty, &impl->edit->getUndoManager());
     impl->changed(); return Result::ok();
 }
 Result Session::setSceneTempo (const String& sceneId, std::optional<double> bpm)

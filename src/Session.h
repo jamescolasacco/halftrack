@@ -495,6 +495,7 @@ public:
         juce::Colour colour;   // Its own colour, or transparent for none.
         FollowSettings follow; // Its Follow Action; it launches the scene its action picks.
         bool hasClips = false; // A clip in some track's slot on its row; only such scenes are in a Follow Action group.
+        bool automaticName = false; // The grid shows a generated scene by its current row number.
     };
     struct SlotInfo
     {
