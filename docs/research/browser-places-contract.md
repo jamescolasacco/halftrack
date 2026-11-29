@@ -99,3 +99,7 @@ The UI suite checks:
 - a moved folder greyed, its menu offering Locate Folder and Remove from Sidebar, Locate Folder following it, and removal leaving it on disk;
 - a folder dropped on the browser joining Places;
 - the Current Project listing the project's media folder, and Show in Browser finding a project file there, selected, with Show in Finder in its menu.
+
+## Sounds
+
+In the installed Mac application the Sounds label follows All. The library assigns instrument presets and racks to this category. Halftrack lists available native instrument, rack and scanned instrument plug-in presets from the user library, sorted by name, searchable and loadable into a MIDI track. The reference’s sound-tag filters and factory content are separate outstanding comparisons. [Browser library labels](https://www.ableton.com/en/live-manual/12/working-with-the-browser/#library)

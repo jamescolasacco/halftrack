@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## Browser Sounds
+
+Sounds lists saved native instrument, rack and scanned instrument plug-in presets. A generated Poly Synth preset was saved, found with a case-insensitive search and loaded from an audio track into a new MIDI track. The isolated Mac UI run passed 2,877 checks. Factory content and sound-tag filtering remain open.
+
 ## File menu
 
 The coordinator owns the Set names in the native File menu. New, Open, Save, Save As, Recent, Backups and Save as Template follow the observed wording with Halftrack as the product name.

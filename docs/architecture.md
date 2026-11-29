@@ -1035,3 +1035,5 @@ The focused editing area determines whether Edit’s group and ungroup operation
 The File menu maps the measured Set terminology to Halftrack’s existing project, template and backup operations. The product name belongs to the visible menu. Existing project files and identifiers keep their format.
 
 Navigate focus destinations share the existing editor focus dispatcher. Browser History Back and Forward use the same recorded category and search state as the browser arrows. A change in available history refreshes the native menu. [Menu contract](research/main-menu-contract.md)
+
+The browser’s Sounds category uses the instrument catalog’s preset rows and installed instrument plug-in descriptions. Loading a sound uses the normal device-preset operation and selects a MIDI destination when necessary. [Browser behavior](research/browser-places-contract.md#sounds)

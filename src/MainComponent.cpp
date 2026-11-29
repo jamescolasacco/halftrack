@@ -1060,7 +1060,7 @@ public:
         const auto indexText = mapping() ? juce::String() : browserIndexText();
         const int indexWidth = indexText.isEmpty() ? 0 : 118;
         if (! mapping()) // The mapping list replaces the browser in MIDI and Key Map Modes.
-        g.drawText (browserCategory == BrowserCategory::all ? "ALL" : browserCategory == BrowserCategory::instruments ? "INSTRUMENTS" : browserCategory == BrowserCategory::audioEffects ? "AUDIO EFFECTS"
+        g.drawText (browserCategory == BrowserCategory::all ? "ALL" : browserCategory == BrowserCategory::sounds ? "SOUNDS" : browserCategory == BrowserCategory::instruments ? "INSTRUMENTS" : browserCategory == BrowserCategory::audioEffects ? "AUDIO EFFECTS"
                         : browserCategory == BrowserCategory::midiEffects ? "MIDI EFFECTS" : pluginBrowser() ? "PLUG-INS"
                         : browserCategory == BrowserCategory::grooves ? "GROOVES" : browserCategory == BrowserCategory::templates ? "TEMPLATES" : browserCategory == BrowserCategory::packs ? "PACKS"
                         : browserCategory == BrowserCategory::place && similarFile == juce::File() && browserFolder == browserPlaceRoot ? placeName (browserPlace).toUpperCase()
@@ -2875,7 +2875,7 @@ private:
         std::string error;
     };
 
-    enum class BrowserCategory { instruments, audioEffects, midiEffects, plugins, samples, grooves, templates, packs, collection, place, all };
+    enum class BrowserCategory { instruments, audioEffects, midiEffects, plugins, samples, grooves, templates, packs, collection, place, all, sounds };
     // Left column of the browser, as the reference's sidebar: the collections, the Library's
     // categories, then Places: Packs, the User Library, the Current Project, the folders added, and
     // Add Folder. It scrolls inside the browser when taller.
@@ -3024,7 +3024,7 @@ private:
         juce::Rectangle<int> rowBounds (int i) const { return { 0, categoriesTop() + i * rowHeight, getWidth() - 1, rowHeight }; }
         juce::Rectangle<int> placeBounds (int i) const { return { 0, placesTop() + i * rowHeight, getWidth() - 1, rowHeight }; }
         Impl& owner;
-        const std::array<std::pair<BrowserCategory, const char*>, 8> entries {{ { BrowserCategory::all, "All" }, { BrowserCategory::instruments, "Instruments" },
+        const std::array<std::pair<BrowserCategory, const char*>, 9> entries {{ { BrowserCategory::all, "All" }, { BrowserCategory::sounds, "Sounds" }, { BrowserCategory::instruments, "Instruments" },
             { BrowserCategory::audioEffects, "Audio Effects" }, { BrowserCategory::midiEffects, "MIDI Effects" },
             { BrowserCategory::plugins, "Plug-Ins" }, { BrowserCategory::samples, "Samples" }, { BrowserCategory::grooves, "Grooves" },
             { BrowserCategory::templates, "Templates" } }};
@@ -21765,23 +21765,40 @@ private:
                 if (! userGrooves.empty()) { rows.push_back ({ "User Library", true, -1 }); rows.insert (rows.end(), userGrooves.begin(), userGrooves.end()); }
             }
         }
-        else if (category == BrowserCategory::instruments)
+        else if (category == BrowserCategory::instruments || category == BrowserCategory::sounds)
         {
-            if (matches ("Halftrack Synth")) rows.push_back ({ "Halftrack Synth", false, -2 });
+            const bool showDevices = category == BrowserCategory::instruments;
+            if (showDevices && matches ("Halftrack Synth")) rows.push_back ({ "Halftrack Synth", false, -2 });
             for (int kind = 0; kind < Session::deviceKindCount; ++kind)
             {
                 if (! effectIsInstrument ((Session::EffectKind) kind) || Session::isRackKind ((Session::EffectKind) kind)) continue;
                 const juce::String device = effectName ((Session::EffectKind) kind);
                 std::vector<DeviceRow> presets; addPresetRows (presets, device, kind, matches);
-                if (matches (device) || ! presets.empty()) rows.push_back ({ device, false, kind });
+                if (showDevices && (matches (device) || ! presets.empty())) rows.push_back ({ device, false, kind });
                 rows.insert (rows.end(), presets.begin(), presets.end());
             }
             // The racks, with their presets.
             for (const auto kind : { Session::EffectKind::instrumentRack, Session::EffectKind::drumRack })
             {
                 std::vector<DeviceRow> presets; addPresetRows (presets, effectName (kind), (int) kind, matches);
-                if (matches (effectName (kind)) || ! presets.empty()) rows.push_back ({ effectName (kind), false, (int) kind });
+                if (showDevices && (matches (effectName (kind)) || ! presets.empty())) rows.push_back ({ effectName (kind), false, (int) kind });
                 rows.insert (rows.end(), presets.begin(), presets.end());
+            }
+            if (! showDevices)
+            {
+                for (const auto& type : session.knownPlugins().getTypes())
+                {
+                    if (! type.isInstrument) continue;
+                    std::vector<DeviceRow> presets;
+                    addPresetRows (presets, type.name, pluginPresetKind, matches);
+                    for (auto& preset : presets)
+                    {
+                        preset.pluginId = type.createIdentifierString();
+                        rows.push_back (std::move (preset));
+                    }
+                }
+                std::stable_sort (rows.begin(), rows.end(), [] (const DeviceRow& a, const DeviceRow& b)
+                { return a.label.compareNatural (b.label) < 0; });
             }
         }
         else
@@ -21836,7 +21853,7 @@ private:
         folderButton.setButtonText (pluginBrowser() ? "Manage / Scan..." : "Choose Folder...");
         upButton.setEnabled (browserCanGoUp());
         browserSearch.setTextToShowWhenEmpty ("Search (" + juce::String (browserCategory == BrowserCategory::collection ? collections.name (browserCollection)
-            : browserCategory == BrowserCategory::all ? "All" : browserCategory == BrowserCategory::instruments ? "Instruments"
+            : browserCategory == BrowserCategory::all ? "All" : browserCategory == BrowserCategory::sounds ? "Sounds" : browserCategory == BrowserCategory::instruments ? "Instruments"
             : browserCategory == BrowserCategory::audioEffects ? "Audio Effects" : browserCategory == BrowserCategory::midiEffects ? "MIDI Effects"
             : pluginBrowser() ? "Plug-Ins" : browserCategory == BrowserCategory::grooves ? "Grooves" : browserCategory == BrowserCategory::templates ? "Templates"
             : browserCategory == BrowserCategory::packs ? "Packs"
@@ -22090,7 +22107,10 @@ private:
             }
             if (item.groove >= 0) { useGrooveFromUI (Session::grooveLibrary()[(size_t) item.groove], true); return; }
             if (item.grooveFile != juce::File()) { useGrooveFileFromUI (item.grooveFile, true); return; }
-            const bool needsMidi = item.kind == -2 || (item.kind >= 0 && (effectIsInstrument ((Session::EffectKind) item.kind) || effectIsMidi ((Session::EffectKind) item.kind)));
+            bool needsMidi = item.kind == -2 || (item.kind >= 0 && (effectIsInstrument ((Session::EffectKind) item.kind) || effectIsMidi ((Session::EffectKind) item.kind)));
+            if (item.preset != juce::File() && item.pluginId.isNotEmpty())
+                for (const auto& type : session.knownPlugins().getTypes())
+                    if (type.createIdentifierString() == item.pluginId) { needsMidi = type.isInstrument; break; }
             // A group's or the Main's chain takes audio effects.
             if (selectedChain.isNotEmpty() && ! needsMidi && item.preset == juce::File())
             {
@@ -22100,7 +22120,7 @@ private:
             const auto* track = currentTrack();
             if (needsMidi && (track == nullptr || ! track->isMidi))
             {
-                if (item.kind == -2 || effectIsInstrument ((Session::EffectKind) item.kind) || track == nullptr || ! track->isMidi) { addMidiTrack(); refresh(); }
+                addMidiTrack(); refresh();
                 track = currentTrack(); if (track == nullptr || ! track->isMidi) return;
             }
             if (track == nullptr) { addTrack(); refresh(); track = currentTrack(); if (track == nullptr) return; }
@@ -33024,6 +33044,29 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         startNewProject(); refresh();
         check (state.tracks.size() == 6 && state.tracks[0].name == "1-MIDI" && state.tracks[3].name == "4-Audio" && state.tracks[4].isReturn && ! state.dirty,
                "without a default set, New starts from the built-in one, as the reference's does");
+        {
+            setUserLibrary (library);
+            check (session.setTrackInstrument (state.tracks[0].id, Session::EffectKind::polySynth).wasOk(), "prepare a Poly Synth sound in the user library");
+            refresh();
+            const auto keyboardPreset = presetFolder (effectName (Session::EffectKind::polySynth)).getChildFile (juce::String ("Quiet Keys") + Session::presetExtension);
+            check (session.saveDevicePreset (state.tracks[0].instrument.id, keyboardPreset, "Quiet Keys").wasOk(), "save the test instrument sound");
+            setBrowserCategory (BrowserCategory::sounds);
+            check (getNumRows() == 1 && deviceItems.front().preset == keyboardPreset
+                       && browserCategories.categoryPoint (BrowserCategory::all).y < browserCategories.categoryPoint (BrowserCategory::sounds).y
+                       && browserCategories.categoryPoint (BrowserCategory::sounds).y < browserCategories.categoryPoint (BrowserCategory::instruments).y,
+                   "Sounds between All and Instruments lists the instrument preset and omits raw devices and effect presets");
+            browserSearch.setText ("Missing sound", juce::sendNotificationSync); updateBrowser();
+            check (getNumRows() == 0, "search filters saved sounds");
+            browserSearch.setText ("quiet", juce::sendNotificationSync); updateBrowser();
+            selectTrack (2); refresh();
+            const auto countBefore = state.tracks.size();
+            if (getNumRows() == 1) activateBrowserRow (0);
+            refresh();
+            check (state.tracks.size() == countBefore + 1 && currentTrack() != nullptr && currentTrack()->isMidi
+                       && currentTrack()->instrument.effect.kind == Session::EffectKind::polySynth,
+                   "opening a sound from an audio track creates a playable MIDI instrument");
+            browserSearch.clear(); setUserLibrary ({}); setBrowserCategory (BrowserCategory::instruments);
+        }
         check (session.newProject().wasOk(), "leave the template behind"); refresh();
         library.deleteRecursively();
     }
