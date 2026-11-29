@@ -3073,3 +3073,7 @@ Engine and UI areas. MIDI Ports now shows each input's Track, Sync, Remote and M
 ## Resampling — 2026-10-26
 
 Engine and UI areas. As the reference's manual describes (section 17.4), audio tracks' Audio From offers Resampling after Ext. In: the main output, recorded as it plays and placed at its own time, while the recording track plays nothing so it is not in the recording and nothing feeds back. An engine patch adds the input (`cmake/PatchResampling.cmake`). Audio From and UI suites pass.
+
+The sustain-time work on this branch spans the instrument engine, control editor, project/preset readers and instrument tests. The engine and integration owners have been notified.
+
+Poly Synth exposes first-amplifier sustain time in seconds. Its exponential segment matched all 1,548 original level and countdown checkpoints, including duration edits on held notes. Shortening only the original sustain time changed the long A4 recording at constant filter settings. The instrument has separate regressions for these complete recordings, project and preset compatibility. Remaining differences include attack and decay timing, oscillator start phase and filter response. [Measurement details](research/analog-paired-sine.md)

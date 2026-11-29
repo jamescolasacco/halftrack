@@ -240,6 +240,8 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
 {
     if (next.kind != kind || ! validEffectSettings (next)) return;
     const auto previousColor = settings.values[poly::noiseColorHz];
+    const bool sustainWasTimed = settings.values[poly::ampSustainTimed] != 0
+                             && settings.values[poly::ampPathMode] == static_cast<float> (poly::AmpPathMode::on);
     if (kind == Kind::polySynth)
     {
         for (size_t osc = 0; osc < polyBasePeriods.size(); ++osc)
@@ -307,6 +309,11 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
             lfo.setRate (v[poly::lfoRate], rate);
             for (auto& voice : voices)
             {
+                if (mode == poly::AmpPathMode::on && v[poly::ampSustainTimed] != 0 && voice.amp.stage == Envelope::Stage::sustain)
+                {
+                    if (sustainWasTimed) voice.polySustain.retime (v[poly::ampSustainSeconds], static_cast<float> (rate));
+                    else voice.polySustain.start (static_cast<float> (voice.amp.level), v[poly::ampSustainSeconds], static_cast<float> (rate));
+                }
                 voice.amp.configure (v[poly::ampAttack], v[poly::ampDecay], v[poly::ampSustain], v[poly::ampRelease], rate);
                 voice.filter.configure (v[poly::filterAttack], v[poly::filterDecay], v[poly::filterSustain], v[poly::filterRelease], rate);
             }
@@ -656,7 +663,18 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
     const float range = bendSensitivity[channel] >= 0 ? static_cast<float> (bendSensitivity[channel]) : p[bendRange];
     const float bentKey = std::fma (static_cast<float> (wheel[channel]), range * (1.0f / 12.0f), keyOctaves);
     const auto pitch = vco::keyboardVoltage (keyOctaves, bentKey) + static_cast<float> (p[lfoPitch] * modulation / 12.0);
-    const auto amp = v.amp.tick(), envelope = v.filter.tick();
+    const auto mode = static_cast<AmpPathMode> (rounded (p[ampPathMode]));
+    const bool timed = mode == AmpPathMode::on && p[ampSustainTimed] != 0;
+    const auto previousStage = v.amp.stage;
+    double amp = v.amp.tick();
+    if (timed && v.amp.stage == Envelope::Stage::sustain)
+    {
+        if (previousStage != Envelope::Stage::sustain)
+            v.polySustain.start (static_cast<float> (amp), p[ampSustainSeconds], static_cast<float> (rate));
+        amp = v.polySustain.next();
+        v.amp.level = amp;
+    }
+    const auto envelope = v.filter.tick();
     const int unisonVoices = v.polyLayers;
     double sumL = 0, sumR = 0;
     for (int u = 0; u < unisonVoices; ++u)
@@ -715,7 +733,6 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
         if (unisonVoices == 1) { sumL = filterSample (v.filters, type, sumL, g, k); sumR = sumL; }
         else { sumL = filterSample (v.filters, type, sumL, g, k); sumR = filterSample (v.rightFilters, type, sumR, g, k); }
     }
-    const auto mode = static_cast<AmpPathMode> (rounded (p[ampPathMode]));
     if (mode == AmpPathMode::off) return;
     if (mode == AmpPathMode::on)
     {
