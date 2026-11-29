@@ -38,7 +38,7 @@ juce::File tone (const juce::File& root)
     return file;
 }
 // A MIDI track's clip holding one whole-clip note, played for a time; `edit` runs part way through.
-juce::AudioBuffer<float> perform (const std::function<void (Session&, int track)>& edit)
+juce::AudioBuffer<float> perform (const std::function<void (Session&, int track)>& edit, bool dropBeforeLaunch = false)
 {
     Session s (false);
     te::test_utilities::EnginePlayer player (engineOf (s), parameters());
@@ -49,7 +49,17 @@ juce::AudioBuffer<float> perform (const std::function<void (Session&, int track)
     juce::StringArray added;
     ok (s.addMidiClipToSlot (s.snapshot().tracks[(size_t) track].id, 0, 4), "a clip");
     ok (s.addMidiNotes (s.snapshot().tracks[(size_t) track].slots[0].clip.id, { { "", 57, 0, 4, .8f } }, added), "holding a note");
-    ok (s.launchSlot (track, 0), "play it");
+    int playingTrack = track;
+    if (dropBeforeLaunch)
+    {
+        juce::String anchorId;
+        ok (s.dropSlotsOnNewTracks ({ { track, 0 } }, { track, 0 }, 0, false, anchorId), "move the generated note to a new instrument track");
+        const auto tracks = s.snapshot().tracks;
+        const auto destination = std::find_if (tracks.begin(), tracks.end(), [&] (const auto& t) { return t.id == anchorId; });
+        check (destination != tracks.end(), "find the new instrument on the audio graph");
+        playingTrack = static_cast<int> (destination - tracks.begin());
+    }
+    ok (s.launchSlot (playingTrack, 0), "play it");
     dispatch (s); player.process (12000); dispatch (s);
     if (edit) { edit (s, track); dispatch (s); }
     auto heard = player.process (19200);
@@ -202,6 +212,13 @@ int runSlotClipTests (const juce::File& artifacts)
                 const auto slots = s.snapshot().tracks[(size_t) track].slots;
                 check (! slots[0].hasClip && slots[3].hasClip && slots[3].clip.id == id && slots[3].playing, "it is the same clip, playing on in its new slot");
             });
+            const auto dropped = perform ({}, true);
+            auto difference = dropped;
+            for (int c = 0; c < difference.getNumChannels(); ++c)
+                difference.addFrom (c, 0, still, c, 0, still.getNumSamples(), -1);
+            check (dropped.getMagnitude (0, dropped.getNumSamples()) > .001f
+                   && difference.getMagnitude (0, difference.getNumSamples()) < 1.0e-5f,
+                   "the moved note sounds through its new synth and matches the undragged stereo render");
             double worst = 0;
             for (int c = 0; c < 2; ++c) for (int n = 0; n < still.getNumSamples(); ++n) worst = std::max (worst, (double) std::abs (still.getSample (c, n) - moved.getSample (c, n)));
             check (still.getMagnitude (0, 0, still.getNumSamples()) > .05f && worst < 1e-6,
