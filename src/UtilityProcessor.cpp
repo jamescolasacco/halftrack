@@ -52,8 +52,9 @@ void UtilityDSP::configure (const Session::UtilitySettings& next) noexcept
     const auto previous = settings;
     settings = sanitise (next);
     if (settings.dcFilter && ! previous.dcFilter) dcBlocker.reset();
-    if (settings.bassMono && (! previous.bassMono || previous.bassAudition != settings.bassAudition))
-        crossover.reset();
+    const bool enteredBassMono = settings.bassMono && ! previous.bassMono && ! previous.bassAudition;
+    const bool auditionChanged = settings.bassAudition != previous.bassAudition && (settings.bassMono || settings.bassAudition);
+    if (enteredBassMono || auditionChanged) crossover.reset();
     const double gain = settings.gainDb <= -100 ? 0.0 : std::pow (10.0, settings.gainDb / 20.0);
     double mid = 1, side = settings.width;
     if (settings.midSideMode)
@@ -98,17 +99,22 @@ void UtilityDSP::processSamples (float* left, float* right, int samples) noexcep
             default: break;
         }
         const auto rawMid = 0.5 * (l + r), rawSide = 0.5 * (l - r);
-        const auto mid = rawMid * current[2];
+        auto mid = rawMid, side = rawSide;
         const bool stereoInput = settings.channel == Session::UtilitySettings::Channel::stereo
                               || settings.channel == Session::UtilitySettings::Channel::swap;
-        if (settings.bassMono && stereoInput && settings.bassAudition)
-            l = r = crossover.audition (static_cast<float> (rawMid), static_cast<float> (rawSide)) * current[2];
-        else
+        if (stereoInput && settings.bassAudition)
         {
-            const auto side = (settings.bassMono && stereoInput ? crossover.highSide (static_cast<float> (rawSide)) : rawSide) * current[3];
-            l = mid + side;
-            r = mid - side;
+            const auto low = crossover.audition (static_cast<float> (mid), static_cast<float> (side));
+            mid = low.mid;
+            side = settings.bassMono ? 0.0 : low.side;
         }
+        else if (stereoInput && settings.bassMono)
+            side = crossover.highSide (static_cast<float> (side));
+
+        mid *= current[2];
+        side *= current[3];
+        l = mid + side;
+        r = mid - side;
         const double inputs[] { l * current[0], r * current[1] };
         double outputs[2] {};
         for (int channel = 0; channel < 2; ++channel)

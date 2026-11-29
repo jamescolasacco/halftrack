@@ -2,7 +2,7 @@
 
 ## November 28, 2026 · Continuing reconstruction
 
-The coordinator also maintains the real-time source checks for the reconstructed crossover, amplifier clock and timed sustain.
+The coordinator owns the independent bass audition switch and its editor and render regressions, and maintains the real-time source checks for the reconstructed crossover, amplifier clock and timed sustain.
 
 The coordinator owns the Channel Utility bass crossover and DC filter work, its offline and Session export tests, and the corresponding build and architecture notes.
 

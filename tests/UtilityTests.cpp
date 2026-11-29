@@ -156,7 +156,7 @@ void signalTests()
     check (difference (processed (input, settings), matrix (input, settings)) < 0.000001f
         && processed (input, settings).getMagnitude (0, input.getNumSamples()) > 1, "gain headroom is not clipped at full scale");
     settings = {}; settings.bassAudition = true;
-    check (difference (processed (input, settings), input) == 0, "bass audition is inactive while bass mono is off");
+    check (difference (processed (input, settings), input) > 0.01f, "stereo bass audition isolates the low band with bass mono off");
 
     juce::AudioBuffer<float> impulse (2, 32); impulse.clear(); impulse.setSample (0, 0, 1); impulse.setSample (1, 0, 1);
     settings = {}; settings.bassMono = settings.bassAudition = true;
@@ -244,12 +244,12 @@ void signalTests()
     bool silentTail = true;
     for (size_t i = 239; i < l.size(); ++i) silentTail = silentTail && l[i] == 0 && r[i] == 0;
     check (silentTail, "mute silences an existing DC-filter tail after its bounded ramp");
-    for (int mode = 0; mode < 3; ++mode)
+    for (int mode = 0; mode < 4; ++mode)
     {
         Settings enabled;
         enabled.dcFilter = mode == 0;
-        enabled.bassMono = mode != 0;
-        enabled.bassAudition = mode == 2;
+        enabled.bassMono = mode == 1 || mode == 2;
+        enabled.bassAudition = mode >= 2;
         UtilityDSP switched;
         switched.prepare (48000);
         switched.configure (enabled);
@@ -305,7 +305,7 @@ void pairedStereoRenders (const juce::File& root)
     const auto id = session.snapshot().tracks[0].plugins[0].id;
 
     struct Capture { const char* name; Settings settings; uint64_t digest; };
-    Settings leftEdge, half, side, oneChannel, inverted, wide, dc, bass, audition, combined;
+    Settings leftEdge, half, side, oneChannel, inverted, wide, dc, bass, audition, combined, stereoAudition, leftAudition;
     leftEdge.balance = -1; half.balance = 0.5f;
     side.midSideMode = true; side.midSide = 0.5f;
     oneChannel.channel = Settings::Channel::left;
@@ -315,6 +315,9 @@ void pairedStereoRenders (const juce::File& root)
     audition.bassMono = audition.bassAudition = true;
     combined.bassMono = combined.dcFilter = true;
     combined.bassFrequency = 480.0f;
+    stereoAudition.bassAudition = true;
+    leftAudition = audition;
+    leftAudition.channel = Settings::Channel::left;
     const Capture captures[] {
         { "Center", {}, UINT64_C (0x9d7558d4f2a08325) },
         { "BalM1", leftEdge, UINT64_C (0x64f441f80d076125) },
@@ -326,7 +329,9 @@ void pairedStereoRenders (const juce::File& root)
         { "DC", dc, UINT64_C (0x983a8a33c0b10b7b) },
         { "Bass120", bass, UINT64_C (0x373985f5f703c353) },
         { "Audition120", audition, UINT64_C (0x23081f110752b07d) },
-        { "DCBass480", combined, UINT64_C (0x9e3a27bd1beb9c10) }
+        { "DCBass480", combined, UINT64_C (0x9e3a27bd1beb9c10) },
+        { "AuditionStereo", stereoAudition, UINT64_C (0xf74da42ed7778e41) },
+        { "AuditionLeft", leftAudition, UINT64_C (0x2776a1d4d7a08325) }
     };
     for (const auto& capture : captures)
     {
