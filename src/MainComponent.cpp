@@ -16398,40 +16398,17 @@ private:
     // or into a new MIDI track's dropped beside the tracks, as one undo step.
     void importLauncherMidiFiles (const juce::StringArray& files, int track, int firstScene)
     {
-        if (track >= 0 && ! state.tracks[(size_t) track].isMidi) { report (juce::Result::fail ("Drop MIDI files into a MIDI track's Session slot.")); return; }
-        if (track >= 0)
-            for (int i = 0; i < files.size(); ++i)
-                if (const auto scene = firstScene + i; scene < (int) state.tracks[(size_t) track].slots.size() && state.tracks[(size_t) track].slots[(size_t) scene].hasClip)
-                { report (juce::Result::fail ("A destination slot already contains a clip. Clear it before importing a replacement.")); return; }
-        if (files.size() > 1 || track < 0 || firstScene >= (int) state.scenes.size())
-            for (const auto& path : files)
-                if (const auto valid = session.validateSessionMidiFile (juce::File (path)); valid.failed()) { report (valid); return; }
-        session.beginEditGesture ("Import Session clips");
-        auto id = track >= 0 ? state.tracks[(size_t) track].id : juce::String();
-        if (id.isEmpty())
+        juce::Array<juce::File> inputs;
+        for (const auto& path : files) inputs.add (juce::File (path));
+        Session::SlotRef placed;
+        const auto result = session.importMidiFilesToSlots (inputs, track, firstScene, placed);
+        report (result); refresh();
+        if (result.wasOk())
         {
-            const auto before = trackIds();
-            const auto result = session.addMidiTrack(); report (result); refresh();
-            if (result.failed()) { session.endEditGesture(); return; }
-            id = state.tracks[(size_t) createdTrack (before)].id;
+            showSession = true; showPiano = false;
+            selectLauncherSlot (placed.track, placed.scene);
+            refresh();
         }
-        int first = -1;
-        for (int i = 0; i < files.size(); ++i)
-        {
-            const auto scene = firstScene + i;
-            while (scene >= (int) state.scenes.size())
-            {
-                const auto result = session.addScene(); report (result); refresh();
-                if (result.failed()) { session.endEditGesture(); return; }
-            }
-            juce::String clipId;
-            const auto result = session.importMidiFileToSlot (juce::File (files[i]), trackIndex (id), scene, clipId); report (result); refresh();
-            if (result.failed()) break;
-            if (first < 0) first = trackIndex (id);
-        }
-        session.endEditGesture();
-        if (first >= 0) { showSession = true; showPiano = false; selectLauncherSlot (first, firstScene); }
-        refresh();
     }
     void importLauncherFiles (const juce::StringArray& files, int track, int firstScene, bool acrossTracks = false)
     {
@@ -22774,7 +22751,7 @@ private:
                     const auto* track = currentTrack();
                     const int destination = track != nullptr && track->isMidi && ! track->isReturn ? selectedTrack : -1;
                     const juce::StringArray paths { item.libraryFile.getFullPathName() };
-                    if (showSession) importLauncherMidiFiles (paths, destination, selectedSceneIndex());
+                    if (showSession) importLauncherMidiFiles (paths, destination, juce::jmax (0, selectedSceneIndex()));
                     else importFiles (paths, destination, state.insertMarker);
                 }
                 else
@@ -24612,21 +24589,45 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                 juce::SparseSet<int> midiRows; midiRows.addRange ({ midiFileRow, midiFileRow + 1 });
                 check (getDragSourceDescription (midiRows).toString() == juce::String (browserDragPrefix) + midiFileKey,
                        "dragging a sorted MIDI file preserves its path and kind");
+                browserList.selectRow (midiFileRow);
+                chooseContentTag (BrowserContentType::sample, false);
+                browseHistory (-1);
+                check (selectedContent == contentFlag (BrowserContentType::midiFile) && selectedAllKey() == midiFileKey
+                           && findKey (sampleKey) < 0, "history restores the MIDI File bit and its selected path");
                 selectTrack (riff); refresh();
                 const auto before = state.tracks[(size_t) riff].clips.size();
                 browserList.selectRow (midiFileRow);
                 check (browserList.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)), "Return opens a standard MIDI file from the browser");
                 refresh();
-                check (state.tracks[(size_t) riff].clips.size() == before + 1
-                       && std::any_of (state.tracks[(size_t) riff].clips.begin(), state.tracks[(size_t) riff].clips.end(), [] (const auto& clip)
-                                      { return std::any_of (clip.notes.begin(), clip.notes.end(), [] (const auto& n) { return n.pitch == 64; }); }),
-                       "an imported standard MIDI file yields editable notes in the selected Arrangement track");
-                session.undo(); refresh();
+                const auto& arrangementClips = state.tracks[(size_t) riff].clips;
+                const auto imported = std::find_if (arrangementClips.begin(), arrangementClips.end(), [&] (const auto& c) { return c.id != fixtureClip; });
+                check (arrangementClips.size() == before + 1 && imported != arrangementClips.end() && imported->notes.size() == 1
+                           && imported->notes.front().pitch == 64 && state.tracks[(size_t) riff].hasInstrument,
+                       "the Arrangement browser import places the exported note on its instrument track");
+                const auto arrangementId = imported->id;
+                check (session.updateMidiNote (arrangementId, imported->notes.front().id, 67, 0, .75, .5f).wasOk(),
+                       "the imported Arrangement note is editable through the piano roll model");
+                session.undo(); session.undo(); refresh();
                 const auto originalTracks = state.tracks.size();
-                const auto originalHistory = session.undoSteps().size();
+                const auto originalHistory = session.undoSteps();
                 importLauncherMidiFiles ({ invalidMidiFile.getFullPathName() }, -1, 0);
-                check (state.tracks.size() == originalTracks && session.undoSteps().size() == originalHistory,
+                check (state.tracks.size() == originalTracks && session.undoSteps() == originalHistory,
                        "an invalid MIDI file dropped beside Session tracks leaves the project and undo history untouched");
+                showSessionView(); selectLauncherSlot (0, 1); refresh();
+                browserList.selectRow (findKey (midiFileKey));
+                check (browserList.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)), "Return imports a standard MIDI file into Session");
+                refresh();
+                const auto* slotClip = currentMidiClip();
+                check (state.tracks.size() == originalTracks + 1 && currentTrack() && currentTrack()->hasInstrument
+                           && currentTrack()->isMidi && selectedSceneIndex() == 1 && slotClip && slotClip->notes.size() == 1
+                           && slotClip->notes.front().pitch == 64 && currentTrack()->slots[1].clip.id == slotClip->id,
+                       "Session activates the imported note on a newly selected instrument track at the selected scene");
+                check (session.updateMidiNote (slotClip->id, slotClip->notes.front().id, 70, .125, .5, .6f).wasOk(),
+                       "the imported Session note is editable through the piano roll model");
+                session.undo(); session.undo(); refresh();
+                check (state.tracks.size() == originalTracks && session.undoSteps() == originalHistory,
+                       "undo removes the new Session track and imported clip together");
+                showArrangementView(); selectTrack (riff); refresh();
                 chooseContentTag (BrowserContentType::midiClip, false);
                 const int clipRow = findKey (clipKey);
                 check (clipRow >= 0, "the filtered MIDI clip remains available for loading");

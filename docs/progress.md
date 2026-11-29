@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## Standard MIDI activation review
+
+The Session engine contributor owns the atomic MIDI-file import and its browser activation checks. Both workspaces imported editable notes through the browser. A generated Session clip sounded in both output channels. The empty grid gained its first scene, and occupied, unreadable and over-limit destinations preserved project state. The macOS verification passed 3,013 interface, 184 Session clip, 188 MIDI-file and 27 browser-index assertions with one existing keyboard-focus skip.
+
 ## Main stereo pan
 
 The Session engine contributor owns the Main stereo pan binding, output tests and the Session control in coordination with the UI contributor. The final native stereo output now uses the five-position law measured in the original. All 240,000 settled PCM24 channel samples compared at centre, half-left/right and hard-left/right matched exactly. Native tests cover separate left and right input, a summed return, undo, redo, save and reopen, legacy files, and rejection of invalid or automated edits. The Session knob now occupies the original 27 × 33 point rectangle at (1331, 754) in the measured factory window. Its centred drawing matches 3,243 of 3,564 captured pixels. All 165 master-output assertions and 2,990 native interface assertions passed on macOS, with one pre-existing keyboard-focus skip. Original transition timing and independent-channel response remain unpaired.
