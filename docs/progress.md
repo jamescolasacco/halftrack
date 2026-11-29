@@ -3209,3 +3209,5 @@ The default-project contributor owns the Session column geometry and its native 
 ## November 29, 2026 · Transport sample rate
 
 The transport contributor owns the two-window sample-rate display and its click tests. The coordinator approved adding a read-only Session rate and last-device-rate storage in the engine’s machine settings. The secondary window uses the same Hz value and formats it at its own width. An isolated generated driver passed the 96 kHz shutdown and restart test. Both native window names and the Audio settings action were verified. [Measurement](research/control-bar-geometry.md#sample-rate-readout)
+
+The integration owner is correcting the Browser parent-folder button’s spoken title after the native accessibility pass exercised the factory workspace.

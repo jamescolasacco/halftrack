@@ -1079,6 +1079,7 @@ public:
         previewVolume.onValueChange = [this] { report (session.setPreviewVolume ((float) previewVolume.getValue())); };
         filesButton.setVisible (false); pluginsButton.setVisible (false); // The category list replaces these tabs.
         upButton.setTooltip ("Parent folder");
+        upButton.setTitle ("Parent folder");
         browserSearch.setTextToShowWhenEmpty ("Search this folder", muted);
         browserSearch.setFont (font (12.0f));
         browserSearch.onTextChange = [this] { similarFile = juce::File(); updateBrowser(); };
