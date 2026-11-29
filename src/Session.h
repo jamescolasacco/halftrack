@@ -714,6 +714,11 @@ public:
         static constexpr int maximumExtraVolume = 600;
         bool operator== (const MixerSections&) const = default;
     };
+    struct ArrangementViewport
+    {
+        double firstBeat = 0, visibleBeats = 205.75;
+        bool operator== (const ArrangementViewport&) const = default;
+    };
     // View > Arrangement Track Controls, as the reference's: the Arrangement headers' routing (In/Out),
     // volume and pan (Volume) and Track Delay (Track Options), and the return tracks in the
     // Arrangement. Its default Set's ArrangerIO, ArrangerVolume, ArrangerTrackOptions and ArrangerReturns.
@@ -950,6 +955,8 @@ public:
     // it. Kept with the project as view state, not as an undo step.
     bool arrangementOverview() const;
     void setArrangementOverview (bool);
+    ArrangementViewport arrangementViewport() const;
+    void setArrangementViewport (ArrangementViewport);
     // Kept with the project as view state, outside the undo history, as mixerSections is.
     ArrangementControls arrangementControls() const;
     void setArrangementControls (const ArrangementControls&);

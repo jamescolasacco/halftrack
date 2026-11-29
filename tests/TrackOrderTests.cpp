@@ -219,6 +219,23 @@ int runTrackOrderTests (const juce::File& artifacts)
             ok (s.saveProject (mixed), "save it hidden"); ok (s.newProject(), "a new project again");
             check (s.arrangementOverview(), "which shows it");
             ok (s.loadProject (mixed), "reopen once more"); check (! s.arrangementOverview(), "and the saved project keeps it hidden");
+            const Session::ArrangementViewport customView { 17.5, 64 };
+            s.setArrangementViewport (customView);
+            check (! s.canUndo() && ! s.snapshot().dirty, "scrolling and zooming leave the edit and its undo history clean");
+            ok (s.saveProject (mixed), "save the Arrangement origin and zoom");
+            ok (s.newProject(), "replace the custom viewport with a new project");
+            check (s.arrangementViewport() == Session::ArrangementViewport {}, "a new project starts with the factory ruler density");
+            ok (s.loadProject (mixed), "reopen the saved viewport");
+            check (s.arrangementViewport() == customView, "the left beat and visible beat span round-trip");
+            auto oldProject = juce::XmlDocument::parse (mixed);
+            auto* oldEdit = oldProject == nullptr ? nullptr : oldProject->getChildByName ("EDIT");
+            check (oldEdit != nullptr, "find the saved Arrangement view");
+            oldEdit->removeAttribute ("halftrackArrangementFirstBeat");
+            oldEdit->removeAttribute ("halftrackArrangementVisibleBeats");
+            const auto legacy = mixed.getSiblingFile ("legacy-viewport.halftrack");
+            check (oldProject->writeTo (legacy), "write an older project with no view properties");
+            ok (s.loadProject (legacy), "open the older project");
+            check (s.arrangementViewport() == Session::ArrangementViewport {}, "an older project uses the measured default without changing the edit");
             // And the time ruler's format: minutes and seconds at first, as in the reference's default Set.
             check (s.timeRulerFormat() == Session::TimeFormat::minutesSeconds, "the time ruler counts minutes and seconds at first");
             s.setTimeRulerFormat (Session::TimeFormat::smpte30Drop);
