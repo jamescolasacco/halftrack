@@ -1060,3 +1060,5 @@ The transport reads `Session::audioSampleRateForDisplay()` on the message thread
 
 The Browser’s compact Up button announces its parent-folder action to assistive technology. This uses the same navigation handler as a click.
 The Session grid partitions the column list into horizontally scrollable tracks and right-docked returns. Both mixer panes clip their child controls to their own bounds. Main stays fixed as the track list scrolls. Routing files and devices into the blank between the two panes uses the same geometry as the grid’s pointer targets. [Session columns](research/mixer-sections-contract.md#factory-session-columns)
+
+A drag from a filled launcher slot resolves three destinations through the Session grid’s geometry. An ordinary slot receives an existing slot transfer. A blank track area supplies the addressed scene to `Session::dropSlotsOnNewTracks`, together with the source selection, anchor and copy modifier. The UI selects the returned track identity after the edit. Return and Main columns accept no clip drop. [Clip transfer behavior](research/session-clip-editing-contract.md#dropping-clips-after-the-tracks)
