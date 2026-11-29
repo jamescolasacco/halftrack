@@ -17345,7 +17345,7 @@ private:
                     menuArrangementInOut, menuArrangementVolume, menuArrangementTrackOptions, menuArrangementReturns, menuArrangementOverdub,
                     menuAddFolder, menuRemoveUnavailableProjects, menuClearRecentProjects, menuShowBackups, menuRevealBackups, menuSnapAutomation, menuSaveTemplate,
                     menuQuantizeSettings, menuStartWithTap, menuDelayCompensation, menuFullHeightBrowser, menuFullSizeClip, menuContentEditor, menuEnvelopeEditor, menuExpressionEditor,
-                    menuCollectAndSave, menuReturnPlayPosition,
+                    menuCollectAndSave, menuReturnPlayPosition, menuFitNoteRange,
                     menuLastCommand, // New commands go before this.
                     menuSlice = 400, // Plus Session::SliceBy.
                     menuConvert = 407, // Plus Session::ConvertKind.
@@ -17399,7 +17399,7 @@ private:
             { menuFullscreen, key (KeyPress::F11Key) },
            #endif
             { 93, key ('1', cmd) }, { 94, key ('2', cmd) }, { 95, key ('3', cmd) }, { 96, key ('4', cmd) }, { 97, key ('5', cmd) }, { 13, key ('e', cmd | shift | alt) },
-            { menuFullSizeClip, key ('e', cmd | alt) }, { menuContentEditor, key ('1', alt | shift) }, { menuEnvelopeEditor, key ('2', alt | shift) },
+            { menuFitNoteRange, key ('j', cmd | alt) }, { menuFullSizeClip, key ('e', cmd | alt) }, { menuContentEditor, key ('1', alt | shift) }, { menuEnvelopeEditor, key ('2', alt | shift) },
             { menuExpressionEditor, key ('3', alt | shift) } };
         for (const auto& [id, press] : shortcuts)
         {
@@ -17626,6 +17626,7 @@ private:
             case menuPaste: return { command, {}, pianoRoll.canPasteNotes() };
             case menuActivate:
                 return { command, juce::String (pianoRoll.selectionInactive() ? "Activate Note" : "Deactivate Note") + (pianoRoll.selectedNoteCount() > 1 ? "s" : ""), selected };
+            case menuFitNoteRange: return { command, {}, pianoRoll.selectedTimespan().has_value() && pianoRoll.hasSelectedNote() };
             case menuSelectAll: case menuInvertSelection: case menuQuantize: return { command, {}, currentMidiClip() != nullptr && ! currentMidiClip()->notes.empty() };
             case menuGroove: return { command, {}, currentMidiClip() != nullptr };
             default: return {};
@@ -17661,6 +17662,7 @@ private:
         if (area == EditArea::notes)
         {
             using Note = PianoRoll::NoteCommand;
+            if (command == menuFitNoteRange) { pianoRoll.fitNotesToRange(); return; }
             if (command == menuGroove) { extractGrooveFromUI (currentMidiClip()->id); return; }
             if (const auto* clip = currentMidiClip(); command == menuDuplicate && pianoRoll.loopBraceSelected && clip != nullptr && clip->loop.on)
             { pianoRoll.duplicateSelectedLoops(); return; }
@@ -18261,6 +18263,7 @@ private:
             // In the Session, the Split key adds and removes stop buttons, as the reference's does.
             if (area == EditArea::slots) command (menuSplitStop, "Add Stop Button"); else command (76, "Split");
             command (80, "Consolidate");
+            command (menuFitNoteRange, "Fit to Time Range");
             popup.addSeparator();
             command (menuQuantize, "Quantize"); add (menuQuantizeSettings, "Quantize Settings...", currentMidiClip() != nullptr);
             command (menuGroove, "Extract Groove");
@@ -18544,7 +18547,7 @@ private:
             case 21: session.redo(); break;
             case menuCut: case menuCopy: case menuPaste: case menuDuplicate: case 22: case menuActivate: case menuRename: case menuInfoText:
             case menuFreeze: case menuBounceInPlace: case menuBounceNew: case 76: case 80: case menuGroove: case menuSplitStop: case menuQuantize:
-            case menuInvertSelection:
+            case menuInvertSelection: case menuFitNoteRange:
                 runAreaCommand (id); return;
             case 79:
                 if (editArea() == EditArea::arrangement) runAreaCommand (id);
@@ -21941,6 +21944,14 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             double first = 99, last = 0;
             for (const auto& n : fitted) { first = std::min (first, n.startBeat); last = std::max (last, n.startBeat + n.lengthBeats); }
             check (std::abs (first - 4) < 1e-6 && std::abs (last - 8) < 1e-3, "Cmd+Option+J fits the selected notes into the timespan");
+            session.undo(); refresh();
+            dragSpan (4.05, 7.95); key ('A', command);
+            check (noteItem (menuFitNoteRange).enabled, "Fit to Time Range is available for selected notes and a time range");
+            menuItemSelected (menuFitNoteRange, 1); refresh();
+            const auto fromMenu = notes();
+            check (fromMenu.size() == fitted.size() && std::equal (fromMenu.begin(), fromMenu.end(), fitted.begin(),
+                   [] (const auto& a, const auto& b) { return a.id == b.id && a.startBeat == b.startBeat && a.lengthBeats == b.lengthBeats; }),
+                   "Edit menu fits the same notes to the same positions as the keyboard");
             session.undo(); refresh();
             const auto clips = [&] { return state.tracks[(size_t) selectedTrack].clips.size(); };
             const auto clipsBefore = clips();

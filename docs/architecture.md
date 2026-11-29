@@ -972,3 +972,5 @@ When the selected type is Low pass 24, the Filter 1 model cascades two two-state
 ## Arrangement range shortcuts
 
 The main editor matches the full keyboard modifiers before committing time-range edits. Command on macOS and Control on Windows/Linux perform ordinary edits, with Shift added for time edits. Alternate view commands pass to the menu shortcut handler. A drag-selection regression sends the fit and expand shortcuts across the middle of a MIDI clip, verifies its position and count, then verifies that plain Consolidate still works.
+
+The Edit menu also exposes Fit to Time Range when the piano roll has both selected notes and a time range. The menu and keyboard share the existing note-scaling operation and undo transaction.

@@ -2,7 +2,7 @@
 
 ## November 28, 2026 · Continuing reconstruction
 
-The coordinator owns the Arrangement range shortcut routing change in the main editor and its UI regression.
+The coordinator owns the Arrangement range shortcut routing change, the piano-roll Fit to Time Range menu command, and their UI regressions. The installed macOS reference exposed separate Edit menu bindings for Consolidate and Fit to Time Range and a View binding for Expand Clip View.
 
 The coordinator owns the independent bass audition switch and its editor and render regressions, and maintains the real-time source checks for the reconstructed crossover, amplifier clock and timed sustain.
 
