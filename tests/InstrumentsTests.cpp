@@ -1032,6 +1032,12 @@ void sawProject (const juce::File& directory)
     const auto file = directory.getChildFile ("saw.halftrack");
     ok (session.saveProject (file), "save saw model");
     ok (session.loadProject (file), "reopen saw model");
+    const auto fields = effectParameters (Kind::polySynth);
+    const auto& q = fields[poly::filter1Q];
+    check (validEffectParameterValue (q, 0.1) && validEffectParameterValue (q, 0.1000000014901161)
+           && ! validEffectParameterValue (q, 0.0999999) && ! validEffectParameterValue (q, 1.0e200)
+           && ! validEffectParameterValue (fields[poly::sawModel], 1.0000000001),
+           "decimal resonance endpoints reopen at float precision and malformed choices remain invalid");
     check (info().effect.values == patch.values, "saved oscillator choices survive reopening");
     const auto old = directory.getChildFile ("legacy-saw.halftrack");
     writeProjectWithoutControl (file, old, "sawModel");

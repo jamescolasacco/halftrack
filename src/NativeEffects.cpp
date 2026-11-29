@@ -638,6 +638,15 @@ Settings defaultEffectSettings (Kind kind) noexcept
     for (size_t i = 0; i < fields.size(); ++i) s.values[i] = fields[i].initial;
     return s;
 }
+bool validEffectParameterValue (const EffectParameter& field, double value) noexcept
+{
+    if (! std::isfinite (value) || std::abs (value) > std::numeric_limits<float>::max()) return false;
+    if ((field.choices || field.integer) && std::floor (value) != value) return false;
+    // Decimal project attributes can lie on either side of the exact binary
+    // endpoint. Compare at the precision the knob actually stores and renders.
+    const float physicalValue = static_cast<float> (value);
+    return physicalValue >= field.minimum && physicalValue <= field.maximum;
+}
 bool validEffectSettings (const Settings& s) noexcept
 {
     const auto fields = effectParameters (s.kind);
@@ -647,7 +656,7 @@ bool validEffectSettings (const Settings& s) noexcept
         const auto v = s.values[i];
         if (! std::isfinite (v)) return false;
         if (i >= fields.size()) { if (v != 0) return false; continue; }
-        if (v < fields[i].minimum || v > fields[i].maximum || ((fields[i].choices || fields[i].integer) && std::floor (v) != v)) return false;
+        if (! validEffectParameterValue (fields[i], v)) return false;
     }
     return true;
 }
@@ -1153,7 +1162,7 @@ juce::Result NativeEffectPlugin::validateState (const juce::ValueTree& tree)
         for (const auto& f : effectParameters (static_cast<Kind> (static_cast<int> (type))))
         {
             double v = 0;
-            if (! parse (f.key, f.initial, v) || v < f.minimum || v > f.maximum || ((f.choices || f.integer) && std::floor (v) != v))
+            if (! parse (f.key, f.initial, v) || ! validEffectParameterValue (f, v))
                 return juce::Result::fail ("The project contains invalid native effect settings.");
         }
         // A/B comparison: B shown or not, and the state not shown within its controls' ranges.
@@ -1165,7 +1174,7 @@ juce::Result NativeEffectPlugin::validateState (const juce::ValueTree& tree)
                 if (! other.hasProperty (f.key)) continue;
                 const auto text = other[f.key].toString().trim().toStdString(); char* end = nullptr;
                 const auto v = std::strtod (text.c_str(), &end);
-                if (text.empty() || end != text.c_str() + text.size() || ! std::isfinite (v) || v < f.minimum || v > f.maximum || ((f.choices || f.integer) && std::floor (v) != v))
+                if (text.empty() || end != text.c_str() + text.size() || ! validEffectParameterValue (f, v))
                     return juce::Result::fail ("The project contains an invalid device comparison.");
             }
         // Control automation: a known control, at most 4096 ordered points of knob positions.

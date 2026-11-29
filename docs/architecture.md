@@ -978,3 +978,5 @@ The Edit menu also exposes Fit to Time Range when the piano roll has both select
 ## Poly Synth saw oscillator
 
 A Poly Synth instance prepares a shared 833-sample impulse table and holds its address through rendering. Each physical oscillator has a fixed-size impulse ring, a leaky accumulator and the same running period clock as the sine source. Saw model selects the new generator without changing waveform choice indices. Existing projects lacking the property load Classic, including their original default second shape. Fresh instruments use Analog on both oscillators. [Component and compatibility measurements](research/analog-saw.md)
+
+Serialized native device settings and presets are parsed as finite numbers. Discrete choices must be integral before conversion. Continuous bounds are evaluated at the float precision used by the device, so a decimal representation of the minimum resonance survives a save and reopen.
