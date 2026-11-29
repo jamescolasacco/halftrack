@@ -15,16 +15,16 @@ inline float pulseDuty (float position) noexcept
     return std::fma (scalar, scale, minimum);
 }
 
-// Unsynchronised pulse with the sub oscillator and width modulation disabled.
+// Unsynchronised pulse with fixed width or a change to its width control.
 class PulseSource
 {
 public:
-    void select (float period, float duty, OscillatorEdges& edges) noexcept
+    void select (float period, float duty, OscillatorEdges& edges, float subGain = 0.0f) noexcept
     {
         edges = {};
         narrowHalf = false;
         edgeAge = 0.0f;
-        integral = duty;
+        integral = std::fma (0.5f, subGain, duty);
         width.reset (duty);
         narrowFrames.reset (period * duty);
     }
@@ -40,8 +40,9 @@ public:
         width.move (duty, 100);
     }
 
-    float next (float period, float targetPeriod, bool controlDue, OscillatorEdges& edges, const SawImpulseTable& table) noexcept
+    float next (float period, float targetPeriod, bool controlDue, OscillatorEdges& edges, const SawImpulseTable& table, float subGain = 0.0f) noexcept
     {
+        edges.setSubLevel (subGain, true);
         narrowFrames.advance();
         if (controlDue)
         {

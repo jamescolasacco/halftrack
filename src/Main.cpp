@@ -35,7 +35,7 @@ int runClipActivationTests (const juce::File&);
 int runRealtimeTests();
 int runMidiEffectsTests (const juce::File&);
 int runInstrumentsTests (const juce::File&);
-int renderPolyOscillatorFixture (const juce::File& outputDirectory, bool pitchSweep, int shape);
+int renderPolyOscillatorFixture (const juce::File& outputDirectory, bool pitchSweep, int shape, bool subLevels);
 int runWarpTests (const juce::File&);
 int runLaunchModeTests (const juce::File&);
 int runSamplerTests (const juce::File&);
@@ -921,7 +921,10 @@ public:
         }
         const bool sawFixture = args.contains ("--render-poly-saw-fixture");
         const bool pulseFixture = args.contains ("--render-poly-pulse-fixture");
-        if (const int i = args.indexOf (pulseFixture ? "--render-poly-pulse-fixture" : sawFixture ? "--render-poly-saw-fixture" : "--render-poly-sine-fixture"); i >= 0)
+        const bool subFixture = args.contains ("--render-poly-sub-fixture");
+        const auto oscillatorFixture = subFixture ? "--render-poly-sub-fixture" : pulseFixture ? "--render-poly-pulse-fixture"
+                                                 : sawFixture ? "--render-poly-saw-fixture" : "--render-poly-sine-fixture";
+        if (const int i = args.indexOf (oscillatorFixture); i >= 0)
         {
             if (i + 1 >= args.size())
             {
@@ -930,7 +933,7 @@ public:
             }
             else
                 setApplicationReturnValue (renderPolyOscillatorFixture (juce::File::getCurrentWorkingDirectory().getChildFile (args[i + 1]),
-                                                                  ! pulseFixture && args.contains ("--pitch-sweep"), pulseFixture ? 1 : sawFixture ? 0 : 3));
+                                                                  ! pulseFixture && ! subFixture && args.contains ("--pitch-sweep"), pulseFixture ? 1 : sawFixture ? 0 : 3, subFixture));
             quit(); return;
         }
         if (args.contains ("--self-test-instruments"))

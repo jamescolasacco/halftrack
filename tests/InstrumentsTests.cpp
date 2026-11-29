@@ -1114,6 +1114,69 @@ void capturedPulse()
     }
 }
 
+void capturedSubOscillators()
+{
+    using namespace instruments::vco;
+    struct Level { float position; std::uint32_t bits; };
+    constexpr Level minimum { 0, 0x3c23d70a }, half { .5f, 0x3dd08c09 }, full { 1, 0x3f800001 };
+    constexpr Level low { .05f, 0x3c4ea2fb };
+    struct Move { Level start, end; float key, endKey; };
+    constexpr Move moves[] { { half, half, .75f, .75f }, { full, full, .75f, .75f }, { low, low, 0, 0 },
+        { { .4f, 0x3d831ba5 }, { .95f, 0x3f4bb790 }, .75f, .75f }, { full, minimum, 1.2f, .75f },
+        { minimum, half, -.5f, 1.5f }, { { .91f, 0x3f29b0bd }, { .22f, 0x3ce36efd }, 5.25f, 6 } };
+    for (const auto& move : moves)
+        for (auto level : { move.start, move.end })
+            check (std::abs (subLevel (level.position) - std::bit_cast<float> (level.bits)) < 3e-7f, "sub level matches the original physical gain");
+   #if JUCE_MAC && defined (__aarch64__)
+    std::vector<float> levels;
+    for (int i = 0; i <= 1024; ++i) levels.push_back (subLevel (i / 1024.0f));
+    for (int d : { -2, -1, 1, 2 }) levels.push_back (subLevel (std::bit_cast<float> (0x3f000000u + d)));
+    for (int i = 0; i < 10; ++i) levels.push_back (subLevel (static_cast<float> (i * 1.0e-8)));
+    check (juce::SHA256 (levels.data(), levels.size() * sizeof (float)).toHexString()
+           == "0b594f3ead33cf4f5841ed097844c3bfc02299a8f93b9e2e866c8b11d92460f8", "all 1,039 sub-level positions match the ARM64 capture");
+   #endif
+    std::vector<float> samples;
+    const auto& table = sawImpulseTable();
+    for (auto baseWord : { 0x42f4b617u, 0x43289e45u, 0x43379244u, 0x43b79244u })
+        for (int shape = 0; shape < 3; ++shape)
+            for (const auto& move : moves)
+            {
+                const float base = std::bit_cast<float> (baseWord);
+                SourcePitchClock pitch; pitch.reset (base);
+                SineSource sine; SawSource saw; PulseSource pulse; OscillatorEdges edges;
+                if (shape == 1) saw.select (base, edges);
+                if (shape == 2) pulse.select (base, pulseDuty (.5f), edges, std::bit_cast<float> (move.start.bits));
+                for (int frame = 0; frame < 1536; ++frame)
+                {
+                    const auto level = std::bit_cast<float> (frame < 545 ? move.start.bits : move.end.bits);
+                    const float desired = period (base, ratio (frame < 545 ? move.key : move.endKey));
+                    const float target = shape == 0 ? desired : std::max (4.0f, desired);
+                    const bool due = pitch.controlDue(); const auto current = pitch.advance (target);
+                    switch (shape)
+                    {
+                        case 0: samples.push_back (sine.next (current, level)); break;
+                        case 1: samples.push_back (saw.next (current, edges, table, level)); break;
+                        case 2: samples.push_back (pulse.next (current, target, due, edges, table, level)); break;
+                    }
+                }
+            }
+    check (juce::SHA256 (samples.data(), samples.size() * sizeof (float)).toHexString()
+           == "4cead651bff5775b2d255a4a19b82393fa8dfcff09594111ea4f30bc6f8a97c2", "129,024 samples match the original sub-oscillator through level edits and pitch changes");
+    for (int slot = 0; slot < 2; ++slot)
+    {
+        auto patch = pureSine();
+        using namespace instruments::poly;
+        patch.values[osc1Level] = slot == 0 ? 1 : 0; patch.values[osc2Level] = slot == 1 ? 1 : 0;
+        patch.values[osc2Shape] = 3; patch.values[osc2Detune] = 0;
+        patch.values[slot == 0 ? osc1SubLevel : osc2SubLevel] = 1;
+        const auto audio = play (patch, { { 0, 0, 69, 127 } }, 48000, 113);
+        const auto main = windowedLevel (audio, 0, polyA4Hz, 12000, 36000);
+        const auto sub = windowedLevel (audio, 0, polyA4Hz / 2, 12000, 36000);
+        check (std::abs (sub - polySineLevel) < 1e-4 && main > .98 * polySineLevel && main < 1.02 * polySineLevel,
+               "oscillator " + juce::String (slot + 1) + " plays its full-level octave below A4 (" + juce::String (sub, 6) + ", carrier " + juce::String (main, 6) + ")");
+    }
+}
+
 void pulseProject (const juce::File& directory)
 {
     namespace poly = instruments::poly;
@@ -1133,6 +1196,10 @@ void pulseProject (const juce::File& directory)
         "store a classic width automation lane");
     ok (session.setDeviceAutomation (info().id, poly::osc1PulsePosition, { false, { { 0, .76f }, { 1, .31f } } }),
         "store a position automation lane");
+    patch.values[poly::osc1SubLevel] = .3f; patch.values[poly::osc2SubLevel] = .8f;
+    ok (session.setNativeEffectSettings (info().id, patch), "set independent sub levels");
+    session.undo(); check (info().effect.values[poly::osc1SubLevel] == 0 && info().effect.values[poly::osc2SubLevel] == 0, "undo restores both silent sub levels");
+    session.redo(); check (info().effect.values == patch.values, "redo restores both sub levels");
     const auto file = directory.getChildFile ("pulse.halftrack");
     ok (session.saveProject (file), "save pulse model");
     ok (session.loadProject (file), "reopen pulse model");
@@ -1166,6 +1233,13 @@ void pulseProject (const juce::File& directory)
            && std::abs (legacy.automation[0].lane.points[1].value - .82f) < 1e-5f,
            "legacy pulse reopens with the classic waveform, original width and unchanged lane");
     editorWidths (false);
+    const auto oneMissing = directory.getChildFile ("sub-one-missing.halftrack");
+    const auto bothMissing = directory.getChildFile ("sub-legacy.halftrack");
+    writeProjectWithoutControl (file, oneMissing, "osc1SubLevel");
+    writeProjectWithoutControl (oneMissing, bothMissing, "osc2SubLevel");
+    ok (session.loadProject (bothMissing), "open a project written before sub levels");
+    check (info().effect.values[poly::osc1SubLevel] == 0 && info().effect.values[poly::osc2SubLevel] == 0,
+           "old oscillator projects reopen with both sub sources silent");
 }
 
 void sawProject (const juce::File& directory)
@@ -2015,7 +2089,7 @@ void engineTests (const juce::File& root)
     check (! drums.snapshot().tracks.back().instrument.isNativeEffect, "built-in synth is restored");
 }
 }
-int renderPolyOscillatorFixture (const juce::File& directory, bool pitchSweep, int shape)
+int renderPolyOscillatorFixture (const juce::File& directory, bool pitchSweep, int shape, bool subLevels)
 {
     const bool saw = shape == 0;
     try
@@ -2055,6 +2129,34 @@ int renderPolyOscillatorFixture (const juce::File& directory, bool pitchSweep, i
         Session::AudioExportSettings settings;
         settings.bitDepth = 24;
         settings.timeRange = juce::Range<double> (0., 8.);
+        if (subLevels)
+        {
+            using namespace instruments::poly;
+            settings.sampleRate = 48000;
+            struct Variant { const char* name; int shape; float level; double referenceSubDb, referenceCarrierDb; };
+            constexpr Variant variants[] { { "Sine-Off", 3, 0, 0, 0 }, { "Sine-Half", 3, .5f, -43.857838, -24.004794 },
+                { "Sine-Full", 3, 1, -24.015352, -23.905688 }, { "Saw-Full", 0, 1, -24.823964, -30.843455 },
+                { "Pulse-Full", 1, 1, -24.824807, -27.320412 } };
+            for (const auto& variant : variants)
+            {
+                auto patch = synth;
+                patch.values[osc1Shape] = static_cast<float> (variant.shape);
+                patch.values[osc1SubLevel] = variant.level;
+                ok (session.setNativeEffectSettings (session.snapshot().tracks.back().instrument.id, patch), "set oscillator and sub level");
+                const auto file = directory.getChildFile (juce::String ("Sub-") + variant.name + "-A4-halftrack.wav");
+                ok (session.exportAudio (file, settings), "export sub-oscillator A4");
+                const auto audio = read (file);
+                check (audio.getNumSamples() == 384000 && audio.getMagnitude (0, 96000, 96000) > .001f, "sub-oscillator export is audible");
+                constexpr double fundamental = 440.093941576;
+                const double sub = windowedLevel (audio, 0, fundamental / 2, 96000, 192000);
+                const double carrier = windowedLevel (audio, 0, fundamental, 96000, 192000);
+                if (variant.level == 0) check (sub < 1e-8, "the sub is inaudible with its level at zero");
+                else check (std::abs (20 * std::log10 (sub) - variant.referenceSubDb) < .003
+                            && std::abs (20 * std::log10 (carrier) - variant.referenceCarrierDb) < .003,
+                            "sub and carrier levels within 0.003 dB of the original " + juce::String (variant.name) + " export");
+            }
+            return 0;
+        }
         if (shape == 1)
         {
             using namespace instruments::poly;
@@ -2175,7 +2277,7 @@ int runInstrumentsTests (const juce::File& artifacts)
     try
     {
         const auto root = artifacts.getChildFile ("instruments-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
-        capturedSaw(); sawProject (root); capturedPulse(); pulseProject (root);
+        capturedSaw(); sawProject (root); capturedPulse(); capturedSubOscillators(); pulseProject (root);
         tests::amplifierClockSamples (check); tests::amplifierClockPlayback (check);
         check (testdata::hostedOutputMatchesCapture(), "stereo output gain, knee, gate and scalar tail match native captures");
         capturedOscillatorPeriods(); capturedSineWaves(); capturedVoiceAmplifier(); measuredOscillatorNotes(); polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();
