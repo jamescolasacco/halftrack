@@ -318,6 +318,11 @@ void pairedStereoRenders (const juce::File& root)
     stereoAudition.bassAudition = true;
     leftAudition = audition;
     leftAudition.channel = Settings::Channel::left;
+    Settings tripleWidth, maximumWidth, sideBass;
+    tripleWidth.width = 3;
+    maximumWidth.width = 4;
+    sideBass = side;
+    sideBass.bassMono = true;
     const Capture captures[] {
         { "Center", {}, UINT64_C (0x9d7558d4f2a08325) },
         { "BalM1", leftEdge, UINT64_C (0x64f441f80d076125) },
@@ -331,7 +336,10 @@ void pairedStereoRenders (const juce::File& root)
         { "Audition120", audition, UINT64_C (0x23081f110752b07d) },
         { "DCBass480", combined, UINT64_C (0x9e3a27bd1beb9c10) },
         { "AuditionStereo", stereoAudition, UINT64_C (0xf74da42ed7778e41) },
-        { "AuditionLeft", leftAudition, UINT64_C (0x2776a1d4d7a08325) }
+        { "AuditionLeft", leftAudition, UINT64_C (0x2776a1d4d7a08325) },
+        { "W300", tripleWidth, UINT64_C (0x81ebe20702608325) },
+        { "W400", maximumWidth, UINT64_C (0x375a12166f208325) },
+        { "BassSides", sideBass, UINT64_C (0xd82cc350f238e2ff) }
     };
     for (const auto& capture : captures)
     {
