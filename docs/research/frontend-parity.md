@@ -17,12 +17,31 @@ Two first-hand Accessibility captures from the installed Live 12.2.1 contained 1
 
 For example, the time-range fit command has the observed Command–Option–J. The clip expansion has Command–Option–E but the Halftrack menu calls it “Full-Size Clip View.” The root and modifier keys for seven focus destinations match even though Halftrack prepends “Focus” to their titles. The two browser history shortcuts have separate key handlers while the browser is open. The missing entries count concerns menu exposure; Cocoa can also supply system commands. Arrangement recording swaps F9 and Shift–F9 with the record preference. This comparison uses the captured preference state. Options differs visibly in its scale highlighting label too.
 
+### Paired application menus
+
+The native macOS menu capture from Halftrack at `017ea07` plus responsive layout changes contained 99 shortcut rows across the same seven menus. Halftrack had reopened a generated one-track audio project in Arrangement with the engine off, Device View open, no clip selected and empty undo history. The reference and Halftrack use separate generated projects. The earlier reference captures do not establish identical focus or time selection.
+
+| Menu | Reference rows | Halftrack rows | Identical title and chord | Same chord in same menu |
+| --- | ---: | ---: | ---: | ---: |
+| File | 6 | 6 | 1 | 6 |
+| Edit | 30 | 27 | 18 | 26 |
+| Create | 9 | 9 | 7 | 9 |
+| Playback | 9 | 9 | 4 | 9 |
+| View | 32 | 30 | 24 | 30 |
+| Navigate | 14 | 7 | 0 | 7 |
+| Options | 12 | 11 | 10 | 11 |
+| **Total** | **112** | **99** | **64** | **98** |
+
+Each identical title-and-chord row appeared in the same relative order in the two captures. Among the 98 shared chords, 34 rows had different wording. Some come from differences in product terminology, capitalization or what is selected. For instance, the Halftrack content editor and Zoom command both change their names with the selection. In the two empty undo histories, each application used its own wording for Undo and Redo. All seven captured Halftrack Navigate commands prepend “Focus” to their titles. The captures omitted the enabled flag, so they cannot establish an enablement mismatch.
+
+There were 14 reference chords without an identical key-character/modifier pair in Halftrack’s corresponding menu. In Edit, plain Delete gave no matching character row, and Delete Time used ASCII DEL (127) in Halftrack versus Backspace (8) in the reference. The Halftrack edit handlers recognize both keys. The TSV alone cannot establish which physical key events invoke each command. File’s native Close Window and View’s Second Window were both present in this build. The Halftrack capture’s SHA-256 is `4d171d6619bd94904cfa6dd07633faac6bc328915d03f35cafa271e61f7f6ba1`.
+
 ### Repeat the comparison
 
 1. Use the same view, focused pane, selection, playback and recording preferences in both applications. In each menu read the immediate items' name, `AXMenuItemCmdChar` and `AXMenuItemCmdModifiers`. Keep items with a nonempty shortcut character. These particular captures omit submenus, separators and every item without a shortcut.
 2. Save each capture privately as UTF-8 with one row per line, in menu order. Each row holds menu, item, key character and decimal modifier mask separated by tabs. A literal Tab or Return is a valid key, and space is significant. AX bit 0 means Shift, bit 1 Option, bit 2 Control and bit 3 suppresses the usual Command modifier. Baseline capture SHA-256 values are `c604538aea257ba1c9d7dc98f359de9665a76afaba6b3aa0db05c570f5e2f432` (Edit, Create, View) and `dc441d14df1e80a69454637ebd4b88ccf3da48b5860fa383b8b2b48228a96040` (File, Playback, Navigate, Options).
 3. To reproduce the source comparison above, identify each action in `getMenuForIndex` and follow its command ID into `registerMenuShortcuts`, or `syncRecordShortcuts` for the two recording keys. Context aliases such as Sample/Notes use the same command ID. Compare the action, key and modifiers within its menu. The 14 exclusions are enumerated in the table. [Menu implementation at the measured revision](https://github.com/jamescolasacco/halftrack/blob/ebfe0d4/src/MainComponent.cpp)
-4. To compare **two actual application captures**, use the following command locally. It checks exact labels, shortcuts and order within each menu, including repeated keys, and returns 1 for differences or 2 for unreadable inputs. The table above is the source comparison. Output from a paired application run should be reported separately.
+4. To compare **two actual application captures**, use the following command locally. It checks exact labels, shortcuts and order within each menu, including repeated keys, and returns 1 for differences or 2 for unreadable inputs. The JSON also returns the number of identical rows and shared chords in each menu, counting duplicates up to their frequency on both sides.
 
 ```sh
 python3 scripts/compare_menu_shortcuts.py \

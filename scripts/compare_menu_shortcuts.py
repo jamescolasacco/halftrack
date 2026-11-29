@@ -2,7 +2,7 @@
 """Compare two private macOS Accessibility menu shortcut captures, in menu order."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 import json
 from pathlib import Path
@@ -51,7 +51,15 @@ def compare(reference, candidate):
             if op != "equal":
                 changes.append({"reference_row": a + 1, "reference": left[a:b],
                                 "candidate_row": c + 1, "candidate": right[c:d]})
-        report[menu] = {"reference_count": len(left), "candidate_count": len(right), "changes": changes}
+        left_chords = Counter((key, mask) for _, key, mask in left)
+        right_chords = Counter((key, mask) for _, key, mask in right)
+        report[menu] = {
+            "reference_count": len(left),
+            "candidate_count": len(right),
+            "identical_rows": sum((Counter(left) & Counter(right)).values()),
+            "shared_chords": sum((left_chords & right_chords).values()),
+            "changes": changes,
+        }
     return report
 
 
