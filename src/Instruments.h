@@ -2,7 +2,9 @@
 #include "EffectProcessors.h"
 #include "MonoKeyPriority.h"
 #include "NoiseSource.h"
+#include "OscillatorPitch.h"
 #include "OscillatorSine.h"
+#include "OscillatorSaw.h"
 #include "Session.h"
 #include "SmartVoicing.h"
 #include "SustainSegment.h"
@@ -24,7 +26,7 @@ enum : size_t { osc1Shape, osc1Octave, osc1Semitone, osc1Detune, osc1Level, osc1
     filterType, cutoff, resonance, filterEnvelope, keyTracking, filterAttack, filterDecay, filterSustain, filterRelease,
     ampAttack, ampDecay, ampSustain, ampRelease, lfoShape, lfoRate, lfoPitch, lfoCutoff, lfoAmp,
     glide, voiceMode, unison, unisonDetune, velocityAmp, velocityCutoff, bendRange, volume, noiseColorHz, keyPriority,
-    ampPathMode, ampPathLevel, ampPathPan, osc1Enabled, osc2Enabled, osc1SourceLevel, osc2SourceLevel, sourceMasterLevel, ampSustainTimed, ampSustainSeconds, count };
+    ampPathMode, ampPathLevel, ampPathPan, osc1Enabled, osc2Enabled, osc1SourceLevel, osc2SourceLevel, sourceMasterLevel, ampSustainTimed, ampSustainSeconds, sawModel, count };
 enum class AmpPathMode { legacyMix, on, off };
 constexpr float stockAmpLevel = 0.474311769f;
 constexpr float stockOscillatorLevel = 0.8062000275f;
@@ -157,10 +159,11 @@ private:
     float polyMasterGain = 1.0f;
     MonoKeyPriority polyKeys;
     MonoKeyPriority::Mode polyPriority = MonoKeyPriority::Mode::last;
-    struct SineSlot
+    struct OscillatorSlot
     {
-        vco::SineSource source;
-        vco::SinePitchClock pitch;
+        vco::SineSource sine;
+        vco::SawSource saw;
+        vco::SourcePitchClock pitch;
         std::uint64_t lastFrame = 0;
         float sample = 0.0f;
     };
@@ -170,11 +173,12 @@ private:
         noise::ColorRamp color;
         std::uint64_t lastFrame = 0;
         float sample = 0.0f;
-        std::array<SineSlot, 2> sines;
+        std::array<OscillatorSlot, 2> oscillators;
     };
     // The first 32 slots are the physical bank. Halftrack's three-layer option
     // has two extra banks because it supports all three layers on each of 32 keys.
     std::array<PolySlot, 3 * maximumVoices> polySlots;
+    const vco::SawImpulseTable* sawTable = nullptr;
     PolySlot& polySlot (const Voice&, int layer) noexcept;
     float polyNoiseSample (PolySlot&, Voice&) noexcept;
     std::uint64_t polyFrame = 0;

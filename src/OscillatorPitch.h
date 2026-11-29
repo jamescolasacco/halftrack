@@ -7,6 +7,37 @@
 
 namespace halftrack::instruments::vco
 {
+// A running source latches its pitch input once every 41 frames. The 40
+// intervening frames interpolate the period in samples, not the frequency.
+struct SourcePitchClock
+{
+    float currentPeriod() const noexcept { return current; }
+    void reset (float basePeriod) noexcept
+    {
+        current = target = basePeriod;
+        remaining = 0;
+    }
+
+    float advance (float wantedPeriod) noexcept
+    {
+        if (remaining > 0)
+            current = --remaining == 0 ? target : current + step;
+        if (countdown == 0)
+        {
+            countdown = 40;
+            target = wantedPeriod;
+            remaining = current == target ? 0 : 40;
+            step = (target - current) / 40.0f;
+        }
+        else --countdown;
+        return current;
+    }
+
+private:
+    float current = 1.0f, target = 1.0f, step = 0.0f;
+    int remaining = 0, countdown = 0;
+};
+
 inline float keyVoltage (double midiNote) noexcept
 {
     return static_cast<float> (midiNote - 60.0) * (1.0f / 12.0f);

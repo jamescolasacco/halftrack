@@ -393,7 +393,7 @@ constexpr EffectParameter polySynthFields[] {
     { "osc1Shape", "Osc 1 shape", 0, 3, 0, 0, "", OSC_SHAPES }, { "osc1Octave", "Osc 1 octave", -3, 3, 0, 0, " oct", nullptr, true },
     { "osc1Semitone", "Osc 1 semitone", -12, 12, 0, 0, " st", nullptr, true }, { "osc1Detune", "Osc 1 detune", -50, 50, 0, 0, " ct" },
     { "osc1Level", "Osc 1 trim", 0, 1, 1, 0, "%" }, { "osc1Width", "Osc 1 pulse width", .05f, .95f, .5f, 0, "%" },
-    { "osc2Shape", "Osc 2 shape", 0, 3, 1, 0, "", OSC_SHAPES }, { "osc2Octave", "Osc 2 octave", -3, 3, 0, 0, " oct", nullptr, true },
+    { "osc2Shape", "Osc 2 shape", 0, 3, 0, 0, "", OSC_SHAPES }, { "osc2Octave", "Osc 2 octave", -3, 3, 0, 0, " oct", nullptr, true },
     { "osc2Semitone", "Osc 2 semitone", -12, 12, 0, 0, " st", nullptr, true }, { "osc2Detune", "Osc 2 detune", -50, 50, 7, 0, " ct" },
     { "osc2Level", "Osc 2 trim", 0, 1, 1, 0, "%" }, { "osc2Width", "Osc 2 pulse width", .05f, .95f, .5f, 0, "%" },
     { "noiseLevel", "Noise", 0, 1, 0, 0, "%" },
@@ -417,7 +417,8 @@ constexpr EffectParameter polySynthFields[] {
     { "osc2SourceLevel", "Osc 2 level", 0, 1, instruments::poly::stockOscillatorLevel, 0, "%" },
     { "sourceMasterLevel", "Synth master", 0, 1, instruments::poly::stockMasterLevel, 0, "%" },
     { "ampSustainTimed", "Amp sustain mode", 0, 1, 1, 0, "", "Hold|Timed" },
-    { "ampSustainSeconds", "Amp sustain time", .1f, 1000, 1000, 0, " s" } };
+    { "ampSustainSeconds", "Amp sustain time", .1f, 1000, 1000, 0, " s" },
+    { "sawModel", "Saw model", 0, 1, 1, 0, "", "Classic|Analog" } };
 #define OPERATOR(N, L, D, S) { "op" N "Coarse", "Op " N " coarse", 0, 48, 1, 0, "", nullptr, true }, { "op" N "Fine", "Op " N " fine", 0, 1, 0, 0, "" }, \
     { "op" N "Level", "Op " N " level", 0, 1, L, 0, "%" }, { "op" N "Attack", "Op " N " attack", 0, 10000, 1, 100, " ms" }, \
     { "op" N "Decay", "Op " N " decay", 1, 10000, D, 300, " ms" }, { "op" N "Sustain", "Op " N " sustain", 0, 1, S, 0, "%" }, \
@@ -983,6 +984,7 @@ NativeEffectPlugin::NativeEffectPlugin (tracktion::PluginCreationInfo info)
 {
     // Shared tables are built here on the message thread, never during graph preparation.
     if (kind == Kind::wavetableSynth) instruments::prepareWavetables();
+    if (kind == Kind::polySynth) (void) instruments::vco::sawImpulseTable();
     for (int slot = 0; slot < sampleSlotCount (kind); ++slot) loadSample (slot);
     for (const auto& field : effectParameters (kind)) controls.push_back (addParam (field.key, field.label, { 0.0f, 1.0f }));
     if (effectIsAnalysis (kind)) analysis = std::make_unique<std::array<std::array<std::atomic<float>, analysisCapacity>, 2>>();
@@ -1101,6 +1103,11 @@ Settings NativeEffectPlugin::readSettings() const
     for (size_t i = 0; i < fields.size(); ++i) s.values[i] = state.getProperty (fields[i].key, fields[i].initial);
     if (kind == Kind::polySynth && ! state.hasProperty ("noiseColorHz"))
         s.values[instruments::poly::noiseColorHz] = noise::maximumColorHz;
+    if (kind == Kind::polySynth && ! state.hasProperty ("sawModel"))
+    {
+        s.values[instruments::poly::sawModel] = 0;
+        if (! state.hasProperty ("osc2Shape")) s.values[instruments::poly::osc2Shape] = 1;
+    }
     if (kind == Kind::polySynth && ! state.hasProperty ("ampSustainTimed")) s.values[instruments::poly::ampSustainTimed] = 0;
     if (kind == Kind::polySynth && ! state.hasProperty ("ampPathMode"))
     {

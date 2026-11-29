@@ -6,36 +6,6 @@
 
 namespace halftrack::instruments::vco
 {
-// A running source latches its pitch input once every 41 frames. The 40
-// intervening frames interpolate the period in samples, not the frequency.
-struct SinePitchClock
-{
-    void reset (float basePeriod) noexcept
-    {
-        current = target = basePeriod;
-        remaining = 0;
-    }
-
-    float advance (float wantedPeriod) noexcept
-    {
-        if (remaining > 0)
-            current = --remaining == 0 ? target : current + step;
-        if (countdown == 0)
-        {
-            countdown = 40;
-            target = wantedPeriod;
-            remaining = current == target ? 0 : 40;
-            step = (target - current) / 40.0f;
-        }
-        else --countdown;
-        return current;
-    }
-
-private:
-    float current = 1.0f, target = 1.0f, step = 0.0f;
-    int remaining = 0, countdown = 0;
-};
-
 inline float sineWaveAtPhase (float phase) noexcept
 {
     constexpr auto linear = std::bit_cast<float> (std::uint32_t { 0x40c30434 });

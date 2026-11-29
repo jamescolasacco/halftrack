@@ -964,3 +964,7 @@ Each sounding Poly Synth voice owns a preallocated amplifier clock. While the fi
 ## Poly Synth amplifier sustain
 
 Amp 1 in Timed mode advances one finite exponential sustain segment per sounding note. The segment begins when the existing amplitude envelope finishes its decay. A duration edit subtracts elapsed sustain time, and a key release continues from the current envelope level. The stored duration is in seconds and spans 0.1 to 1,000. The editor and automation use the same controller curve. Newly inserted instruments select Timed. Project, rack, preset and A/B state created before that setting retain Hold. [Sustain measurements](research/analog-paired-sine.md)
+
+## Poly Synth saw oscillator
+
+A Poly Synth instance prepares a shared 833-sample impulse table and holds its address through rendering. Each physical oscillator has a fixed-size impulse ring, a leaky accumulator and the same running period clock as the sine source. Saw model selects the new generator without changing waveform choice indices. Existing projects lacking the property load Classic, including their original default second shape. Fresh instruments use Analog on both oscillators. [Component and compatibility measurements](research/analog-saw.md)

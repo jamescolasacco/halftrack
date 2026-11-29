@@ -3087,3 +3087,9 @@ A sounding note now interpolates changes to the first amplifier’s level and pa
 The sustain-time work on this branch spans the instrument engine, control editor, project/preset readers and instrument tests. The engine and integration owners have been notified.
 
 Poly Synth exposes first-amplifier sustain time in seconds. Its exponential segment matched all 1,548 original level and countdown checkpoints, including duration edits on held notes. Shortening only the original sustain time changed the long A4 recording at constant filter settings. The instrument has separate regressions for these complete recordings, project and preset compatibility. Remaining differences include attack and decay timing, oscillator start phase and filter response. [Measurement details](research/analog-paired-sine.md)
+
+## Poly Synth saw oscillator
+
+Engine owns the saw source, its model selector, its project migration checks and the test-build render command. The original sine fixture and all existing waveform ordinals remain available. The original ARM component generated the saw kernels and sample targets for comparison.
+
+All 131,072 source samples and the generated impulse table matched the native reference. Both oscillators passed a first-use MIDI render, and project reopen tests covered fresh and older saved sounds. In six normal Session exports the fundamental level difference stayed below 0.0017 dB; the highest measured harmonic differed by 0.791 dB on A5. The long note began 26 frames later and ended 158 frames earlier. [Saw measurements](research/analog-saw.md)
