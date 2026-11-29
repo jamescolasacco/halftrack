@@ -809,6 +809,9 @@ public:
     explicit Session (bool enableAudioDevices = true, std::unique_ptr<juce::AudioIODeviceType> customDeviceType = {}, juce::String midiPortPrefix = {});
     ~Session() override;
     Snapshot snapshot() const;
+    // MIDI reaching the track mixer. On a device-free track this is its chain input. A read
+    // consumes short attacks since the previous read; a newly selected track can discard them.
+    int readTrackMixerMidiVelocity (const juce::String& trackId, bool includeAttacks = true) const;
     juce::Result newProject();
     // Halftrack's own colour palette, laid out as the reference's: 5 rows of 14, a hue to a column and the
     // last column grey, lighter rows first. Automatic colours are its indices.

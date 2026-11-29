@@ -1018,3 +1018,5 @@ Playing a MIDI track's clips while recording over them. The engine's MIDI take m
 ## MIDI inputs' Remote switches default off (2026-10-26)
 
 The reference's input ports start with Remote off (static reading of its preferences), so a controller maps nothing until its Remote switch is on in Link, Tempo & MIDI. Halftrack now does the same, so a setup that mapped controllers before needs its inputs' Remote switched on once. Default kept: the reference's. Open: whether the reference switches Remote on itself when a control surface or a known controller is chosen for a port (its device-found path was not traced).
+
+- What time constants govern the separate peak-hold dot and the controller/MPE flashes on 12.2.1? Device View currently shows real held notes and presents shorter attacks for one display tick on empty MIDI tracks.

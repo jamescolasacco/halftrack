@@ -925,6 +925,12 @@ class TrackMixer final : public te::VolumeAndPanPlugin
 {
 public:
     static constexpr const char* xmlTypeName = "halftrack-mixer";
+    int readMidiVelocity (bool includeAttacks) noexcept
+    {
+        const int attack = pendingVelocity.exchange (0, std::memory_order_relaxed);
+        const int held = heldVelocity.load (std::memory_order_relaxed);
+        return includeAttacks ? std::max (attack, held) : held;
+    }
     explicit TrackMixer (te::PluginCreationInfo info) : VolumeAndPanPlugin (info)
     {
         setPanLaw (te::PanLaw3dBCenter);
@@ -959,14 +965,21 @@ public:
     void initialise (const te::PluginInitialisationInfo& info) override
     {
         VolumeAndPanPlugin::initialise (info);
+        clearMidiVelocities();
         modeAmount = split.load (std::memory_order_relaxed) ? 1.0f : 0.0f;
         for (auto* matrix : { &stereo, &splitting }) for (auto& gain : *matrix) gain.reset (info.sampleRate, smoothingRampTimeSeconds);
         appliedVolume = mixerVolume();
         appliedCrossfade = levelscale::crossfadeFactor (appliedVolume, crossfade.load (std::memory_order_relaxed));
         setTargets (appliedVolume, true);
     }
+    void deinitialise() override
+    {
+        clearMidiVelocities();
+        VolumeAndPanPlugin::deinitialise();
+    }
     void applyToBuffer (const te::PluginRenderContext& context) override
     {
+        if (auto* midi = context.bufferForMidiMessages) observeMidi (*midi);
         auto* buffer = context.destBuffer;
         const auto volume = mixerVolume();
         const auto fade = levelscale::crossfadeFactor (volume, crossfade.load (std::memory_order_relaxed));
@@ -996,6 +1009,46 @@ public:
         appliedVolume = volume; appliedCrossfade = fade;
     }
 private:
+    std::array<juce::uint8, 128> noteVelocities {};
+    static_assert (std::atomic<int>::is_always_lock_free);
+    std::atomic<int> heldVelocity { 0 }, pendingVelocity { 0 };
+
+    void clearMidiVelocities() noexcept
+    {
+        noteVelocities.fill (0);
+        heldVelocity.store (0, std::memory_order_relaxed);
+        pendingVelocity.store (0, std::memory_order_relaxed);
+    }
+    void observeMidi (const te::MidiMessageArray& midi) noexcept
+    {
+        if (midi.isAllNotesOff) clearMidiVelocities();
+        int attack = 0;
+        bool changed = false;
+        for (const auto& message : midi)
+        {
+            if (message.isAllNotesOff() || message.isAllSoundOff())
+            {
+                clearMidiVelocities(); attack = 0;
+            }
+            else if (message.isNoteOnOrOff())
+            {
+                const int pitch = message.getNoteNumber();
+                const auto velocity = message.isNoteOn() ? message.getVelocity() : juce::uint8 (0);
+                if (! juce::isPositiveAndBelow (pitch, 128) || velocity > 127) continue;
+                noteVelocities[static_cast<size_t> (pitch)] = velocity;
+                attack = std::max (attack, static_cast<int> (velocity));
+                changed = true;
+            }
+        }
+        if (changed) heldVelocity.store (*std::max_element (noteVelocities.begin(), noteVelocities.end()), std::memory_order_relaxed);
+        if (attack > 0)
+        {
+            // This callback is the sole producer. The UI can only clear a published peak.
+            int peak = pendingVelocity.load (std::memory_order_relaxed);
+            if (attack > peak && ! pendingVelocity.compare_exchange_strong (peak, attack, std::memory_order_relaxed))
+                pendingVelocity.store (attack, std::memory_order_relaxed);
+        }
+    }
     // Each mode's matrix: left to left, left to right, right to left and right to right.
     std::array<juce::SmoothedValue<float>, 4> stereo, splitting;
     std::atomic<bool> split { false };
@@ -8382,6 +8435,13 @@ Session::Session (bool enableAudioDevices, std::unique_ptr<juce::AudioIODeviceTy
     impl->openClockInputs();
 }
 Session::~Session() { closePluginEditors(); }
+
+int Session::readTrackMixerMidiVelocity (const String& id, bool includeAttacks) const
+{
+    if (auto* track = impl->track (id))
+        if (auto* mixer = dynamic_cast<TrackMixer*> (track->getVolumePlugin())) return mixer->readMidiVelocity (includeAttacks);
+    return 0;
+}
 
 Session::Snapshot Session::snapshot() const
 {
