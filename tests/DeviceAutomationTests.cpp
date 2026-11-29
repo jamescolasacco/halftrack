@@ -31,6 +31,80 @@ double gainError (const juce::AudioBuffer<float>& a, const std::function<double 
     return worst;
 }
 Session::PluginInfo instrument (Session& s) { const auto snapshot = s.snapshot(); return snapshot.tracks.back().instrument; }
+void amplifierAutomation (const juce::File& root)
+{
+    Session session (false);
+    session.setTempo (120);
+    ok (session.addMidiTrack ("Sustained oscillator"), "add an automation calibration track");
+    const auto track = session.snapshot().tracks.back().id;
+    ok (session.setTrackInstrument (track, Kind::polySynth), "insert the first amplifier");
+    const auto device = instrument (session).id;
+    auto patch = instrument (session).effect;
+    namespace poly = instruments::poly;
+    patch.values[poly::osc1Shape] = 3;
+    patch.values[poly::osc2Enabled] = 0;
+    patch.values[poly::ampAttack] = patch.values[poly::velocityAmp] = patch.values[poly::filterEnvelope] = 0;
+    patch.values[poly::ampSustain] = 1;
+    patch.values[poly::filterType] = 0;
+    ok (session.setNativeEffectSettings (device, patch), "configure a single sustained sine oscillator");
+    ok (session.addMidiClip (track, 0, 16), "add four-bar arrangement clip");
+    ok (session.addMidiNote (session.snapshot().tracks.back().clips.front().id, 69, 2, 8, 1), "hold A4 across two automated transitions");
+    const auto render = [&] (const juce::String& label)
+    {
+        Session::AudioExportSettings settings;
+        settings.sampleRate = 48000;
+        settings.bitDepth = 24;
+        settings.timeRange = juce::Range<double> (0, 8);
+        const auto file = root.getChildFile ("amp-motion-" + label + ".wav");
+        ok (session.exportAudio (file, settings), "export " + label + " through arrangement automation");
+        return read (file);
+    };
+    const auto steady = render ("steady");
+    constexpr int offsets[] { 600, 2200, 4300, 4700 };
+    // Windowed stereo gain measured from the two independent 48 kHz application exports.
+    // Each row follows one transition. The four columns start this many samples after its first control tick.
+    constexpr double gain[2][2][2][4] {
+        { { { 1.333891, 2.165433, 3.270041, 3.282139 }, { 1.333891, 2.165433, 3.270041, 3.282139 } },
+          { { 2.954250, 2.111781, 1.016950, 1.0 }, { 2.954250, 2.111781, 1.016950, 1.0 } } },
+        { { { .878281, .525556, .005640, 0.0 }, { 1.107332, 1.303643, 1.391428, 1.391304 } },
+          { { .154370, .549966, .994109, 1.0 }, { 1.387077, 1.294240, 1.005766, 1.0 } } }
+    };
+    for (int pan = 0; pan < 2; ++pan)
+    {
+        const int field = pan ? poly::ampPathPan : poly::ampPathLevel;
+        const float initial = patch.values[static_cast<size_t> (field)], target = pan ? 1.f : .7f;
+        constexpr double span = 1.0 / 65536.0;
+        ok (session.setDeviceAutomation (device, field, { true, { { 0, initial }, { 6, initial }, { 6 + span, target },
+                                                                  { 8, target }, { 8 + span, initial } } }), "automate the instrument control twice");
+        const auto moving = render (pan ? "pan" : "level");
+        for (int edit = 0; edit < 2; ++edit)
+        {
+            const int ruler = (edit ? 8 : 6) * 24000;
+            const auto before = edit == 0 ? 1.0 : gain[pan][0][0][3];
+            int onset = ruler - 1024;
+            for (; onset < ruler + 1024; ++onset)
+                if (std::abs (moving.getSample (0, onset) - before * steady.getSample (0, onset)) > .00001) break;
+            check (onset > ruler - 1024 && onset < ruler + 1024, "rendered automation starts within the scheduled audio blocks");
+            std::cout << "amplifier " << (pan ? "pan" : "level") << " transition " << edit << " onset frame " << onset << std::endl;
+            bool matches = true;
+            for (int channel = 0; channel < 2; ++channel)
+                for (size_t k = 0; k < std::size (offsets); ++k)
+                {
+                    double energy = 0, cross = 0;
+                    for (int n = onset + offsets[k]; n < onset + offsets[k] + 64; ++n)
+                    {
+                        const double x = steady.getSample (channel, n);
+                        energy += x * x;
+                        cross += x * moving.getSample (channel, n);
+                    }
+                    matches = matches && energy > 1e-5 && std::abs (cross / energy - gain[pan][edit][channel][k]) < .004;
+                }
+            check (matches, "normal exported automation follows the captured amplifier steps on both channels");
+        }
+        ok (session.setDeviceAutomation (device, field, { true, {} }), "remove calibration automation");
+    }
+}
+
 }
 
 int runDeviceAutomationTests (const juce::File& artifacts)
@@ -38,6 +112,7 @@ int runDeviceAutomationTests (const juce::File& artifacts)
     try
     {
         const auto root = artifacts.getChildFile ("device-automation-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
+        amplifierAutomation (root);
         const auto source = root.getChildFile ("dc.wav");
         {
             juce::AudioBuffer<float> a (2, 48000); for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::fill (a.getWritePointer (c), .5f, a.getNumSamples());
