@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## Saved clips in the Session drop area
+
+The Session engine contributor owns the saved-clip drop and the preset regressions. The bottom blank row accepts a saved clip on a new track. One Undo removes both the track and the appended scene. Audio collection runs before either change.
+
 ## Session clips on new tracks
 
 The Session engine contributor owns the clip-drop operation and its slot tests. The Session interface contributor owns the drop target and mouse interaction. The model now moves or copies a selection into new audio and MIDI tracks in one undo step. Its tests cover source order, relative scenes, rack macros, nested device settings, clip envelopes, MIDI note identity and collection of source audio. A generated held note plays through the copied synth, with less than 0.00001 peak sample difference from its original stereo output. The original single-clip drag confirmed the source custom name and gain, the clip’s color, an unchanged automatic palette and the move/Option-copy distinction. Other mixer settings and multi-track drags remain under comparison.
@@ -3224,5 +3228,19 @@ The Session track strip follows the output of the track. Both empty factory MIDI
 The Session editor contributor owns mouse targeting, drop feedback and interaction tests for transferring existing clips into the blank track area. A physical reference drag confirmed ordinary move, Option-copy, retained custom name, instrument, nondefault mixer gain, destination scene and placement before Return A. Halftrack’s Mac interaction suite verifies both mouse paths, the selected destination and one-step undo, and the source survives a drop on a return or Main. [Clip transfer evidence](research/session-clip-editing-contract.md#dropping-clips-after-the-tracks)
 
 The integration contributor owns Session header and scene-row sizing and the native pointer and rendering checks. This change uses the grid contributor’s column placement and the original factory scene rectangles.
+
+The integration contributor owns the empty MIDI Device View and its native external-file and Browser drop behavior. The two original factory views were compared independently.
+
+## Browser filter view
+
+The browser contributor owns the search-header controls, Content filtering in All, index classification, native measurements, and UI tests for results and history. MIDI clip classification uses the existing stateless clip-file inspection on the browser’s worker thread.
+
+All opens with two measured controls after its search field. Show Filter View and the group menu act on the Content panel. A normal click chooses a type. Command/Ctrl-click adds or removes a type. Back and Forward retain the selected result and tag combination. Tests cover real saved MIDI clips, projects, presets, devices and samples, result selection, navigation and loading a filtered MIDI clip. The full macOS interface suite passed 2,938 checks with one focus-dependent skip. Raw MIDI files, audio-only clip files, custom tagging, non-Content groups and saved filter labels are still outside this browser implementation.
+
+The browser contributor extended the file index and All result tests to include the configured User Library before any sample folder is opened. An independent sample folder adds its files. Overlapping paths are merged and templates retain their original open behavior. Each file-type lookup keeps at most its requested result count in working memory. The follow-up passed 26 filesystem checks and 2,943 UI checks on macOS with one focus skip.
+
+The integration contributor owns the Session Main strip’s routing controls, fader, cue and return send switches. The engine retains responsibility for the underlying routing/gain and factory colour state.
+
+The native empty MIDI panel now uses the measured background, edge inset and prompt size. Its first Halftrack rendering matched 97.96% of the fixed reference region before the edge adjustment.
 
 The Session editor contributor owns grid painting and generated scene label state. The first slot shows the measured selection fill, the selected track and scene have separate bands, return rows show their divisions, and factory scenes display right-aligned numbers. Existing custom names remain available when selected or reopened. The renderer checks exercise the measured fills, stop square, return separators and undo of an explicit scene name. Reference and candidate were separately captured at the same native resolution. [Factory Session grid](research/mixer-sections-contract.md#factory-session-grid)

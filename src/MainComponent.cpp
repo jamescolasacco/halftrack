@@ -8,6 +8,7 @@
 #include "AudioClipEditor.h"
 #include "AutomationEditor.h"
 #include "BrowserIndex.h"
+#include "BrowserFilters.h"
 #include "ComputerKeyboard.h"
 #include "ArrangementAutomation.h"
 #include "BinaryData.h"
@@ -1082,6 +1083,12 @@ public:
         upButton.setTitle ("Parent folder");
         browserSearch.setTextToShowWhenEmpty ("Search this folder", muted);
         browserSearch.setFont (font (12.0f));
+        addChildComponent (filterToggle); addChildComponent (filterMenu); addChildComponent (contentPanel);
+        filterToggle.setName ("Show Filter View"); filterToggle.setClickingTogglesState (true);
+        filterMenu.setName ("Filter View Menu"); filterMenu.onClick = [this] { showFilterMenu(); };
+        filterToggle.onClick = [this] { filterViewShown = filterToggle.getToggleState(); resized(); };
+        contentPanel.onFold = [this] { resized(); };
+        contentPanel.onTag = [this] (BrowserContentType type, bool add) { chooseContentTag (type, add); };
         browserSearch.onTextChange = [this] { similarFile = juce::File(); updateBrowser(); };
         // A search joins the browser's history when it is finished with. Return or Down then moves into
         // its results, selecting the first, as the reference's keys do (its manual, section 42.22).
@@ -1418,6 +1425,16 @@ public:
             auto searchRow = browser.removeFromTop (21);
             browseBack.setBounds (searchRow.removeFromLeft (19)); searchRow.removeFromLeft (1);
             browseForward.setBounds (searchRow.removeFromLeft (19)); searchRow.removeFromLeft (2);
+            const bool hasFilters = browserCategory == BrowserCategory::all;
+            filterToggle.setVisible (hasFilters && browserShown && ! mapping());
+            filterMenu.setVisible (hasFilters && browserShown && ! mapping());
+            if (hasFilters)
+            {
+                auto buttons = searchRow.removeFromRight (41);
+                buttons.removeFromLeft (5);
+                filterToggle.setBounds (buttons.removeFromLeft (19).reduced (0, 2)); buttons.removeFromLeft (3);
+                filterMenu.setBounds (buttons.removeFromLeft (11).reduced (0, 3));
+            }
             browserSearch.setBounds (searchRow);
         }
         browser.removeFromTop (2);
@@ -1428,6 +1445,15 @@ public:
             browserCategories.setSize (categoryWidth - (scrolls ? browserSidebar.getScrollBarThickness() : 0), juce::jmax (rowsHeight, browserSidebar.getHeight()));
         }
         browser.removeFromLeft (2);
+        const bool showContent = browserCategory == BrowserCategory::all && filterViewShown && contentGroupShown
+                              && (availableContent | selectedContent) != 0 && browserShown && ! mapping();
+        filterToggle.setToggleState (filterViewShown, juce::dontSendNotification);
+        contentPanel.setVisible (showContent);
+        if (showContent)
+        {
+            contentPanel.sync (availableContent, selectedContent);
+            contentPanel.setBounds (browser.removeFromTop (contentPanel.layoutForWidth (browser.getWidth())));
+        }
         auto actions = browser.removeFromBottom (24);
         upButton.setVisible (sampleBrowser()); folderButton.setVisible (browserCategory == BrowserCategory::samples || pluginBrowser());
         previewButton.setVisible (sampleBrowser()); previewVolume.setVisible (sampleBrowser());
@@ -3584,7 +3610,7 @@ private:
             input.setVisible (! returnTrack); monitor.setVisible (! returnTrack); arm.setVisible (! returnTrack);
             inputDetail.setVisible (! returnTrack && inputDetailShown);
             input.setName (midi ? "Track MIDI input" : "Track audio input");
-            sendMode.setVisible (columnLayout && returnTrack);
+            sendMode.setVisible (false);
             sendToggle.setButtonText (track.sendMode == Session::SendMode::pre ? "Pre" : "Post");
             sendMode.setSelectedId (track.sendMode == Session::SendMode::pre ? 1 : 2, juce::dontSendNotification);
             peakL = track.peakL; peakR = track.peakR;
@@ -3709,7 +3735,7 @@ private:
                 const auto& shown = owner.state.*sections;
                 input.setVisible (shown.inOut && ! returnTrack); monitor.setVisible (shown.inOut && ! returnTrack);
                 inputDetail.setVisible (shown.inOut && ! returnTrack && inputDetailShown);
-                sendMode.setVisible (shown.inOut && returnTrack && sections != &Session::Snapshot::arrangementMixerSections); output.setVisible (shown.inOut);
+                sendMode.setVisible (false); output.setVisible (shown.inOut);
                 // A Session track that still outputs MIDI has no audio signal to pan, send or meter.
                 const bool audioStrip = sections != &Session::Snapshot::mixerSections || ! midiTo;
                 for (auto& send : sends) send->setVisible (shown.sends && audioStrip);
@@ -3857,7 +3883,7 @@ private:
                     }
                     g.drawText (midiTo ? "MIDI To" : "Audio To", 3, 66, getWidth() - 6, 11, juce::Justification::centredLeft);
                 }
-                if (returnTrack && sendMode.isVisible()) { g.setColour (muted); g.setFont (font (9.0f)); g.drawText ("SEND INPUT", 6, 27, getWidth() - 12, 16, juce::Justification::centred); }
+
                 g.setColour (muted); g.setFont (font (9.0f, true));
                 for (size_t i = 0; i < sends.size() && sends[i]->isVisible(); ++i)
                     g.drawText (juce::String::charToString ((juce::juce_wchar) ('A' + (int) i)), sends[i]->getBounds().withY (sends[i]->getBottom()).withHeight (11), juce::Justification::centred);
@@ -6519,7 +6545,7 @@ private:
             cueVolume.onValueChange = [this] { owner.report (owner.session.setCueVolume ((float) cueVolume.getValue())); };
             cueVolume.setPopupDisplayEnabled (true, true, nullptr);
             addAndMakeVisible (cueVolume);
-            if (! horizontal && sections == &Session::Snapshot::arrangementMixerSections)
+            if (! horizontal)
             {
                 gain.useMeterFader = true; cueVolume.face = ArrangementKnob::Face::cue;
                 gain.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0); gain.setPopupDisplayEnabled (true, true, nullptr);
@@ -6575,7 +6601,7 @@ private:
                 gain.setVisible (controls.volume); cueVolume.setVisible (controls.volume);
                 soloCue.setVisible (false); crossfader.setVisible (false); fold.folded = ! owner.mainExpanded;
             }
-            if (! horizontal && sections == &Session::Snapshot::arrangementMixerSections)
+            if (! horizontal)
             {
                 juce::StringArray ids;
                 for (const auto& track : owner.state.tracks) if (track.isReturn) ids.add (track.id);
@@ -6634,15 +6660,20 @@ private:
                     sendSwitches[i]->setBounds (w / 2 - 30 + (int) (i % 2) * 34, layout.routes + 12 + (int) i * 17, 28, 15);
                 return;
             }
-            // In line with the tracks' monitor and Audio To rows, and their pan knobs, as the
-            // mixer's sections are shown.
             const auto& shown = owner.state.*sections;
-            const int top = shown.inOut ? TrackRow::inOutHeight : 4;
-            cueOutput.setBounds (5, 46, getWidth() - 10, 19);
-            output.setBounds (5, 67, getWidth() - 10, 19);
-            soloCue.setBounds (5, top + 9, 44, 18); cueVolume.setBounds (getWidth() - 39, top + 3, 32, 32);
-            const int bottom = getHeight() - (shown.crossfader ? 56 : 34);
-            gain.setBounds (6, top + 58, 54, juce::jmax (20, bottom - (top + 58))); crossfader.setBounds (16, getHeight() - 34, getWidth() - 32, 22);
+            const int width = getWidth();
+            cueOutput.setBounds (3, 62, width - 6, 15); output.setBounds (3, 93, width - 6, 15);
+            const int bottom = getHeight() - (shown.crossfader ? 24 : 0) - (shown.trackDelay ? 22 : 0);
+            const int faderTop = bottom - 114 - shown.extraVolumeHeight;
+            gain.setBounds (width / 2, faderTop, 43, juce::jmax (15, bottom - 2 - faderTop));
+            const int left = width / 2 - 33;
+            soloCue.setBounds (left, bottom - 52, 27, 15); cueVolume.setBounds (left, bottom - 35, 27, 32);
+            crossfader.setBounds (3, getHeight() - 19, width - 6, 15);
+            const int sendTop = shown.inOut ? 124 : 38;
+            const int sendBottom = shown.mixer ? faderTop : bottom;
+            const int step = juce::jlimit (8, 17, (sendBottom - sendTop - 15) / juce::jmax (1, (int) sendSwitches.size() - 1));
+            for (size_t i = 0; i < sendSwitches.size(); ++i)
+                sendSwitches[i]->setBounds (width / 2 - 31 + (int) (i % 2) * 34, sendTop + (int) i * step, 28, 15);
         }
         void mouseDown (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) owner.selectChain (Session::mainChain); }
         void paint (juce::Graphics& g) override
@@ -6685,20 +6716,17 @@ private:
             }
             else
             {
-                g.setColour (muted); g.setFont (font (9.0f, true)); g.drawText ("MAIN", 6, 4, getWidth() - 12, 16, juce::Justification::centred);
-                if (cueVolume.isVisible()) g.drawText ("CUE", cueVolume.getX(), cueVolume.getBottom(), 32, 10, juce::Justification::centred);
-                if (crossfader.isVisible()) { g.drawText ("A", 4, getHeight() - 34, 12, 22, juce::Justification::centred); g.drawText ("B", getWidth() - 16, getHeight() - 34, 12, 22, juce::Justification::centred); }
+                g.fillAll (themes::colour (0xff363636));
+                g.setColour (ink); g.setFont (font (9.5f));
+                if (cueOutput.isVisible())
+                {
+                    g.drawText ("Cue Out", 3, 51, getWidth() - 6, 11, juce::Justification::centredLeft);
+                    g.drawText ("Main Out", 3, 77, getWidth() - 6, 16, juce::Justification::centredLeft);
+                }
+                if (! sendSwitches.empty() && sendSwitches.front()->isVisible())
+                    g.drawText ("Sends", getWidth() / 2, sendSwitches.front()->getY() - 9, getWidth() / 2 - 4, 11, juce::Justification::centredRight);
             }
-            const juce::Rectangle<int> meter { 66, gain.getY() + 4, 10, juce::jmax (10, gain.getBottom() - 20 - gain.getY()) };
-            if (gain.isVisible()) drawMeterScale (g, meter, getWidth());
-            for (int channel = 0; channel < 2 && gain.isVisible() && ! gain.useMeterFader; ++channel)
-            {
-                const auto bar = meter.withWidth (4).translated (channel * 6, 0);
-                const auto level = channel == 0 ? peakL : peakR;
-                const auto fraction = juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (level, -60.0f) + 60.0f) / 60.0f);
-                g.setColour (themes::colour (0xff181818)); g.fillRect (bar);
-                g.setColour (level >= 1.0f ? red : green); g.fillRect (bar.withTop (bar.getBottom() - juce::roundToInt (bar.getHeight() * fraction)));
-            }
+            if (gain.isVisible()) drawMeterScale (g, { gain.getRight() - 15, gain.getY() + 2, 13, juce::jmax (1, gain.getHeight() - 4) }, getWidth());
             g.setColour (line); g.drawRect (getLocalBounds());
         }
         // The crossfader's curves, the project's ticked; an item's id is its curve's index plus one.
@@ -14389,13 +14417,17 @@ private:
             // A group's or the Main's chain has audio devices only; a track's has its instrument too.
             const auto* track = owner.selectedChain.isEmpty() ? owner.currentTrack() : nullptr;
             const auto* devices = owner.chainDevices();
-            // With its own mixer below Arrangement, an empty audio track shows a single drop area.
-            emptyMixerDrop = owner.arrangementDisplayed() && owner.state.arrangementMixerSections.shown
-                          && ! owner.mapping() && track != nullptr && ! track->isMidi && ! track->isReturn
-                          && devices != nullptr && devices->empty();
-            sendsPanel.sync (! emptyMixerDrop);
+            // A device-free MIDI track exposes a single drop target in either musical view.
+            emptyDrop = EmptyDrop::none;
+            if (! owner.mapping() && track && devices && devices->empty())
+            {
+                if (track->isMidi && ! track->hasInstrument) emptyDrop = EmptyDrop::instrument;
+                else if (! track->isMidi && ! track->isReturn && owner.arrangementDisplayed()
+                         && owner.state.arrangementMixerSections.shown) emptyDrop = EmptyDrop::audioEffects;
+            }
+            sendsPanel.sync (emptyDrop == EmptyDrop::none);
             for (auto* part : std::initializer_list<juce::Component*> { &addButton, &manageButton, &automationButton, &masterGain, &chainView })
-                part->setVisible (! emptyMixerDrop);
+                part->setVisible (emptyDrop == EmptyDrop::none);
             const bool projectChanged = masterProjectGeneration != owner.state.projectGeneration;
             if (projectChanged) masterGain.hideTextBox (true);
             masterProjectGeneration = owner.state.projectGeneration;
@@ -14424,17 +14456,29 @@ private:
             addButton.setEnabled (devices != nullptr && ! frozen);
             repaint();
         }
+        bool acceptsSampleAsInstrument() const { return emptyDrop == EmptyDrop::instrument; }
         void mouseDown (const juce::MouseEvent& e) override
         {
-            if (emptyMixerDrop && e.mods.isPopupMenu() && addButton.isEnabled()) owner.addPluginMenu();
+            if (emptyDrop != EmptyDrop::none && e.mods.isPopupMenu() && addButton.isEnabled()) owner.addPluginMenu();
         }
         void paint (juce::Graphics& g) override
         {
-            if (emptyMixerDrop)
+            if (emptyDrop != EmptyDrop::none)
             {
-                g.fillAll (themes::colour (0xff363636));
-                g.setColour (themes::colour (0xffb5b5b5)); g.setFont (font (11.0f));
-                g.drawText ("Drop Audio Effects Here", getLocalBounds(), juce::Justification::centred);
+                if (emptyDrop == EmptyDrop::instrument)
+                {
+                    const auto surface = getLocalBounds().withTrimmedLeft (7).reduced (0, 1);
+                    g.fillAll (themes::colour (0xff2a2a2a));
+                    g.setColour (themes::colour (0xff363636)); g.fillRoundedRectangle (surface.toFloat(), 3.0f);
+                    g.setColour (themes::colour (0xffb5b5b5)); g.setFont (font (11.0f).withHorizontalScale (1.0625f));
+                    g.drawText ("Drop an Instrument or Sample Here", getLocalBounds().withTrimmedLeft (8).translated (0, -1), juce::Justification::centred);
+                }
+                else
+                {
+                    g.fillAll (themes::colour (0xff363636));
+                    g.setColour (themes::colour (0xffb5b5b5)); g.setFont (font (11.0f));
+                    g.drawText ("Drop Audio Effects Here", getLocalBounds(), juce::Justification::centred);
+                }
                 return;
             }
             g.fillAll (themes::colour (0xff262626));
@@ -14467,7 +14511,8 @@ private:
         juce::Component chain;
         std::vector<std::unique_ptr<DevicePanel>> panels;
         SendsPanel sendsPanel;
-        bool emptyMixerDrop = false;
+        enum class EmptyDrop { none, instrument, audioEffects };
+        EmptyDrop emptyDrop = EmptyDrop::none;
         int chainLeft() const { return sendsPanel.isVisible() ? 250 : 9; }
         // MIDI effects, then the instrument, then audio devices, left to right.
         void layoutChain()
@@ -14556,6 +14601,10 @@ private:
     juce::TextButton followActionsButton { "FA" };
     juce::Rectangle<int> meterBounds, cpuBounds;
     juce::TextEditor browserSearch;
+    BrowserFilterHeaderButton filterToggle { false }, filterMenu { true };
+    BrowserFilterPanel contentPanel;
+    bool filterViewShown = true, contentGroupShown = true;
+    unsigned availableContent = 0, selectedContent = 0;
     juce::ListBox browserList;
     similarity::FolderIndex similarIndex; // Show Similar Files: the browser folder's sounds, measured.
     juce::File similarFile;
@@ -15019,8 +15068,9 @@ private:
     juce::String browserError;
     bool browserLoading = false;
     // Everything under the browser folder, indexed for search; what the browser last showed of it.
-    BrowserIndex browserIndex;
-    BrowserIndex::Status shownIndex;
+    BrowserIndex browserIndex, libraryContentIndex;
+    BrowserIndex::Status shownIndex, shownLibraryContent;
+    juce::File indexedLibrary;
     double indexShownAt = 0;
     static constexpr std::size_t maximumSearchResults = 2000;
     double browserScanStarted = 0;
@@ -15030,7 +15080,7 @@ private:
     int selectedTrack = -1, selectedClip = -1, statusFrames = 0, ticks = 0;
     static constexpr int insertBlinkTicks = 12; // Half a second at the 24 Hz refresh.
     bool insertMarkerLit() const noexcept { return (ticks / insertBlinkTicks) % 2 == 0; }
-    BrowserCategory browserCategory = BrowserCategory::instruments;
+    BrowserCategory browserCategory = BrowserCategory::all;
     bool pluginBrowser() const noexcept { return browserCategory == BrowserCategory::plugins; }
     // Samples and Places list files: a folder's audio files and the folders in it.
     bool sampleBrowser() const noexcept { return browserCategory == BrowserCategory::samples || browserCategory == BrowserCategory::place; }
@@ -15040,7 +15090,7 @@ private:
     struct DeviceRow { juce::String label; bool header = false; int kind = -1; juce::File preset; int groove = -1; juce::File grooveFile; juce::File sample; juce::String pluginId;
                        juce::String detail; // detail: a plug-in's role, format and channels, or a pack's version and author.
                        juce::File pack; juce::String packId;
-                       juce::File projectTemplate; }; // A template in the User Library's Templates folder.
+                       juce::File projectTemplate, libraryFile; }; // A template in the User Library's Templates folder.
     // Packs install into the User Library's Packs folder.
     juce::File packsFolder() const { return userLibrary != juce::File() ? userLibrary.getChildFile ("Packs") : juce::File(); }
     void installPack (const juce::File& archive)
@@ -15372,6 +15422,7 @@ private:
         }
         const auto& item = deviceItems[(size_t) row];
         if (item.header || item.projectTemplate != juce::File()) return {};
+        if (item.libraryFile != juce::File()) return (isProject (item.libraryFile) ? "project:" : "clip:") + item.libraryFile.getFullPathName();
         if (item.sample != juce::File()) return "sample:" + item.sample.getFullPathName();
         if (item.preset != juce::File()) return "preset:" + juce::String (item.kind) + ":" + item.preset.getFullPathName();
         if (item.pluginId.isNotEmpty()) return "plugin:" + item.pluginId;
@@ -21819,6 +21870,23 @@ private:
         { report (session.addNativeEffect (chainId, static_cast<Session::EffectKind> (choice-100002))); refresh(); }
         else if (choice > 0 && choice <= types.size()) { report (session.addPlugin (chainId, types[choice-1])); refresh(); }
     }
+    static bool indexedMidiClip (const std::string& path)
+    {
+        Session::LiveClip info;
+        return Session::inspectLiveClip (juce::File (juce::String::fromUTF8 (path.c_str())), info).wasOk() && info.midi;
+    }
+    void syncLibraryContentIndex()
+    {
+        // When the active folder already covers the library, its index supplies both.
+        auto needed = userLibrary;
+        if (needed == browserFolder || (browserFolder != juce::File() && needed.isAChildOf (browserFolder))) needed = juce::File();
+        if (needed == indexedLibrary) return;
+        libraryContentIndex.cancel();
+        indexedLibrary = juce::File();
+        shownLibraryContent = {};
+        if (needed != juce::File() && libraryContentIndex.start (needed.getFullPathName().toStdString(), BrowserIndex::maximumEntries, indexedMidiClip))
+            indexedLibrary = needed;
+    }
     void startBrowserScan()
     {
         if (browserScan) browserScan->cancelled.store (true);
@@ -21833,7 +21901,7 @@ private:
         folderScans.clear(); folderListings.clear();
         std::erase_if (openFolders, [this] (const juce::File& f) { return browserFolder == juce::File() || ! f.isAChildOf (browserFolder); });
         if (browserFolder == juce::File()) return;
-        if (! browserIndex.start (browserFolder.getFullPathName().toStdString()))
+        if (! browserIndex.start (browserFolder.getFullPathName().toStdString(), BrowserIndex::maximumEntries, indexedMidiClip))
             browserError = "Previous folders are still waiting on the filesystem. Try again shortly.";
         auto scan = launchFolderScan (browserFolder);
         if (scan == nullptr)
@@ -22003,7 +22071,8 @@ private:
         for (auto f = file.getParentDirectory(); f != browserFolder && f.isAChildOf (browserFolder); f = f.getParentDirectory()) openFolders.insert (f);
     }
     // Still reading: the index, the listed folder or an open folder.
-    bool browserBusy() const { return browserIndex.status().indexing || browserLoading || ! folderScans.empty(); }
+    bool browserBusy() const
+    { return browserIndex.status().indexing || (browserCategory == BrowserCategory::all && libraryContentIndex.status().indexing) || browserLoading || ! folderScans.empty(); }
     std::set<juce::File> openFolders;
     std::set<juce::File> openProjects; // Projects unfolded to their tracks.
     std::map<juce::File, std::vector<Session::ProjectTrack>> projectListings;
@@ -22012,7 +22081,7 @@ private:
     // While the folder is indexed, a search's results grow and the browser shows how far it has got.
     void pollBrowserIndex()
     {
-        if (! sampleBrowser()) return;
+        if (! sampleBrowser() && browserCategory != BrowserCategory::all) return;
         // Similar sounds fill in as the folder's sounds are measured.
         if (similarFile != juce::File())
         {
@@ -22022,10 +22091,13 @@ private:
                 { shownSimilar = now; similarShownAt = juce::Time::getMillisecondCounterHiRes(); updateBrowser(); }
         }
         const auto now = browserIndex.status();
-        if (now.indexing == shownIndex.indexing && now.entries == shownIndex.entries && now.unreadableFolders == shownIndex.unreadableFolders) return;
-        if (now.indexing && juce::Time::getMillisecondCounterHiRes() - indexShownAt < 400) return;
-        shownIndex = now; indexShownAt = juce::Time::getMillisecondCounterHiRes();
-        if (browserSearch.getText().trim().isNotEmpty()) updateBrowser(); else repaint();
+        const auto library = browserCategory == BrowserCategory::all ? libraryContentIndex.status() : BrowserIndex::Status {};
+        const auto unchanged = [] (const BrowserIndex::Status& a, const BrowserIndex::Status& b)
+        { return a.indexing == b.indexing && a.entries == b.entries && a.unreadableFolders == b.unreadableFolders; };
+        if (unchanged (now, shownIndex) && unchanged (library, shownLibraryContent)) return;
+        if ((now.indexing || library.indexing) && juce::Time::getMillisecondCounterHiRes() - indexShownAt < 400) return;
+        shownIndex = now; shownLibraryContent = library; indexShownAt = juce::Time::getMillisecondCounterHiRes();
+        if (browserCategory == BrowserCategory::all || browserSearch.getText().trim().isNotEmpty()) updateBrowser(); else repaint();
     }
     juce::String browserIndexText() const
     {
@@ -22056,18 +22128,29 @@ private:
         juce::File folder, placeRoot, samples;
         juce::String search;
         std::set<juce::File> open;
-        bool operator== (const BrowserState&) const = default;
+        unsigned content = 0;
+        juce::String selectedKey;
+        bool sameLocation (const BrowserState& rhs) const
+        {
+            return std::tie (category, collection, place, folder, placeRoot, samples, search, open, content)
+                == std::tie (rhs.category, rhs.collection, rhs.place, rhs.folder, rhs.placeRoot, rhs.samples, rhs.search, rhs.open, rhs.content);
+        }
     };
     std::vector<BrowserState> browserHistory;
     int historyIndex = -1;
     bool restoringHistory = false;
     BrowserState browserState() const
-    { return { browserCategory, browserCollection, browserPlace, browserFolder, browserPlaceRoot, samplesFolder, browserSearch.getText().trim(), openFolders }; }
+    { return { browserCategory, browserCollection, browserPlace, browserFolder, browserPlaceRoot, samplesFolder, browserSearch.getText().trim(), openFolders,
+               browserCategory == BrowserCategory::all ? selectedContent : 0, selectedAllKey() }; }
     void noteBrowserState()
     {
         if (restoringHistory) return;
         const auto now = browserState();
-        if (historyIndex >= 0 && browserHistory[(size_t) historyIndex] == now) return;
+        if (historyIndex >= 0 && browserHistory[(size_t) historyIndex].sameLocation (now))
+        {
+            browserHistory[(size_t) historyIndex].selectedKey = now.selectedKey;
+            return;
+        }
         browserHistory.resize ((size_t) (historyIndex + 1)); // A new state drops the ones ahead.
         browserHistory.push_back (now);
         if (browserHistory.size() > 100) browserHistory.erase (browserHistory.begin());
@@ -22090,13 +22173,15 @@ private:
         historyIndex = target;
         const auto state = browserHistory[(size_t) target];
         const juce::ScopedValueSetter<bool> restoring (restoringHistory, true);
-        browserCategory = state.category; browserCollection = state.collection; browserPlace = state.place;
+        browserCategory = state.category;
+        if (browserCategory == BrowserCategory::all) selectedContent = state.content;
+        browserCollection = state.collection; browserPlace = state.place;
         browserFolder = state.folder; browserPlaceRoot = state.placeRoot; samplesFolder = state.samples; openFolders = state.open;
         browserSearch.setText (state.search, juce::dontSendNotification); similarFile = juce::File();
         for (const auto& folder : openFolders)
             if (! folderListings.contains (folder) && ! folderScans.contains (folder))
                 if (auto scan = launchFolderScan (folder)) folderScans[folder] = scan;
-        browserList.deselectAllRows(); updateBrowser(); resized();
+        browserList.deselectAllRows(); updateBrowser(); restoreAllKey (state.selectedKey); resized();
         updateHistoryButtons();
     }
     // A device category's rows, filtered by the search: its devices and presets, plug-ins under their
@@ -22232,8 +22317,48 @@ private:
         }
         return rows;
     }
+    juce::String allKey (int row) const
+    {
+        if (browserCategory != BrowserCategory::all || ! juce::isPositiveAndBelow (row, (int) deviceItems.size())) return {};
+        const auto& item = deviceItems[(size_t) row];
+        return item.projectTemplate != juce::File() ? "template:" + item.projectTemplate.getFullPathName() : browserKey (row);
+    }
+    juce::String selectedAllKey() const { return allKey (browserList.getSelectedRow()); }
+    void restoreAllKey (const juce::String& key)
+    {
+        if (key.isEmpty() || browserCategory != BrowserCategory::all) return;
+        for (int row = 0; row < (int) deviceItems.size(); ++row)
+            if (allKey (row) == key) { browserList.selectRow (row, true, false); return; }
+        browserList.deselectAllRows();
+    }
+    void chooseContentTag (BrowserContentType type, bool additive)
+    {
+        const auto bit = contentFlag (type);
+        noteBrowserState();
+        selectedContent = additive ? selectedContent ^ bit : selectedContent == bit ? 0 : bit;
+        updateBrowser(); resized(); noteBrowserState();
+    }
+    void showFilterMenu()
+    {
+        juce::PopupMenu options;
+        options.addItem (1, "Show All Filter Groups", ! contentGroupShown);
+        options.addItem (2, "Hide All Filter Groups", contentGroupShown);
+        options.addItem (3, "Reset Filter Groups to Default");
+        options.addSeparator();
+        options.addItem (4, "Content", true, contentGroupShown);
+        options.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&filterMenu),
+                               [safe = juce::Component::SafePointer<Impl> (this)] (int result)
+        {
+            if (safe == nullptr || result <= 0) return;
+            safe->contentGroupShown = result == 4 ? ! safe->contentGroupShown : result != 2;
+            if (result == 3) safe->contentPanel.expanded = true;
+            safe->resized();
+        });
+    }
     void updateBrowser()
     {
+        const auto selection = selectedAllKey();
+        const auto previousAvailable = availableContent;
         browserItems.clear(); deviceItems.clear();
         updatePlaces();
         if (browserCategory == BrowserCategory::place && ! juce::isPositiveAndBelow (browserPlace, placeCount())) { leavePlace(); browserCategory = BrowserCategory::samples; }
@@ -22250,6 +22375,7 @@ private:
             : browserCategory == BrowserCategory::packs ? "Packs"
             : browserCategory == BrowserCategory::place ? placeName (browserPlace) : "Samples") + ")", muted);
         if (browserFolder != scannedBrowserFolder) startBrowserScan();
+        if (browserCategory == BrowserCategory::all) syncLibraryContentIndex();
         const auto matches = [&query] (const juce::String& label) { return query.isEmpty() || label.containsIgnoreCase (query); };
         if (browserCategory == BrowserCategory::collection)
         {
@@ -22273,28 +22399,69 @@ private:
         }
         else if (browserCategory == BrowserCategory::all)
         {
-            // All, as the reference's: every label's items in one list, devices first, then files.
+            availableContent = 0;
+            const auto accept = [this] (BrowserContentType type)
+            {
+                const auto flag = contentFlag (type);
+                availableContent |= flag;
+                return selectedContent == 0 || (selectedContent & flag) != 0;
+            };
+            const auto append = [this] (const juce::String& heading, std::vector<DeviceRow>& rows)
+            {
+                if (rows.empty()) return;
+                deviceItems.push_back ({ heading, true, -1 });
+                deviceItems.insert (deviceItems.end(), std::make_move_iterator (rows.begin()), std::make_move_iterator (rows.end()));
+            };
             for (const auto& [category, title] : { std::pair { BrowserCategory::instruments, "Instruments" }, std::pair { BrowserCategory::audioEffects, "Audio Effects" },
                                                    std::pair { BrowserCategory::midiEffects, "MIDI Effects" }, std::pair { BrowserCategory::plugins, "Plug-Ins" },
                                                    std::pair { BrowserCategory::grooves, "Grooves" }, std::pair { BrowserCategory::templates, "Templates" } })
             {
                 auto rows = categoryRows (category, matches);
-                std::erase_if (rows, [] (const DeviceRow& r) { return r.header; }); // One heading a label.
-                if (rows.empty()) continue;
-                deviceItems.push_back ({ title, true, -1 });
-                deviceItems.insert (deviceItems.end(), rows.begin(), rows.end());
+                std::erase_if (rows, [&] (const DeviceRow& r)
+                {
+                    if (r.header) return true;
+                    if (r.preset != juce::File()) return ! accept (BrowserContentType::preset);
+                    if (category == BrowserCategory::templates) return ! accept (BrowserContentType::set);
+                    if (category == BrowserCategory::grooves) return ! accept (BrowserContentType::groove);
+                    return ! accept (BrowserContentType::device);
+                });
+                append (title, rows);
             }
-            // A search also finds sounds in the Samples folder, from its index.
-            if (query.isNotEmpty() && scannedBrowserFolder != juce::File())
+            // Templates are Sets, but their existing open-as-template result takes precedence.
+            std::set<juce::File> templates;
+            for (const auto& item : deviceItems) if (item.projectTemplate != juce::File()) templates.insert (item.projectTemplate);
+            using K = BrowserIndex::FileKind;
+            for (const auto& [kind, type, title] : { std::tuple { K::midiClip, BrowserContentType::midiClip, "MIDI Clips" },
+                                                      std::tuple { K::sample, BrowserContentType::sample, "Samples" },
+                                                      std::tuple { K::set, BrowserContentType::set, "Sets" } })
             {
-                std::vector<DeviceRow> sounds;
-                for (const auto& entry : browserIndex.search (query.toStdString(), 200))
-                    if (! entry.directory) { const juce::File file (juce::String::fromUTF8 (entry.path.data(), (int) entry.path.size())); DeviceRow row { file.getFileName() }; row.sample = file; sounds.push_back (row); }
-                if (! sounds.empty()) { deviceItems.push_back ({ "Samples", true, -1 }); deviceItems.insert (deviceItems.end(), sounds.begin(), sounds.end()); }
+                constexpr size_t limit = 200;
+                auto entries = browserIndex.files (kind, query.toStdString(), limit);
+                if (indexedLibrary != juce::File())
+                {
+                    auto more = libraryContentIndex.files (kind, query.toStdString(), limit);
+                    entries.insert (entries.end(), std::make_move_iterator (more.begin()), std::make_move_iterator (more.end()));
+                    std::sort (entries.begin(), entries.end(), [] (const auto& a, const auto& b) { return std::tie (a.folded, a.path) < std::tie (b.folded, b.path); });
+                    entries.erase (std::unique (entries.begin(), entries.end(), [] (const auto& a, const auto& b) { return a.path == b.path; }), entries.end());
+                    if (entries.size() > limit) entries.resize (limit);
+                }
+                if (entries.empty() || ! accept (type)) continue;
+                std::vector<DeviceRow> rows;
+                for (const auto& entry : entries)
+                {
+                    const juce::File file (juce::String::fromUTF8 (entry.path.c_str()));
+                    if (kind == K::set && templates.contains (file)) continue;
+                    DeviceRow row { file.getFileName() };
+                    if (kind == K::sample) row.sample = file; else row.libraryFile = file;
+                    rows.push_back (std::move (row));
+                }
+                append (title, rows);
             }
         }
         else deviceItems = categoryRows (browserCategory, matches);
-        browserList.updateContent(); browserList.repaint(); browserCategories.repaint(); repaint();
+        browserList.updateContent(); restoreAllKey (selection);
+        if (browserCategory == BrowserCategory::all && previousAvailable != availableContent) resized();
+        browserList.repaint(); browserCategories.repaint(); repaint();
     }
     int getNumRows() override
     { return sampleBrowser() ? (int) browserItems.size() : (int) deviceItems.size(); }
@@ -22342,7 +22509,7 @@ private:
             {
                 g.drawRect (indent + 3, height / 2 - 5, 9, 11); g.drawHorizontalLine (height / 2 - 2, (float) indent + 1, (float) indent + 14); g.drawHorizontalLine (height / 2 + 3, (float) indent + 1, (float) indent + 14);
             }
-            else if (item.projectTemplate != juce::File())
+            else if (item.projectTemplate != juce::File() || item.libraryFile != juce::File())
             {
                 // A template: a page with lines on it, as projects show in the file lists.
                 g.drawRect (indent + 4, height / 2 - 6, 9, 12);
@@ -22483,6 +22650,20 @@ private:
             if (item.header) return;
             if (item.sample != juce::File()) { useBrowserSample (item.sample); return; }
             if (item.projectTemplate != juce::File()) { openTemplate (item.projectTemplate); return; }
+            if (item.libraryFile != juce::File())
+            {
+                if (isProject (item.libraryFile)) openProject (item.libraryFile);
+                else
+                {
+                    juce::String loaded;
+                    const auto* track = currentTrack();
+                    const int destination = track != nullptr && track->isMidi && ! track->isReturn ? selectedTrack : -1;
+                    if (showSession) report (session.loadLiveClipToSlot (item.libraryFile, destination, selectedSceneIndex(), loaded));
+                    else report (session.loadLiveClip (item.libraryFile, destination, session.beatsAt (state.insertMarker), loaded));
+                    refresh();
+                }
+                return;
+            }
             if (item.pack != juce::File()) { browserFolder = item.pack; browserSearch.clear(); setBrowserCategory (BrowserCategory::samples); return; }
             if (item.pluginId.isNotEmpty() && item.preset == juce::File())
             {
@@ -22844,6 +23025,14 @@ private:
         {
             auto safe = juce::Component::SafePointer<Impl> (this); auto file = juce::File (files[0]);
             ensureSaved ([safe, file] { if (safe != nullptr) { safe->reportOpened (safe->session.loadProject (file)); } }); return;
+        }
+        if (deviceChain.isVisible() && deviceChain.acceptsSampleAsInstrument() && deviceChain.getBounds().contains (x, y))
+        {
+            if (files.size() == 1 && isAudio (juce::File (files[0])))
+                useBrowserSample (juce::File (files[0]));
+            else
+                report (juce::Result::fail ("Drop one audio sample to create an instrument on this track."));
+            return;
         }
         if (showSession && showPiano)
         {
@@ -24197,6 +24386,80 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             scannedBrowserFolder = juce::File(); updateBrowser();
             for (int i = 0; i < 1000 && browserBusy(); ++i) { juce::Thread::sleep (5); pollBrowserScan(); }
             updateBrowser();
+            {
+                const auto sample = userLibrary.getChildFile ("Recorded.wav");
+                check (audioFixture.copyFileTo (sample), "a sample shares the library with the saved MIDI clip and Set");
+                const auto nestedSample = userLibrary.getChildFile ("Nested/Inside.wav");
+                const auto starter = userLibrary.getChildFile ("Templates/Starter.halftrack");
+                check (nestedSample.getParentDirectory().createDirectory().wasOk() && audioFixture.copyFileTo (nestedSample)
+                           && starter.getParentDirectory().createDirectory().wasOk() && project.copyFileTo (starter), "generate nested media and a valid project template");
+                scannedBrowserFolder = juce::File(); updateBrowser();
+                for (int i = 0; i < 1000 && browserBusy(); ++i) { juce::Thread::sleep (5); pollBrowserScan(); }
+                setBrowserCategory (BrowserCategory::all); updateBrowser(); resized();
+                check (filterToggle.isVisible() && filterMenu.isVisible() && contentPanel.isVisible()
+                           && filterToggle.getBounds() == juce::Rectangle<int> (browserSearch.getRight() + 5, browserSearch.getY() + 2, 19, 17)
+                           && filterMenu.getBounds() == juce::Rectangle<int> (filterToggle.getRight() + 3, browserSearch.getY() + 3, 11, 15),
+                       "All places both filter buttons at their measured positions after search");
+                const auto findKey = [&] (const juce::String& key)
+                {
+                    for (int i = 0; i < getNumRows(); ++i) if (allKey (i) == key) return i;
+                    return -1;
+                };
+                const auto sampleKey = "sample:" + sample.getFullPathName(), clipKey = "clip:" + saved.getFullPathName();
+                const auto projectKey = "project:" + project.getFullPathName();
+                check (findKey (sampleKey) >= 0 && findKey (clipKey) >= 0 && findKey (projectKey) >= 0,
+                       "All finds the actual sample, saved MIDI clip, and project without a search");
+                const auto originalFolder = browserFolder;
+                const auto indexAll = [this] (const juce::File& folder)
+                {
+                    browserFolder = folder; updateBrowser();
+                    for (int i = 0; i < 1000 && browserBusy(); ++i) { juce::Thread::sleep (5); pollBrowserScan(); }
+                    updateBrowser();
+                };
+                indexAll (juce::File());
+                check (findKey (sampleKey) >= 0 && findKey (clipKey) >= 0 && findKey (projectKey) >= 0,
+                       "All finds the User Library's sample, clip and Set before a sample folder is chosen");
+                const auto extraFolder = root.getChildFile ("External");
+                const auto extraSample = extraFolder.getChildFile ("Another sample.wav");
+                check (extraFolder.createDirectory().wasOk() && audioFixture.copyFileTo (extraSample), "create a separate sample folder beside the User Library");
+                indexAll (extraFolder);
+                check (findKey ("sample:" + extraSample.getFullPathName()) >= 0 && findKey (sampleKey) >= 0,
+                       "All searches both the User Library and an independent sample folder");
+                indexAll (nestedSample.getParentDirectory());
+                check (std::count_if (deviceItems.begin(), deviceItems.end(), [&] (const auto& item) { return item.sample == nestedSample; }) == 1
+                           && findKey ("template:" + starter.getFullPathName()) >= 0 && findKey ("project:" + starter.getFullPathName()) < 0,
+                       "overlapping roots display one sample and preserve the template-open action for a saved template");
+                indexAll (originalFolder);
+                browserList.selectRow (findKey (sampleKey));
+                chooseContentTag (BrowserContentType::sample, false);
+                check (selectedAllKey() == sampleKey && findKey (clipKey) < 0 && findKey (projectKey) < 0,
+                       "filtering to Sample preserves the selected file and hides other kinds");
+                chooseContentTag (BrowserContentType::midiClip, true);
+                check (selectedAllKey() == sampleKey && findKey (clipKey) >= 0 && findKey (projectKey) < 0,
+                       "adding MIDI Clip to Sample returns both kinds");
+                chooseContentTag (BrowserContentType::set, false);
+                check (findKey (projectKey) >= 0 && findKey (clipKey) < 0 && selectedAllKey().isEmpty(),
+                       "plain Set replaces both tags and clears the now-hidden item selection");
+                browseHistory (-1);
+                check (selectedContent == (contentFlag (BrowserContentType::sample) | contentFlag (BrowserContentType::midiClip))
+                           && selectedAllKey() == sampleKey, "Back restores the filter combination and its selected file");
+                browseHistory (1);
+                check (selectedContent == contentFlag (BrowserContentType::set) && findKey (projectKey) >= 0, "Forward restores the Set filter");
+                filterToggle.setToggleState (false, juce::dontSendNotification); filterToggle.onClick();
+                check (! contentPanel.isVisible() && findKey (projectKey) >= 0 && findKey (clipKey) < 0,
+                       "hiding Filter View preserves the active filter");
+                filterToggle.setToggleState (true, juce::dontSendNotification); filterToggle.onClick();
+                chooseContentTag (BrowserContentType::midiClip, false);
+                selectTrack (riff); refresh();
+                const auto before = state.tracks[(size_t) riff].clips.size();
+                const int clipRow = findKey (clipKey);
+                check (clipRow >= 0, "the filtered MIDI clip remains available for loading");
+                activateBrowserRow (clipRow); refresh();
+                check (state.tracks[(size_t) riff].clips.size() == before + 1, "opening the filtered MIDI clip loads it into the selected MIDI track");
+                session.undo(); refresh();
+                chooseContentTag (BrowserContentType::midiClip, false);
+                setBrowserCategory (BrowserCategory::place); updateBrowser();
+            }
             const auto rowOf = [&] (const juce::String& trackId) { for (int r = 0; r < (int) browserItems.size(); ++r) if (browserItems[(size_t) r].file == project && browserItems[(size_t) r].trackId == trackId) return r; return -1; };
             const int projectRow = rowOf ({});
             check (projectRow >= 0 && rowOf (keysId) < 0, "the project is listed, folded");
@@ -27124,8 +27387,9 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
     launcher.mouseDown (launcherEvent (returnPoint)); launcher.mouseDoubleClick (launcherEvent (returnPoint));
     check (currentTrack()->id == firstReturnId && ! showPiano && clipIdentities() == beforeReturnKeys,
            "return column pointer handlers select the return without creating or launching clips");
-    auto* returnMode = dynamic_cast<juce::ComboBox*> (findNamed (*sessionReturnLabel->getParentComponent(), "Return send position"));
-    returnMode->setSelectedId (2, juce::sendNotificationSync);
+    auto* sendModeSwitch = dynamic_cast<juce::Button*> (findNamed (launcher, "Send A Pre/Post"));
+    check (sendModeSwitch && sendModeSwitch->isVisible(), "Session Main exposes the pre/post switch for return A");
+    sendModeSwitch->onClick();
     check (currentTrack()->sendMode == Session::SendMode::post, "Session return mixer changes the same destination to Post-fader");
     if (const auto* configured = std::getenv ("HALFTRACK_TEST_UI_SNAPSHOT_DIRECTORY"))
     {
@@ -33668,6 +33932,14 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                    && matches ("Track activator", { 12, 226, 25, 25 }) && matches ("Track solo", { 12, 253, 25, 15 })
                    && matches ("Record arm", { 12, 270, 25, 15 }),
                    "factory Session places the actual pan, volume, numbered activator, solo and record controls on their measured targets");
+            auto* main = findNamed (launcher, "Session master strip");
+            const auto at = [&] (const char* name, juce::Rectangle<int> expected)
+            { const auto* part = main ? findNamed (*main, name) : nullptr; return part && part->isVisible() && part->getBounds() == expected; };
+            check (at ("Cue Out", { 3, 62, 97, 15 }) && at ("Main Out", { 3, 93, 97, 15 })
+                   && at ("Solo/Cue", { 18, 236, 27, 15 }) && at ("Cue volume", { 18, 253, 27, 32 })
+                   && at ("Session master volume", { 51, 174, 43, 112 }), "factory Main routing, solo/cue, cue gain and master fader use the native rectangles");
+            check (at ("Send A Pre/Post", { 20, 124, 28, 15 }) && at ("Send B Pre/Post", { 54, 141, 28, 15 }),
+                   "the two real return tap switches are staggered in the factory Main strip");
         }
         {
             const auto firstId = state.tracks.front().id;
@@ -33688,6 +33960,35 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             session.undo(); refresh();
             check (! firstStripShows ("Track pan") && ! firstStripShows ("Track volume") && ! firstStripShows ("Send A"),
                    "undoing the instrument returns the strip to MIDI-only routing");
+            const auto emptyDetail = [&]
+            {
+                return deviceChain.isVisible() && deviceChain.acceptsSampleAsInstrument()
+                    && std::none_of (deviceChain.getChildren().begin(), deviceChain.getChildren().end(),
+                                     [] (const auto* child) { return child->isVisible(); });
+            };
+            check (emptyDetail(), "the empty MIDI device view exposes one drop surface without unrelated controls");
+            const auto surface = deviceChain.createComponentSnapshot (deviceChain.getLocalBounds());
+            const auto edge = themes::colour (0xff2a2a2a), inside = themes::colour (0xff363636);
+            check (surface.getPixelAt (3, 12) == edge && surface.getPixelAt (30, 0) == edge
+                   && surface.getPixelAt (10, 12) == inside && surface.getPixelAt (30, 2) == inside,
+                   "the empty device surface has the measured seven-point left inset and one-point horizontal edges");
+            const auto dropPoint = deviceChain.getBounds().getCentre();
+            const auto tracksBefore = state.tracks.size();
+            const auto stepsBefore = session.undoSteps().size();
+            const auto verifyDrop = [&]
+            {
+                return currentTrack()->id == firstId && currentTrack()->hasInstrument
+                    && currentTrack()->instrument.effect.kind == Session::EffectKind::sampler
+                    && currentTrack()->instrument.sample == audioFixture && state.tracks.size() == tracksBefore
+                    && ! emptyDetail() && session.undoSteps().size() == stepsBefore + 1;
+            };
+            filesDropped ({ audioFixture.getFullPathName() }, dropPoint.x, dropPoint.y); refresh();
+            check (verifyDrop(), "dropping an audio file on empty Device View creates a loaded Sampler on the selected MIDI track");
+            session.undo(); refresh();
+            check (emptyDetail() && ! currentTrack()->hasInstrument, "one undo restores the empty MIDI drop surface");
+            browserItemDropped ("sample:" + audioFixture.getFullPathName(), dropPoint); refresh();
+            check (verifyDrop(), "a Browser sample drop uses the same track, instrument and undo transaction");
+            session.undo(); refresh();
         }
         {
             const auto project = library.getChildFile ("remember-workspace.halftrack");
@@ -33717,6 +34018,17 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             refresh();
             const auto keyboardPreset = presetFolder (effectName (Session::EffectKind::polySynth)).getChildFile (juce::String ("Quiet Keys") + Session::presetExtension);
             check (session.saveDevicePreset (state.tracks[0].instrument.id, keyboardPreset, "Quiet Keys").wasOk(), "save the test instrument sound");
+            setBrowserCategory (BrowserCategory::all);
+            chooseContentTag (BrowserContentType::preset, false);
+            check (std::any_of (deviceItems.begin(), deviceItems.end(), [&] (const DeviceRow& r) { return r.preset == keyboardPreset; })
+                       && std::all_of (deviceItems.begin(), deviceItems.end(), [] (const DeviceRow& r) { return r.header || r.preset != juce::File(); }),
+                   "Preset filters to actual saved presets");
+            chooseContentTag (BrowserContentType::device, false);
+            check (std::any_of (deviceItems.begin(), deviceItems.end(), [] (const DeviceRow& r) { return ! r.header && r.label == "Utility"; })
+                       && std::none_of (deviceItems.begin(), deviceItems.end(), [] (const DeviceRow& r) { return r.preset != juce::File(); }),
+                   "Device keeps the instrument and effect rows and removes presets");
+            chooseContentTag (BrowserContentType::device, false);
+
             setBrowserCategory (BrowserCategory::sounds);
             check (getNumRows() == 1 && deviceItems.front().preset == keyboardPreset
                        && browserCategories.categoryPoint (BrowserCategory::all).y < browserCategories.categoryPoint (BrowserCategory::sounds).y

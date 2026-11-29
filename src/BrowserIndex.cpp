@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <queue>
 #include <thread>
 #include <utility>
 
@@ -54,7 +55,7 @@ void BrowserIndex::cancel()
     scan.reset();
 }
 
-bool BrowserIndex::start (const std::string& rootUtf8, std::size_t limit)
+bool BrowserIndex::start (const std::string& rootUtf8, std::size_t limit, MidiClipCheck checkClip)
 {
     cancel();
     rootPath = rootUtf8;
@@ -62,7 +63,7 @@ bool BrowserIndex::start (const std::string& rootUtf8, std::size_t limit)
     auto next = std::make_shared<Scan>();
     try
     {
-        std::thread ([next, rootUtf8, limit]
+        std::thread ([next, rootUtf8, limit, checkClip]
         {
             // Depth-first over folders, publishing entries in batches.
             std::vector<std::pair<std::filesystem::path, std::size_t>> folders { { fromUtf8 (rootUtf8), 0 } };
@@ -96,14 +97,19 @@ bool BrowserIndex::start (const std::string& rootUtf8, std::size_t limit)
                         std::error_code typeError;
                         const auto link = iterator->is_symlink (typeError);
                         const auto directory = ! typeError && ! link && iterator->is_directory (typeError);
-                        if (! typeError && (directory || isAudioName (name)))
+                        const auto ext = folded (utf8 (iterator->path().extension()));
+                        const bool project = ! directory && ! link && ext == ".halftrack";
+                        const bool midiClip = ! directory && ! link && ext == ".halftrackclip" && checkClip != nullptr
+                                          && checkClip (utf8 (iterator->path()));
+                        if (! typeError && (directory || isAudioName (name) || project || midiClip))
                         {
                             if (total >= limit)
                             {
                                 const std::lock_guard<std::mutex> lock (next->mutex);
                                 next->truncated = true; folders.clear(); break;
                             }
-                            batch.push_back ({ utf8 (iterator->path()), name, folded (name), directory });
+                            batch.push_back ({ utf8 (iterator->path()), name, folded (name), directory,
+                                               project ? FileKind::set : midiClip ? FileKind::midiClip : FileKind::sample });
                             ++total;
                             if (directory && depth + 1 < maximumDepth) folders.push_back ({ iterator->path(), depth + 1 });
                             if (batch.size() >= 512) publish();
@@ -142,6 +148,14 @@ BrowserIndex::Status BrowserIndex::status() const
 
 std::vector<BrowserIndex::Entry> BrowserIndex::search (const std::string& query, std::size_t limit) const
 {
+    return matching (query, limit, nullptr);
+}
+std::vector<BrowserIndex::Entry> BrowserIndex::files (FileKind kind, const std::string& query, std::size_t limit) const
+{
+    return matching (query, limit, &kind);
+}
+std::vector<BrowserIndex::Entry> BrowserIndex::matching (const std::string& query, std::size_t limit, const FileKind* kind) const
+{
     std::vector<std::string> words;
     for (std::size_t start = 0; start < query.size();)
     {
@@ -152,15 +166,21 @@ std::vector<BrowserIndex::Entry> BrowserIndex::search (const std::string& query,
         start = space + 1;
     }
     std::vector<Entry> found;
-    if (words.empty() || ! scan) return found;
+    if (! scan || limit == 0 || (words.empty() && kind == nullptr)) return found;
+    // Keep only the requested first results. An unfiltered library can contain many more files.
+    const auto earlier = [] (const Entry* a, const Entry* b) { return a->folded != b->folded ? a->folded < b->folded : a->path < b->path; };
+    std::priority_queue<const Entry*, std::vector<const Entry*>, decltype (earlier)> first (earlier);
+    const std::lock_guard<std::mutex> lock (scan->mutex);
+    for (const auto& entry : scan->entries)
     {
-        const std::lock_guard<std::mutex> lock (scan->mutex);
-        for (const auto& entry : scan->entries)
-            if (std::all_of (words.begin(), words.end(), [&] (const auto& w) { return entry.folded.find (w) != std::string::npos; }))
-                found.push_back (entry);
+        const bool eligible = kind != nullptr ? ! entry.directory && entry.kind == *kind : entry.directory || entry.kind == FileKind::sample;
+        if (! eligible || (first.size() == limit && ! earlier (&entry, first.top()))) continue;
+        if (! std::all_of (words.begin(), words.end(), [&] (const auto& word) { return entry.folded.find (word) != std::string::npos; })) continue;
+        if (first.size() == limit) first.pop();
+        first.push (&entry);
     }
-    std::sort (found.begin(), found.end(), [] (const Entry& a, const Entry& b) { return a.folded != b.folded ? a.folded < b.folded : a.path < b.path; });
-    if (found.size() > limit) found.resize (limit);
+    found.resize (first.size());
+    for (auto i = found.size(); i > 0; --i) { found[i - 1] = *first.top(); first.pop(); }
     return found;
 }
 }

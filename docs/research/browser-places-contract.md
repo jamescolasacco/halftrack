@@ -36,7 +36,7 @@ The reference's manual: Pack folders "can be unfolded to reveal the included Pac
 
 ## All (2026-10-24)
 
-The reference's manual: the All label shows "all items from every label of the browser in a single list with devices at the start and file types after" ([Working with the Browser](https://www.ableton.com/en/live-manual/12/working-with-the-browser/), section 4.6, consulted 2026-10-24). Halftrack's All, first in the Library, lists the Instruments, Audio Effects, MIDI Effects, Plug-Ins, Grooves and Templates under their headings, each with its presets. The search filters them all; with text in it, All also lists the sounds the Samples folder's index finds (at most 200), after the devices. This is Halftrack's library-wide search.
+All opens the library. It groups instruments, audio effects, MIDI effects, plug-ins, grooves and templates with their presets, followed by indexed file types. The search field and Content tags narrow this result set. See Content filtering in All below for the index scope and supported tags. [Working with the Browser](https://www.ableton.com/en/live-manual/12/working-with-the-browser/)
 
 ## Dragging (2026-10-24)
 
@@ -109,3 +109,13 @@ In the installed Mac application the Sounds label follows All. The library assig
 A generated Mac project showed five collection markers at local x=9. Their 7-point squares started 19 points apart. With the other two hidden, the All highlight began 152 points below the sidebar origin and occupied the next 18 points. Its measured fill was RGB 99, 126, 134 on RGB 54, 54, 54. The native capture also supplied the five visible marker colours. The two hidden colours still lack a visual measurement.
 
 Edit exposes a visibility switch per label. Assigning a hidden, previously empty label reveals it. Removing the last assignment leaves the label visible. Browser result rows show up to three assigned colours. [Collections](https://www.ableton.com/en/live-manual/12/working-with-the-browser/#collections)
+
+## Content filtering in All
+
+The generated macOS 12.2.1 factory workspace had a 219 × 21-point search field at (50, 100). The filter toggle began at (274, 102) and measured 19 × 17. Its options button began at (296, 103) and measured 11 × 15. The Content group started at (111, 123), with a 19-point heading and 13-point tags. Rows wrap at 16-point intervals. The capture contained ten content types. A second local browser state showed five. A plain click on Device followed by Preset replaced the selection, and a second click cleared it. The filter options opened a menu of groups. Removing and restoring Content from this menu removed and restored that group. The generated project returned to its original window and filter state.
+
+Halftrack opens All with its Content group expanded. It offers Device, Groove, MIDI Clip, Preset, Sample and Set when indexed files or category rows of those kinds match the text. Command-click on macOS or Control-click on Windows/Linux combines types within Content. Hiding the view or folding Content keeps the active selection. Browser Back and Forward restore the tag combination and the selected All item when it still exists. The menu can show or hide Content and restore its default visibility. [Filter groups and modifiers](https://www.ableton.com/en/manual/working-with-the-browser/#filters-and-tags)
+
+All includes the configured User Library and the active browser folder, even when either is the only one configured. A file under both appears once. A template presents its template-open operation. A worker validates saved MIDI clips using the ordinary clip reader. All also includes user-library presets and templates, installed devices and the groove library. File results currently have a 200-item cap per kind. Opening a filtered MIDI clip inserts it into the target MIDI track or creates a suitable track. Opening a project still uses the existing project-open flow.
+
+Other filter groups, custom tags, tag editing, automatic tags, quick tags and saved filter labels remain unimplemented. The reference also lists Image, MIDI File, MIDI Tool and Tuning where available. Audio-only saved clips are distinct from raw samples. Halftrack currently omits them from Content. Browser labels other than All retain their existing search and category behavior.

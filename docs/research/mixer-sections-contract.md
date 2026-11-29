@@ -157,6 +157,8 @@ The reference factory headers have a 17-point face starting at y = 100. All eigh
 
 On the installed ARM64 build, the Session mixer panel’s track-width callback at 0x103a2082c invokes the shared child-layout path at 0x103a18980. Its direct calls include the send layout at 0x1039ee720, routing at 0x1039d665c and volume controls at 0x103a55cb4. The send layout alternates children between two containers. These routines establish the layout path. The listed screen rectangles come from the running application.
 
+The factory Main strip begins at x = 1313. Its two output selectors start at x = 1316 and y = 624 and 655. The A and B send tap buttons are 28 × 15 at (1333, 686) and (1367, 703). Solo/Cue and Preview/Cue Volume begin at (1331, 798) and (1331, 815). The stereo fader occupies (1364, 736, 43, 112). These are functional controls in the Session Main strip. Main pan and the original peak-hold readout need further implementation.
+
 ## Factory Session grid
 
 A stock Set opened in a separate instance of version 12.2.1 at 1710 × 1055 macOS points, captured at 2× display scale. The first empty slot had a solid `#b0ddeb` background. Other cells in the selected track and selected scene used `#464646`. Ordinary cells and the blank track area used `#363636`. The blank area continued the selected scene band. Return tracks had one-point row separators, in `#242424`, without stop squares in their cells. An ordinary empty slot’s `#1e1e1e` stop square measured 9 × 9 points, four points from the top and left. The selected column fill continued below its last slot. The drop hint was centered horizontally in the blank, and vertically against the eight scene rows. Main displayed right-aligned scene numbers in `#b5b5b5`.

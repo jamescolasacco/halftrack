@@ -77,3 +77,9 @@ python3 scripts/compare_menu_shortcuts.py \
 | Browser | Reference accessibility identifies its sidebar, filtering and preview controls. Halftrack has search, history and preview handlers. | Sidebar and content widths, row typography, filters and focus through typing, clearing a search, moving through results and toggling preview. [Browser research](browser-places-contract.md) |
 
 These are baseline findings. Visual comparisons must record which areas were visible and which parts of the image were excluded, such as the application name. A cropped or idle view supplies evidence for that view and state only.
+
+## Device View on the empty factory MIDI track
+
+In separately opened factory Session and Arrangement workspaces, selecting the first MIDI track showed one plain Device Detail region. Neither accessibility tree exposed child controls. The background sampled RGB 54; the centred sample/instrument drop prompt sampled RGB 181. In the 1174-by-190 logical-point Arrangement region, its text occupied approximately x = 506 through 676 and y = 91 through 100, relative to the panel. Halftrack renders this surface from its real device state and routes Browser samples and external audio drops to the selected track.
+
+Across two original factory windows the 892,240 physical pixels in the 1174 × 190-point empty Device View region matched. At 2×, its outer background sampled RGB 42. The rounded inner surface begins seven points from the left and one from the top and bottom. The first running Halftrack pass matched 874,036 of those pixels exactly. The refined rendering uses the measured insets and visible text bounds. The small grip’s action still needs a separate check.
