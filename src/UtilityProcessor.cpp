@@ -8,7 +8,6 @@ namespace halftrack
 {
 namespace
 {
-constexpr double pi = 3.14159265358979323846;
 float finiteRange (float value, float low, float high, float fallback) noexcept
 { return std::isfinite (value) ? std::clamp (value, low, high) : fallback; }
 // The two balance coefficients use opposite positions of this quarter wave.
@@ -35,36 +34,26 @@ Session::UtilitySettings sanitise (Session::UtilitySettings s) noexcept
 }
 }
 
-double UtilityDSP::Biquad::tick (double input, const std::array<double, 5>& c) noexcept
-{
-    const auto output = c[0] * input + z1;
-    z1 = c[1] * input - c[3] * output + z2;
-    z2 = c[2] * input - c[4] * output;
-    return output;
-}
-double UtilityDSP::FirstOrder::tick (double input, const std::array<double, 3>& c) noexcept
-{
-    const auto output = c[0] * input + state;
-    state = c[1] * input - c[2] * output;
-    return output;
-}
 void UtilityDSP::prepare (double sampleRate) noexcept
 {
     rate = std::isfinite (sampleRate) ? std::clamp (sampleRate, 8000.0, 768000.0) : 48000.0;
-    // Bilinear high-pass, Q = 1/2: two coincident real poles at 5 Hz.
-    const auto g = std::tan (pi * 5.0 / rate), norm = 1.0 / ((1.0 + g) * (1.0 + g));
-    dcCoefficients = { norm, -2.0 * norm, norm, 2.0 * (g * g - 1.0) * norm, (1.0 - g) * (1.0 - g) * norm };
+    dcBlocker.prepare (static_cast<float> (rate));
     reset();
     configure (settings);
 }
 void UtilityDSP::reset() noexcept
 {
-    firstLow = {}; firstHigh = {}; lowMid = {}; highSide = {}; dcFilters = {};
+    crossover.reset();
+    dcBlocker.reset();
     processed = false; remaining = 0; current = target; step = {};
 }
 void UtilityDSP::configure (const Session::UtilitySettings& next) noexcept
 {
+    const auto previous = settings;
     settings = sanitise (next);
+    if (settings.dcFilter && ! previous.dcFilter) dcBlocker.reset();
+    if (settings.bassMono && (! previous.bassMono || previous.bassAudition != settings.bassAudition))
+        crossover.reset();
     const double gain = settings.gainDb <= -100 ? 0.0 : std::pow (10.0, settings.gainDb / 20.0);
     double mid = 1, side = settings.width;
     if (settings.midSideMode)
@@ -84,14 +73,7 @@ void UtilityDSP::configure (const Session::UtilitySettings& next) noexcept
         remaining = std::max (1, static_cast<int> (std::lround (rate * 0.005)));
         for (size_t i = 0; i < step.size(); ++i) step[i] = (target[i] - current[i]) / remaining;
     }
-    const auto k = std::tan (pi * settings.bassFrequency / rate);
-    // A third-order Butterworth factors into a real pole and a Q=1 pair.
-    const auto k2 = k * k, normal = 1.0 / (1.0 + k + k2), firstNormal = 1.0 / (1.0 + k);
-    firstLowCoefficients = { k * firstNormal, k * firstNormal, (k - 1.0) * firstNormal };
-    firstHighCoefficients = { firstNormal, -firstNormal, (k - 1.0) * firstNormal };
-    lowPassCoefficients = { k2 * normal, 2.0 * k2 * normal, k2 * normal,
-                            2.0 * (k2 - 1.0) * normal, (1.0 - k + k2) * normal };
-    highPassCoefficients = { normal, -2.0 * normal, normal, lowPassCoefficients[3], lowPassCoefficients[4] };
+    crossover.configure (settings.bassFrequency, static_cast<float> (rate));
 }
 void UtilityDSP::processSamples (float* left, float* right, int samples) noexcept
 {
@@ -116,20 +98,23 @@ void UtilityDSP::processSamples (float* left, float* right, int samples) noexcep
             default: break;
         }
         const auto rawMid = 0.5 * (l + r), rawSide = 0.5 * (l - r);
-        // Keep filters on the unweighted signal. A completed mono/side ramp
-        // must silence that component even when the filters still have history.
-        const auto bassMid = lowMid.tick (firstLow.tick (rawMid, firstLowCoefficients), lowPassCoefficients);
-        const auto trebleSide = highSide.tick (firstHigh.tick (rawSide, firstHighCoefficients), highPassCoefficients);
         const auto mid = rawMid * current[2];
-        const auto side = (settings.bassMono ? trebleSide : rawSide) * current[3];
-        if (settings.bassMono && settings.bassAudition) l = r = bassMid * current[2];
-        else { l = mid + side; r = mid - side; }
+        const bool stereoInput = settings.channel == Session::UtilitySettings::Channel::stereo
+                              || settings.channel == Session::UtilitySettings::Channel::swap;
+        if (settings.bassMono && stereoInput && settings.bassAudition)
+            l = r = crossover.audition (static_cast<float> (rawMid), static_cast<float> (rawSide)) * current[2];
+        else
+        {
+            const auto side = (settings.bassMono && stereoInput ? crossover.highSide (static_cast<float> (rawSide)) : rawSide) * current[3];
+            l = mid + side;
+            r = mid - side;
+        }
         const double inputs[] { l * current[0], r * current[1] };
         double outputs[2] {};
         for (int channel = 0; channel < 2; ++channel)
         {
-            const auto filtered = dcFilters[(size_t) channel].tick (inputs[channel], dcCoefficients);
-            outputs[channel] = (settings.dcFilter ? filtered : inputs[channel]) * current[4];
+            const auto signal = settings.dcFilter ? dcBlocker.process (static_cast<size_t> (channel), static_cast<float> (inputs[channel])) : inputs[channel];
+            outputs[channel] = signal * current[4];
         }
         constexpr auto limit = static_cast<double> (std::numeric_limits<float>::max());
         left[i] = static_cast<float> (std::clamp (outputs[0], -limit, limit));

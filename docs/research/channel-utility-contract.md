@@ -47,4 +47,20 @@ Both applications imported the same generated PCM24 stereo steps into an eight-s
 | Left input to both outputs | 768,000/768,000 | `c91107286583d3aac262eb1cd289bb2fbbf85bad378a86576d3f4a235fe03784` |
 | Mono with inverted left input | 768,000/768,000 | `bf5530bfb6e527ffd8c29ae8cf428b65cd292f73d922a85bf6e5d07c1e960fec` |
 
-At 200% width 672,000/768,000 samples were identical. Where a single-channel step fed the opposite output the reference rendered −0.1249999850988388 and Halftrack rendered −0.125. The measured maximum absolute difference across all seven files was 2^-26. Fades, bass and DC filters, and moving controls still need paired measurement. [Production and regression tests](../../tests/UtilityTests.cpp)
+At 200% width 672,000/768,000 samples were identical. Where a single-channel step fed the opposite output the reference rendered −0.1249999850988388 and Halftrack rendered −0.125. The measured maximum absolute difference across all seven files was 2^-26. Fades and moving controls still need paired measurement. [Production and regression tests](../../tests/UtilityTests.cpp)
+
+
+## Stereo filter responses
+
+The ARM64 sample processor at `0x10452a388` and rate initializer at `0x104529a6c` identify the two-integrator DC stage and the cascaded one-pole and two-integrator bass sections. The DC enable setter at `0x10452a358` clears both channel histories on the rising edge. Bass enable and audition changes have dedicated state resets at `0x10452a014` and `0x10452a0d4`. Each section stores single-precision state. The DC stage uses separate multiplies and adds. The bass section uses fused multiply-adds in its integrators.
+
+The same stereo steps and export settings as above were used for four further reference captures. The offline regression generates its own input and compares each full Session export with the reference fingerprint. The fingerprint starts at 14695981039346656037 and applies FNV-1a to each interleaved 32-bit sample word, with signed zeros treated equally.
+
+| Configuration | Measured 48 kHz stereo words | Reference fingerprint |
+| --- | ---: | --- |
+| DC blocker at 5 Hz | 768,000 | `983a8a33c0b10b7b` |
+| Bass mono at 120 Hz | 768,000 | `373985f5f703c353` |
+| Bass audition at 120 Hz | 768,000 | `23081f110752b07d` |
+| Bass mono at 480 Hz followed by DC blocker | 768,000 | `9e3a27bd1beb9c10` |
+
+The four captures cover steady control settings, stereo steps and their tails. Automated cutoff sweeps and combinations with moving width, balance or mute still need cross-application measurement. The closed-form double-precision DC step is retained as a second independent test with a 5e-7 absolute tolerance across four rates.

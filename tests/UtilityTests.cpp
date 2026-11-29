@@ -150,7 +150,7 @@ void signalTests()
         const auto g = std::tan (pi * 5 / rate), pole = (1 - g) / (1 + g), scale = (1 + pole) / 2; error = 0;
         for (int c = 0; c < 2; ++c) for (int i = 0; i < dc.getNumSamples(); ++i)
             error = std::max (error, std::abs (actual.getSample (c, i) - (c == 0 ? 0.25 : -0.125) * scale * scale * (i == 0 ? 1.0 : std::pow (pole, i - 1) * ((i + 1) * pole - i))));
-        check (error < 0.00000003, "two-pole DC step follows its closed-form response at " + juce::String (rate));
+        check (error < 0.0000005, "two-pole DC step follows its closed-form response at " + juce::String (rate));
     }
     // Known Butterworth magnitudes, independently expressed by filter order.
     for (const int frequency : { 20, 120, 480, 2000 })
@@ -211,6 +211,25 @@ void signalTests()
     bool silentTail = true;
     for (size_t i = 239; i < l.size(); ++i) silentTail = silentTail && l[i] == 0 && r[i] == 0;
     check (silentTail, "mute silences an existing DC-filter tail after its bounded ramp");
+    for (int mode = 0; mode < 3; ++mode)
+    {
+        Settings enabled;
+        enabled.dcFilter = mode == 0;
+        enabled.bassMono = mode != 0;
+        enabled.bassAudition = mode == 2;
+        UtilityDSP switched;
+        switched.prepare (48000);
+        switched.configure (enabled);
+        auto previous = input;
+        switched.processSamples (previous.getWritePointer (0), previous.getWritePointer (1), previous.getNumSamples());
+        switched.configure ({});
+        previous = input;
+        switched.processSamples (previous.getWritePointer (0), previous.getWritePointer (1), previous.getNumSamples());
+        switched.configure (enabled);
+        auto restarted = input;
+        switched.processSamples (restarted.getWritePointer (0), restarted.getWritePointer (1), restarted.getNumSamples());
+        check (difference (restarted, processed (input, enabled)) == 0, "re-enabling the filter starts with cleared history");
+    }
     auto broken = input; broken.setSample (0, 0, std::numeric_limits<float>::quiet_NaN()); broken.setSample (1, 1, std::numeric_limits<float>::infinity());
     check (difference (processed (broken, filtered), processed (broken, filtered)) == 0, "non-finite source samples do not poison filter state");
 }
@@ -253,11 +272,16 @@ void pairedStereoRenders (const juce::File& root)
     const auto id = session.snapshot().tracks[0].plugins[0].id;
 
     struct Capture { const char* name; Settings settings; uint64_t digest; };
-    Settings leftEdge, half, side, oneChannel, inverted, wide;
+    Settings leftEdge, half, side, oneChannel, inverted, wide, dc, bass, audition, combined;
     leftEdge.balance = -1; half.balance = 0.5f;
     side.midSideMode = true; side.midSide = 0.5f;
     oneChannel.channel = Settings::Channel::left;
     inverted.mono = true; inverted.invertLeft = true; wide.width = 2;
+    dc.dcFilter = true;
+    bass.bassMono = true;
+    audition.bassMono = audition.bassAudition = true;
+    combined.bassMono = combined.dcFilter = true;
+    combined.bassFrequency = 480.0f;
     const Capture captures[] {
         { "Center", {}, UINT64_C (0x9d7558d4f2a08325) },
         { "BalM1", leftEdge, UINT64_C (0x64f441f80d076125) },
@@ -265,7 +289,11 @@ void pairedStereoRenders (const juce::File& root)
         { "MSHalf", side, UINT64_C (0xca19f7b125608325) },
         { "Left", oneChannel, UINT64_C (0x2776a1d4d7a08325) },
         { "MonoInv", inverted, UINT64_C (0x2774417905a08325) },
-        { "W200", wide, 0 }
+        { "W200", wide, 0 },
+        { "DC", dc, UINT64_C (0x983a8a33c0b10b7b) },
+        { "Bass120", bass, UINT64_C (0x373985f5f703c353) },
+        { "Audition120", audition, UINT64_C (0x23081f110752b07d) },
+        { "DCBass480", combined, UINT64_C (0x9e3a27bd1beb9c10) }
     };
     for (const auto& capture : captures)
     {
