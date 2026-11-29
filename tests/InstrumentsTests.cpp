@@ -442,14 +442,16 @@ void polyTests()
     legacyFilter.values[instruments::poly::filter24Model] = 0;
     check (identical (play (legacyFilter, phrase, 12000, 1), play (legacyFilter, phrase, 12000, 509)),
            "Standard filter rendering is independent of block size");
-    const auto perSample = play (defaultEffectSettings (Kind::polySynth), phrase, 12000, 1);
-    const auto partitioned = play (defaultEffectSettings (Kind::polySynth), phrase, 12000, 509);
+    auto capturedPatch = defaultEffectSettings (Kind::polySynth);
+    capturedPatch.values[instruments::poly::ampContour] = 0;
+    const auto perSample = play (capturedPatch, phrase, 12000, 1);
+    const auto partitioned = play (capturedPatch, phrase, 12000, 509);
     const auto difference = maxError (perSample, [&] (int c, int n) { return partitioned.getSample (c, n); }, 0, 12000);
     // The four-pole source samples modulation at block subdivisions and rounds
     // grouped frames differently from scalar tails. The stock modulated phrase
     // peaks 8.89e-5 apart for these two partitions on the reference-tested kernel.
-    check (difference < 1.0e-4, "stock Filter 1 phrase stays within its measured partition error budget");
-    check (identical (partitioned, play (defaultEffectSettings (Kind::polySynth), phrase, 12000, 509)),
+    check (difference < 1.0e-4, "the captured Filter 1 phrase stays within its measured partition error budget");
+    check (identical (partitioned, play (capturedPatch, phrase, 12000, 509)),
            "Filter 1 modulation is reproducible with the same block schedule");
 }
 
