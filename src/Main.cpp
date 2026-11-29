@@ -171,6 +171,15 @@ public:
             return;
         }
         #if HALFTRACK_TESTS_ENABLED
+        // Fresh-launch comparisons exercise the normal starter project without accessing user audio or preferences.
+        if (args.contains ("--inspect-factory-window"))
+        {
+            session = std::make_unique<Session> (false);
+            window = std::make_unique<Window> (*session);
+            window->content->startNewProject();
+            window->content->restoreHelpView();
+            return;
+        }
         // Native-window comparison uses the production editor and an isolated, device-free session.
         if (const int i = args.indexOf ("--inspect-project-window"); i >= 0)
         {
@@ -1109,6 +1118,7 @@ public:
         window = std::make_unique<Window> (*session);
         window->content->setUserLibrary (juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Halftrack").getChildFile ("User Library"));
         if (! opened) window->content->startNewProject(); // As the reference starts, from the default set.
+        window->content->restoreHelpView();
         window->content->enableRecovery (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                                              .getChildFile ("Halftrack").getChildFile ("Recovery").getChildFile ("Recovery.halftrack"));
     }

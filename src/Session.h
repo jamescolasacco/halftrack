@@ -1585,6 +1585,7 @@ public:
         // its song preference data, both off at first: they come back as they were left.
         bool computerMidiKeyboard = false, highlightScale = false;
         TakeoverMode takeoverMode = TakeoverMode::none;
+        bool showHelpView = true;
         bool operator== (const Preferences&) const = default;
     };
     // The audio device's latency as it reports it, with Driver Error Compensation. Recordings are placed

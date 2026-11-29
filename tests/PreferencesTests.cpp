@@ -32,7 +32,7 @@ int runPreferencesTests (const juce::File& artifacts)
         const auto shortTone = root.getChildFile ("short.wav"), longTone = root.getChildFile ("long.wav");
         tone (shortTone, 10); tone (longTone, 40);
         juce::File file;
-        Session::Preferences chosen;
+        Session::Preferences chosen; chosen.showHelpView = false;
         chosen.exclusiveArm = false; chosen.defaultWarpMode = Session::WarpMode::beats; chosen.autoWarpLongSamples = true;
         chosen.defaultLaunchMode = Session::LaunchMode::gate; chosen.defaultLaunchQuantisation = Session::ClipQuantisation::bar;
         chosen.startRecordingOnSceneLaunch = true; chosen.startPlaybackWithRecord = false; chosen.sessionAutomationArmedOnly = false;

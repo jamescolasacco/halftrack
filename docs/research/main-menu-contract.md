@@ -131,3 +131,7 @@ The Edit menu supplies a native backward-delete key equivalent alongside the nor
 
 
 The macOS Edit menu offers Emoji & Symbols on Control–Command–Space when an editable text field has focus. A change of editing area refreshes AppKit’s cached menu state. The command delegates to the system character viewer. [Apple’s AppKit character-palette API](https://developer.apple.com/documentation/appkit/nsapplication/orderfrontcharacterpalette%28_%3A%29)
+
+### Primary Help View
+
+The native ARM64 lesson viewer registers distinct handlers for Close (0x1002ccfc8), Back (0x1002cd020), Home (0x1002cd048) and Forward (0x1002cd0a8). Its Next and Previous page handlers are separate. A separate process opened a generated factory set on macOS. At 1710 × 1027 points of editor content, the lesson viewer occupied (1425, 33, 276, 985). Its header exposed Close Help View, Back, Forward and View All Lessons. View toggles the panel with Command–Option–7 and Navigate focuses it with Option–7. Halftrack implements this shell with its own lessons. In a native Halftrack window, the panel and all five header elements matched their observed macOS bounds, including the three navigation buttons. Further reference topics, typography, resizing and content navigation remain unverified. A test-enabled app launched with `--inspect-factory-window` exercises the regular new-set and saved Help View paths with an isolated, device-free session.

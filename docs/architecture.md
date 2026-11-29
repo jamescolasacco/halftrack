@@ -1047,3 +1047,5 @@ The transport root chooser keeps the numeric pitch class in the session. Its nat
 Collection visibility belongs to the library alongside assignments, names and colours. Omitted visibility fields load as visible. A failed write restores both assignment and visibility. The browser rebuilds row hit targets and keyboard navigation from the visible collection IDs.
 
 The starter Set records its primary Session workspace and first MIDI track in an optional `HALFTRACKWORKSPACE` child of the edit. The UI writes the active workspace, Clip and Device panel state, and stable track, scene and clip identities when it saves a Set, template, copy or recovery file. Opening a Set or starting from a custom template reads those fields. Older documents keep their previous view fallback. The fields are outside the edit undo history. [Factory workspace measurements](research/presets-contract.md#factory-workspace)
+
+The primary Help View takes space from the editing area below the transport. Its sidebar visibility is an application preference loaded during normal launch. Its navigation history is local to the panel and leaves the session edit history untouched.
