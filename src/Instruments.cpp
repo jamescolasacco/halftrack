@@ -282,6 +282,9 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
                 if (! polyRenderStarted)
                     for (auto& slot : polySlots) slot.oscillators[osc].pitch.reset (polyBasePeriods[osc]);
             }
+            const auto sub = osc == 0 ? poly::osc1SubLevel : poly::osc2SubLevel;
+            if (next.values[sub] != settings.values[sub] || ! polyRenderStarted)
+                polySubGains[osc] = next.values[sub] == 0 ? 0.0f : vco::subLevel (next.values[sub]);
             const auto width = osc == 0 ? poly::osc1PulsePosition : poly::osc2PulsePosition;
             const bool selectPulse = next.values[base] == 1 && next.values[poly::pulseModel] != 0
                                   && (settings.values[base] != 1 || settings.values[poly::pulseModel] == 0);
@@ -292,7 +295,7 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
                 for (auto& slot : polySlots)
                 {
                     auto& source = slot.oscillators[osc];
-                    if (selectPulse || ! polyRenderStarted) source.pulse.select (source.pitch.currentPeriod(), duty, source.edges);
+                    if (selectPulse || ! polyRenderStarted) source.pulse.select (source.pitch.currentPeriod(), duty, source.edges, polySubGains[osc]);
                     else source.pulse.setDuty (duty);
                 }
             }
@@ -769,9 +772,9 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
                 const bool controlDue = source.pitch.controlDue();
                 const float target = capturedSaw || capturedPulse ? std::max (4.0f, wanted) : wanted;
                 const auto period = source.pitch.advance (target);
-                if (sine) source.sample = source.sine.next (period);
-                if (capturedSaw) source.sample = source.saw.next (period, source.edges, *sawTable);
-                if (capturedPulse) source.sample = source.pulse.next (period, target, controlDue, source.edges, *sawTable);
+                if (sine) source.sample = source.sine.next (period, polySubGains[osc]);
+                if (capturedSaw) source.sample = source.saw.next (period, source.edges, *sawTable, polySubGains[osc]);
+                if (capturedPulse) source.sample = source.pulse.next (period, target, controlDue, source.edges, *sawTable, polySubGains[osc]);
                 source.lastFrame = polyFrame;
             }
             if (sine || capturedSaw || capturedPulse)

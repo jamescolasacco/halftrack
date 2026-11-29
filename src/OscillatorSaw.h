@@ -28,6 +28,20 @@ inline const SawImpulseTable& sawImpulseTable()
 class OscillatorEdges
 {
 public:
+    // The half-frequency square changes polarity once per oscillator cycle. Updates apply
+    // to the impulses still sounding, including the edge that started before a level edit.
+    void setSubLevel (float physical, bool pulse) noexcept
+    {
+        const float gain = physical > 0.01f ? physical : 0.0f;
+        if (gain == subGain) return;
+        subGain = gain;
+        for (size_t i = 0; i < impulses.size(); ++i)
+        {
+            const bool fallingPulseEdge = pulse && (i & 1u) != 0;
+            const float subEdge = (i & (pulse ? 2u : 1u)) == 0 ? 1.0f : -1.0f;
+            impulses[i].sign = fallingPulseEdge ? -1.0f : std::fma (subEdge, gain, 1.0f);
+        }
+    }
     void add (float delay, float sign) noexcept
     {
         newest = (newest + 1u) % impulses.size();
@@ -35,7 +49,7 @@ public:
         const float subframe = (delay >= 1.0f ? 0.99f : delay) * 32.0f;
         impulse.index = static_cast<int> (subframe);
         impulse.fraction = subframe - static_cast<float> (impulse.index);
-        impulse.sign = sign;
+        if (subGain == 0.0f) impulse.sign = sign;
         impulse.active = true;
     }
 
@@ -74,9 +88,10 @@ private:
 
     std::array<Impulse, 16> impulses {};
     size_t newest = 0;
+    float subGain = 0.0f;
 };
 
-// A free-running saw with the sub oscillator and sync disabled.
+// A free-running unsynchronised saw.
 class SawSource
 {
 public:
@@ -88,8 +103,9 @@ public:
         integral = 0.0f;
     }
 
-    float next (float period, OscillatorEdges& edges, const SawImpulseTable& table) noexcept
+    float next (float period, OscillatorEdges& edges, const SawImpulseTable& table, float subGain = 0.0f) noexcept
     {
+        edges.setSubLevel (subGain, false);
         if (slope == 0.0f) slope = -1.0f / period;
         const float edge = position / slope + 13.0f;
         if (edge >= 0.0f)

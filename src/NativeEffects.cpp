@@ -429,7 +429,9 @@ constexpr EffectParameter polySynthFields[] {
     { "amp1Release", "Amp 1 release", .005f, 15, .4999542534f, 0, " s" },
     { "pulseModel", "Pulse model", 0, 1, 1, 0, "", "Classic|Analog" },
     { "osc1PulsePosition", "Osc 1 width position", 0, 1, .5f, 0, "%" },
-    { "osc2PulsePosition", "Osc 2 width position", 0, 1, .5f, 0, "%" } };
+    { "osc2PulsePosition", "Osc 2 width position", 0, 1, .5f, 0, "%" },
+    { "osc1SubLevel", "Osc 1 sub level", 0, 1, 0, 0, "%" },
+    { "osc2SubLevel", "Osc 2 sub level", 0, 1, 0, 0, "%" } };
 #define OPERATOR(N, L, D, S) { "op" N "Coarse", "Op " N " coarse", 0, 48, 1, 0, "", nullptr, true }, { "op" N "Fine", "Op " N " fine", 0, 1, 0, 0, "" }, \
     { "op" N "Level", "Op " N " level", 0, 1, L, 0, "%" }, { "op" N "Attack", "Op " N " attack", 0, 10000, 1, 100, " ms" }, \
     { "op" N "Decay", "Op " N " decay", 1, 10000, D, 300, " ms" }, { "op" N "Sustain", "Op " N " sustain", 0, 1, S, 0, "%" }, \
