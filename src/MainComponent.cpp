@@ -1110,13 +1110,18 @@ public:
     void layoutControlBar (juce::Rectangle<int> bar)
     {
         const int width = bar.getWidth(), y = bar.getY();
-        const bool compact = width < 1296;
-        const bool shortFields = width < 1254;
+        const bool compact = width < 1300;
+        const bool shortFields = width < 1252;
         const bool displayLoopTimes = width >= 1234;
-        const int gap = compact ? 0 : juce::jlimit (0, 13, juce::roundToInt ((width - 1299) * 2.0 / 9.0));
+        // Four gaps have 13 points of slack and two have four. Each compression
+        // step removes one point from every gap that still has room to shrink.
+        const int deficit = juce::jlimit (0, 60, 1360 - width);
+        const int rounds = deficit <= 24 ? (deficit + 5) / 6 : 4 + (deficit - 24 + 3) / 4;
+        const int gap = 13 - rounds;
+        const int playbackGap = std::max (0, 4 - rounds);
         const int modeX = std::max (803, width - (compact ? 281 : 317));
         const int scaleX = (compact ? 295 : 301) + gap;
-        const int centre = std::max (scaleX + 143 + gap, width / 2 - 246);
+        const int centre = std::max (scaleX + 143 + gap, (width + 1) / 2 - 246);
         const auto place = [y] (juce::Component& c, int x, int w) { c.setBounds (x, y, w, 19); };
         const auto field = [y] (juce::Component& c, int x, int w) { c.setBounds (x, y + 1, w, 17); };
         place (browserToggle, 9, 24);
@@ -1134,9 +1139,9 @@ public:
         field (globalScaleMode, scaleX + 66, 70);
         place (followButton, centre, 23);
         field (positionLabel, centre + 24, shortFields ? 76 : 82);
-        const int play = centre + (shortFields ? 113 : gap == 13 ? 123 : 119);
+        const int play = centre + (shortFields ? 113 : 119 + playbackGap);
         place (playButton, play, 19); place (stopButton, play + 23, 19); place (recordButton, play + 46, 19);
-        const int overdub = play + (gap == 13 ? 80 : 76);
+        const int overdub = play + 76 + playbackGap;
         place (overdubButton, overdub, 19); place (automationArmButton, overdub + 19, 19);
         place (reEnableButton, overdub + 38, 19); place (captureButton, overdub + 57, 19);
         place (sessionRecordButton, overdub + 76, 19);
@@ -22534,6 +22539,12 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         for (const auto pos : { ControlPositions { 1100, 438, 551, 728, 819 }, { 1200, 438, 551, 728, 919 },
                                 { 1240, 438, 551, 806, 959 }, { 1280, 438, 557, 818, 999 },
                                 { 1320, 454, 573, 839, 1003 }, { 1360, 470, 593, 871, 1043 }, { 1440, 474, 597, 875, 1123 },
+                                { 1233, 438, 551, 728, 952 }, { 1234, 438, 551, 806, 953 }, { 1251, 438, 551, 806, 970 },
+                                { 1252, 438, 557, 818, 971 }, { 1299, 438, 557, 818, 1018 }, { 1300, 444, 563, 824, 983 },
+                                { 1303, 444, 563, 824, 986 }, { 1304, 446, 565, 827, 987 }, { 1316, 452, 571, 836, 999 },
+                                { 1336, 462, 581, 851, 1019 }, { 1341, 462, 581, 851, 1024 }, { 1342, 464, 584, 856, 1025 },
+                                { 1348, 466, 587, 861, 1031 }, { 1354, 468, 590, 866, 1037 }, { 1359, 468, 590, 866, 1042 },
+                                { 1432, 470, 593, 871, 1115 }, { 1433, 471, 594, 872, 1116 }, { 1681, 595, 718, 996, 1364 },
                                 { 1600, 554, 677, 955, 1283 }, { 1710, 609, 732, 1010, 1393 } })
         {
             setSize (pos.width, 872); resized();
