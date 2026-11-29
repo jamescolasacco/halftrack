@@ -129,6 +129,14 @@ int runMasterVolumeTests(const juce::File& artifacts)
         ok (session.loadProject (automatedPan), "open the automated Main pan");
         check (session.snapshot().masterPanAutomated && session.setMasterPan (-1).failed() && ! session.canUndo(),
                "manual edits leave a playing Main pan envelope intact");
+        Session firstDrag (false);
+        ok (firstDrag.setMasterGain (-3), "prepare a preceding Main fader edit");
+        firstDrag.undo();
+        firstDrag.beginEditGesture ("Main pan");
+        ok (firstDrag.setMasterPan (-.25f), "start the first pan gesture in a project");
+        ok (firstDrag.setMasterPan (.5f), "finish that gesture at half right");
+        firstDrag.endEditGesture(); firstDrag.undo();
+        check (firstDrag.snapshot().masterPan == 0, "undoing the first pan gesture restores implicit centre");
         std::cout<<"Master volume tests passed: "<<root.getFullPathName()<<std::endl;return 0;
     }
     catch(const std::exception& error){std::cerr<<"FAIL master volume: "<<error.what()<<std::endl;return 1;}

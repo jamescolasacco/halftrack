@@ -2,7 +2,7 @@
 
 ## Main stereo pan
 
-The Session engine contributor owns the Main stereo pan binding, output tests and the Session control in coordination with the UI contributor. The final native stereo output now uses the five-position law measured in the original. All 240,000 settled PCM24 channel samples compared at centre, half-left/right and hard-left/right matched exactly. Native tests cover separate left and right input, a summed return, undo, redo, save and reopen, legacy files, and rejection of invalid or automated edits. The original transition timing and independent-channel response remain unpaired.
+The Session engine contributor owns the Main stereo pan binding, output tests and the Session control in coordination with the UI contributor. The final native stereo output now uses the five-position law measured in the original. All 240,000 settled PCM24 channel samples compared at centre, half-left/right and hard-left/right matched exactly. Native tests cover separate left and right input, a summed return, undo, redo, save and reopen, legacy files, and rejection of invalid or automated edits. The Session knob now occupies the original 27 × 33 point rectangle at (1331, 754) in the measured factory window. Its centred drawing matches 3,243 of 3,564 captured pixels. All 165 master-output assertions and 2,990 native interface assertions passed on macOS, with one pre-existing keyboard-focus skip. Original transition timing and independent-channel response remain unpaired.
 
 ## Saved clips in the Session drop area
 
