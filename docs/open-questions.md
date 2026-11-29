@@ -2,7 +2,7 @@
 
 ## Session clip drops into the blank track area
 
-The documented behavior includes the selected clips and source devices. Until the original is measured directly, Halftrack applies its usual move and copy modifiers, keeps scene offsets, and creates one normal track per source. New tracks use its saved-clip track settings. Track naming, mixer transfer and multi-source placement remain open. [Session clip behavior](research/session-clip-editing-contract.md#dropping-clips-after-the-tracks)
+The documented behavior includes the selected clips and source devices. The original single-clip drag confirmed move, Option-copy, source name and gain, and the clip’s color without advancing the palette. Halftrack creates one track per source and preserves scene offsets. Multi-source placement, competing clip colors, and other mixer and routing settings remain open. [Session clip behavior](research/session-clip-editing-contract.md#dropping-clips-after-the-tracks)
 
 
 - The supplied phase roadmap was superseded by the instruction to ignore phases. The preview has been delivered, and the latest instruction authorizes further research and implementation. No preview gate currently blocks work.

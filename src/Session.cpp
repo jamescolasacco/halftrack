@@ -4508,7 +4508,7 @@ struct Session::Impl
         return state;
     }
     // The supplied track state already has new device IDs. Clips can therefore point to the copied devices.
-    te::AudioTrack* appendDeviceTrack (juce::ValueTree state)
+    te::AudioTrack* appendDeviceTrack (juce::ValueTree state, std::optional<juce::Colour> clipColour = {})
     {
         const auto original = state.createCopy();
         auto* undo = &edit->getUndoManager();
@@ -4518,7 +4518,7 @@ struct Session::Impl
         freshCopy (*track, original);
         track->getClipSlotList().ensureNumberOfSlots (edit->getSceneList().getNumScenes());
         placeNewTrack (*track, {});
-        track->setColour (newTrackColour (*track, undo));
+        track->setColour (clipColour ? *clipColour : newTrackColour (*track, undo));
         return track;
     }
     // A device in a track's chain, as Live Clips count them: a native device or rack, the Utility, the built-in synth
@@ -11497,19 +11497,26 @@ Result Session::dropSlotsOnNewTracks (const std::vector<SlotRef>& slots, SlotRef
     String anchorId;
     for (auto& [index, transfers] : byTrack)
     {
-        auto combined = impl->deviceTrackState (*impl->track (index));
+        auto* sourceTrack = impl->track (index);
+        auto combined = impl->deviceTrackState (*sourceTrack);
+        const auto onAnchorRow = std::find_if (transfers.begin(), transfers.end(), [targetScene] (const auto& t) { return t.scene == targetScene; });
+        const auto& colourSource = (onAnchorRow == transfers.end() ? transfers.front() : *onAnchorRow).source->getClip()->state;
+        const auto sourceColour = sourceTrack->getColour();
+        const auto trackColour = colourSource.hasProperty (clipColourProperty) ? juce::VariantConverter<juce::Colour>::fromVar (colourSource[clipColourProperty]) : sourceColour;
         te::EditItemID::IDMap identities;
         for (auto& transfer : transfers)
         {
             auto* original = transfer.source->getClip();
             transfer.clip = te::ClipCopy::fromClip (*original).getState();
+            if (trackColour != sourceColour && ! transfer.clip.hasProperty (clipColourProperty))
+                transfer.clip.setProperty (clipColourProperty, juce::VariantConverter<juce::Colour>::toVar (sourceColour), nullptr);
             combined.appendChild (transfer.clip, nullptr);
             if (! copy) identities[original->itemID] = original->itemID;
         }
         // Remap clip envelopes, device IDs and macro assignments together, before attachment to the edit.
         te::EditItemID::remapIDs (combined, nullptr, *impl->edit, &identities);
         for (auto& transfer : transfers) combined.removeChild (transfer.clip, nullptr);
-        auto* destination = impl->appendDeviceTrack (combined);
+        auto* destination = impl->appendDeviceTrack (combined, trackColour);
         if (destination == nullptr) { undo->undoCurrentTransactionOnly(); return Result::fail ("Could not create the destination track."); }
         if (index == anchor.track) anchorId = destination->itemID.toString();
         for (auto& transfer : transfers)

@@ -2,7 +2,7 @@
 
 ## Session clips on new tracks
 
-The Session engine contributor owns the clip-drop operation and its slot tests. The Session interface contributor owns the drop target and mouse interaction. The model now moves or copies a selection into new audio and MIDI tracks in one undo step. Its tests cover source order, relative scenes, rack macros, nested device settings, clip envelopes, MIDI note identity and collection of source audio. A generated held note plays through the copied synth, with less than 0.00001 peak sample difference from its original stereo output. The original behavior for track naming, mixer state and multi-track drags remains under comparison.
+The Session engine contributor owns the clip-drop operation and its slot tests. The Session interface contributor owns the drop target and mouse interaction. The model now moves or copies a selection into new audio and MIDI tracks in one undo step. Its tests cover source order, relative scenes, rack macros, nested device settings, clip envelopes, MIDI note identity and collection of source audio. A generated held note plays through the copied synth, with less than 0.00001 peak sample difference from its original stereo output. The original single-clip drag confirmed the source custom name and gain, the clip’s color, an unchanged automatic palette and the move/Option-copy distinction. Other mixer settings and multi-track drags remain under comparison.
 
 ## Browser Collections
 

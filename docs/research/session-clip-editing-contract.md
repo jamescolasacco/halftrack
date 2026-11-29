@@ -10,11 +10,11 @@ The version 12 manual describes dragging one or more clips from a track into the
 
 Halftrack creates one track per selected source track, in source order, before the returns. The dragged clip lands in the target scene and the other clips keep their relative scene offsets. The normal drop moves the clips and the grid’s copy modifier duplicates them. Moves retain clip and MIDI note IDs. Both operations produce independent device chains and retarget clip envelopes and rack macros. Other Session clips, Arrangement clips, take lanes and Arrangement automation stay on the source track. These operations are one undo step. Invalid scenes, an empty source or an invalid anchor fail before changing the project.
 
-The engine uses the same track settings as loading a saved clip onto a new track. Other mixer settings and simultaneous drags from multiple source tracks still need first-hand comparison. Frozen sources cannot be edited by this operation.
-
-A native mouse measurement on macOS used a generated MIDI Set in a separate instance of version 12.2.1. The source had a custom track name, one instrument, volume 0.52, track color 32, and a clip of color 36 in scene 2. A plain drag into the blank at scene 3 emptied the source slot. The new track appeared immediately before Return A and contained the clip in scene 3. An Option-drag from there to scene 4 produced a third track, preserving the scene-3 clip. All three tracks had the same custom name, instrument type and saved volume (0.5199999809). Both new tracks and both destination clips used color 36.
+A native mouse measurement on macOS used a generated MIDI Set in a separate instance of version 12.2.1. The source had a custom track name, one instrument, volume 0.52, track color 32, and a clip of color 36 in scene 2. A plain drag into the blank at scene 3 emptied the source slot. The new track appeared immediately before Return A and contained the clip in scene 3. An Option-drag from there to scene 4 produced a third track, preserving the scene-3 clip. All three tracks had the same custom name, instrument type and saved volume (0.5199999809). Both new tracks and both destination clips used color 36. The next automatic track-color index stayed at 9 in all three saves.
 
 Halftrack’s editor marks the addressed scene while the pointer is over the blank track area. Mouse-down, drag and release exercise both move and copy. The tests also release the source clip over a return and Main, then verify the source and track list still match the starting state.
+
+Halftrack applies the dragged clip’s effective color without advancing the palette. For several source tracks, it takes the selected clip on the anchor scene, or the first selected scene on each track. The original multi-track rule and remaining mixer and routing settings still need first-hand comparison. Frozen sources cannot be edited by this operation.
 
 ## Behaviour
 
