@@ -1318,6 +1318,7 @@ public:
             const auto keyboardModifiers = key.getModifiers().withoutMouseButtons().getRawFlags();
             const bool commandOnly = keyboardModifiers == juce::ModifierKeys::commandModifier;
             const bool commandShift = keyboardModifiers == (juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
+            const bool commandAlt = keyboardModifiers == (juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier);
             // The reference's grid commands, for the Arrangement.
             if (commandOnly && code >= '1' && code <= '5') if (const auto place = focusedGrid()) { gridCommand (code - '0', *place); return true; }
             // The global launch quantization, as the reference's keys set it: Cmd+6 to 9 for 1/16, 1/8, 1/4
@@ -1329,12 +1330,18 @@ public:
                 report (session.setLaunchQuantisation (code == '0' ? Q::none : grids[code - '6'])); refresh(); return true;
             }
             // View > Mixer, as in the reference, before MIDI Map Mode's Cmd/Ctrl+M.
-            if ((code == 'M' || code == 'm') && key.getModifiers().isAltDown()) { menuItemSelected (109, 3); return true; }
+            if ((code == 'M' || code == 'm') && commandAlt) { menuItemSelected (109, 3); return true; }
             if (code == 'M' && ! shift && ! key.getModifiers().isAltDown()) { setMidiMapMode (! midiMapMode); return true; }
-            if (code == 'K' && ! shift) { setKeyMapMode (! keyMapMode); return true; }
+            if (code == 'K' && commandOnly) { setKeyMapMode (! keyMapMode); return true; }
             if (code == 'O' && ! shift && ! key.getModifiers().isAltDown()) { openDialog(); return true; }
-            if (code == 'N') { ensureSaved ([safe = juce::Component::SafePointer<Impl> (this)] { if (safe != nullptr) safe->startNewProject(); }); return true; }
-            if (code == 'T') { if (key.getModifiers().isAltDown()) addReturnTrack(); else if (shift) addMidiTrack(); else { showPiano = false; addTrack(); resized(); } return true; }
+            if (code == 'N' && commandOnly) { ensureSaved ([safe = juce::Component::SafePointer<Impl> (this)] { if (safe != nullptr) safe->startNewProject(); }); return true; }
+            if (code == 'T' && (commandOnly || commandShift || commandAlt))
+            {
+                if (commandAlt) addReturnTrack();
+                else if (commandShift) addMidiTrack();
+                else { showPiano = false; addTrack(); resized(); }
+                return true;
+            }
             if (code == 'Z' && ! key.getModifiers().isAltDown()) { if (shift) session.redo(); else session.undo(); refresh(); return true; }
             if (code == 'L' && (shift || key.getModifiers().isAltDown())) return runMenuShortcut (key);
             if (code == 'L' && timeSelection.active() && ! showSession && ! showPiano) { selectionCommand (79); return true; }
@@ -1354,7 +1361,7 @@ public:
             // Cut, Paste and Duplicate Time, as in the reference.
             if (commandShift && ! showSession && ! showPiano && (code == 'X' || code == 'V' || code == 'D')) { menuItemSelected (code == 'X' ? 89 : code == 'V' ? 101 : 102, 1); return true; }
             // Capture and Insert Scene, as in the reference.
-            if (code == 'I' && shift) { menuItemSelected (68, 4); return true; }
+            if (code == 'I' && commandShift) { menuItemSelected (68, 4); return true; }
             if (code == 'I' && ! showSession && ! key.getModifiers().isAltDown()) { menuItemSelected (74, 1); return true; }
             // In the Arrangement, Option+Cmd+I and Option+Cmd+R show and hide its In/Out and returns, as the reference's keys do.
             if ((code == 'I' || code == 'R') && ! shift && key.getModifiers().isAltDown() && ! showSession)
@@ -1371,7 +1378,7 @@ public:
             if (code == 'G' && ! key.getModifiers().isAltDown() && editArea() == EditArea::notes) { return pianoRoll.keyPressed (key); }
             if (code == 'G' && ! key.getModifiers().isAltDown()) { if (shift) ungroupSelectedTrack(); else groupSelectedTracks(); return true; }
             if ((code == 'E' || code == 'e') && shift && key.getModifiers().isAltDown()) { menuItemSelected (13, 1); return true; }
-            if (code == 'C' && shift) { captureFromUI(); return true; }
+            if (code == 'C' && commandShift) { captureFromUI(); return true; }
             if ((code == 'U' || code == 'u') && key.getModifiers().isAltDown() && ! showSession) { toggleTakeLanes(); return true; }
             // After a click on a header, Cmd+Up and Down move the selected tracks (see nudgeSelectedTracks).
             if ((code == juce::KeyPress::upKey || code == juce::KeyPress::downKey) && ! shift && ! key.getModifiers().isAltDown() && ! showSession && headerFocus)
@@ -31476,6 +31483,16 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
     {
         // Insert puts a track after the selected one and selects it alone, as the reference's does.
         check (session.newProject().wasOk(), "a new project for Insert"); refresh();
+        const int extraModifiers = juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier;
+        const auto firstTrack = state.tracks.front().id;
+        const auto initialTracks = state.tracks.size();
+        const bool mappingBefore = keyMapMode;
+        handleKey (juce::KeyPress ('N', extraModifiers, 0));
+        handleKey (juce::KeyPress ('T', extraModifiers, 0));
+        handleKey (juce::KeyPress ('K', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0));
+        refresh();
+        check (state.tracks.size() == initialTracks && state.tracks.front().id == firstTrack && keyMapMode == mappingBefore,
+               "unassigned modifier combinations preserve the project, track list and mapping mode");
         selectTrack (0); menuItemSelected (30, 2); refresh();
         check (selectedTrack == 1 && state.tracks.size() == 3 && state.tracks[1].name == "2-Audio" && state.tracks[2].name == "3-Audio",
                "Insert Audio Track puts the track after the selected one, selected, and the tracks after it renumber");

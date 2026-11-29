@@ -6,6 +6,8 @@ The coordinator owns native project, preset and comparison-state number validati
 
 The packaged Mac build at `57a102b` passed all 121 native acceptance suites in 1,457.71 seconds. The separate Mac build at `d81b656` exported the eight-second stereo steps through Session with 16 Utility configurations. Fifteen WAV audio payloads matched the original byte for byte, totaling 11,520,000 channel samples. At 200% width, 672,000 of 768,000 samples matched and the maximum difference was 2⁻²⁶. The remaining instrument automation timing error measured 246 frames on the rise and 137 on the fall at 48 kHz. [Stereo measurements](research/channel-utility-contract.md) · [Automation timing](research/analog-amplifier-motion.md)
 
+The same editor regression area covers the File and Create shortcuts checked through the installed application’s menus.
+
 The coordinator owns the Arrangement range shortcut routing change, the piano-roll Fit to Time Range menu command, and their UI regressions. The installed macOS reference exposed separate Edit menu bindings for Consolidate and Fit to Time Range and a View binding for Expand Clip View.
 
 The coordinator owns the independent bass audition switch and its editor and render regressions, and maintains the real-time source checks for the reconstructed crossover, amplifier clock and timed sustain.
