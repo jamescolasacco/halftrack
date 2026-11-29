@@ -1066,3 +1066,5 @@ Both vertical track mixer views use the same decibel fader, stereo level feed an
 The Session strip derives audio-control visibility from the same instrument and output state used by the MIDI To selector. Undo, device changes and project recall refresh this state through the existing model snapshot.
 
 A drag from a filled launcher slot resolves three destinations through the Session grid’s geometry. An ordinary slot receives an existing slot transfer. A blank track area supplies the addressed scene to `Session::dropSlotsOnNewTracks`, together with the source selection, anchor and copy modifier. The UI selects the returned track identity after the edit. Return and Main columns accept no clip drop. [Clip transfer behavior](research/session-clip-editing-contract.md#dropping-clips-after-the-tracks)
+
+Session track and Main headers have a 17-point face. The first scene begins 19 points below the Session area’s top. Painted cells, pointer targeting, scene drag destinations and vertical scrolling share the same 18-point row pitch.
