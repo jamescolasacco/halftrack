@@ -1469,19 +1469,12 @@ public:
         browser.removeFromTop (allResults ? (showContent ? 2 : 0) : 22);
         if (allResults && browserList.getHeaderComponent() == nullptr)
         {
-            auto header = std::make_unique<juce::Label> ("Name", "Name");
+            auto header = std::make_unique<AllResultsHeader> (*this);
             header->setSize (browser.getWidth(), 19);
-            header->setFont (font (12.0f, true));
-            header->setBorderSize (juce::BorderSize<int> (0, 3, 0, 0));
             browserList.setHeaderComponent (std::move (header));
         }
         else if (! allResults && browserList.getHeaderComponent() != nullptr)
             browserList.setHeaderComponent (nullptr);
-        if (auto* header = browserList.getHeaderComponent())
-        {
-            header->setColour (juce::Label::backgroundColourId, themes::colour (0xff464646));
-            header->setColour (juce::Label::textColourId, themes::colour (0xffb5b5b5));
-        }
         browserList.setColour (juce::ListBox::backgroundColourId, allResults ? themes::colour (0xff363636) : panel.get());
         browserList.setRowHeight (allResults ? 19 : 21);
         if (hotSwap && browserShown && ! mapping())
@@ -3044,6 +3037,48 @@ private:
     };
 
     enum class BrowserCategory { instruments, audioEffects, midiEffects, plugins, samples, grooves, templates, packs, collection, place, all, sounds };
+    class AllResultsHeader final : public juce::Component
+    {
+    public:
+        class NameButton final : public juce::Button
+        {
+        public:
+            NameButton() : juce::Button ("Name") { setWantsKeyboardFocus (true); }
+            void paintButton (juce::Graphics& g, bool, bool) override
+            {
+                g.setColour (themes::colour (0xffb5b5b5)); g.setFont (font (12.0f, true));
+                g.drawText ("Name", getLocalBounds().withTrimmedLeft (1), juce::Justification::centredLeft, false);
+            }
+        };
+        explicit AllResultsHeader (Impl& editor) : owner (editor)
+        {
+            sync();
+            name.onClick = [this] { owner.browserNameDescending = ! owner.browserNameDescending; sync(); owner.updateBrowser(); };
+            addAndMakeVisible (name);
+        }
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (themes::colour (0xff464646));
+            const float x = (float) getWidth() - 23.5f;
+            const float tip = owner.browserNameDescending ? 13.0f : 6.5f;
+            const float base = owner.browserNameDescending ? 6.5f : 13.0f;
+            juce::Path direction; direction.addTriangle (x, tip, x - 3.5f, base, x + 3.5f, base);
+            g.setColour (themes::colour (0xff757575)); g.fillPath (direction);
+        }
+        void resized() override { name.setBounds (2, 0, juce::jmax (0, getWidth() - 31), getHeight()); }
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (e.mods.isLeftButtonDown() && e.x >= name.getRight() && e.x < getWidth() - 18) name.triggerClick();
+        }
+        NameButton name;
+    private:
+        void sync()
+        {
+            name.setDescription (owner.browserNameDescending ? "Sort by name, descending" : "Sort by name, ascending");
+            repaint();
+        }
+        Impl& owner;
+    };
     // Left column of the browser, as the reference's sidebar: the collections, the Library's
     // categories, then Places: Packs, the User Library, the Current Project, the folders added, and
     // Add Folder. It scrolls inside the browser when taller.
@@ -15100,6 +15135,7 @@ private:
     static constexpr int insertBlinkTicks = 12; // Half a second at the 24 Hz refresh.
     bool insertMarkerLit() const noexcept { return (ticks / insertBlinkTicks) % 2 == 0; }
     BrowserCategory browserCategory = BrowserCategory::all;
+    bool browserNameDescending = false;
     bool pluginBrowser() const noexcept { return browserCategory == BrowserCategory::plugins; }
     // Samples and Places list files: a folder's audio files and the folders in it.
     bool sampleBrowser() const noexcept { return browserCategory == BrowserCategory::samples || browserCategory == BrowserCategory::place; }
@@ -22474,10 +22510,11 @@ private:
                 }
             }
             const bool devicesFirst = query.isEmpty() && selectedContent == 0;
-            std::stable_sort (deviceItems.begin(), deviceItems.end(), [devicesFirst] (const DeviceRow& a, const DeviceRow& b)
+            std::stable_sort (deviceItems.begin(), deviceItems.end(), [this, devicesFirst] (const DeviceRow& a, const DeviceRow& b)
             {
                 if (devicesFirst && a.isDevice() != b.isDevice()) return a.isDevice();
-                return a.label.compareNatural (b.label) < 0;
+                const int order = a.label.compareNatural (b.label);
+                return browserNameDescending ? order > 0 : order < 0;
             });
         }
         else deviceItems = categoryRows (browserCategory, matches);
@@ -24718,8 +24755,9 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                    && std::is_sorted (deviceItems.begin(), firstFile, alphabetical) && std::is_sorted (firstFile, deviceItems.end(), alphabetical)
                    && browserCategories.categoryPoint (BrowserCategory::all).y < browserCategories.categoryPoint (BrowserCategory::instruments).y,
                "All places alphabetized devices first and then alphabetized files, without heading rows");
-        const auto* nameHeader = dynamic_cast<juce::Label*> (browserList.getHeaderComponent());
-        check (nameHeader != nullptr && nameHeader->getText() == "Name" && nameHeader->getHeight() == 19
+        auto* nameHeader = dynamic_cast<AllResultsHeader*> (browserList.getHeaderComponent());
+        check (nameHeader != nullptr && nameHeader->name.getName() == "Name" && nameHeader->getHeight() == 19
+                   && nameHeader->name.getX() == 2 && nameHeader->name.getWidth() == nameHeader->getWidth() - 31
                    && browserList.getRowPosition (0, true).getY() == 19 && browserList.getRowHeight() == 19
                    && getNameForRow (0) == deviceItems.front().label,
                "the fixed Name header and result rows have a nineteen-point pitch and expose their actual accessible names");
@@ -24735,6 +24773,14 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         check (browserList.getSelectedRow() != saturatorRow && selectedAllKey() == saturatorKey && ! saturatorKey.isEmpty()
                    && getDragSourceDescription (selectedRows).toString() == juce::String (browserDragPrefix) + saturatorKey,
                "a search result keeps its identity and draggable action when other sorted results reappear");
+        nameHeader->name.onClick();
+        const auto firstDescendingFile = std::find_if (deviceItems.begin(), deviceItems.end(), [] (const DeviceRow& r) { return ! r.isDevice(); });
+        const auto descending = [&alphabetical] (const DeviceRow& a, const DeviceRow& b) { return alphabetical (b, a); };
+        check (browserNameDescending && selectedAllKey() == saturatorKey && std::is_sorted (deviceItems.begin(), firstDescendingFile, descending)
+                   && std::is_sorted (firstDescendingFile, deviceItems.end(), descending),
+               "clicking Name reverses both alphabetized groups and keeps the same selected result");
+        nameHeader->name.onClick();
+        check (! browserNameDescending && selectedAllKey() == saturatorKey, "clicking Name again restores ascending order");
         {
             // The User Library's groove files list under its heading in Grooves.
             const auto library = userLibrary;
