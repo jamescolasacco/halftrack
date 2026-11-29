@@ -673,6 +673,12 @@ private:
 // the meter's own scale.
 constexpr int scaledStripWidth = 150, scaledMeterHeight = 120;
 bool meterScaleShown (juce::Rectangle<int> meter, int stripWidth) { return stripWidth >= scaledStripWidth && meter.getHeight() >= scaledMeterHeight; }
+// The factory Device View has 21 dots. Even the softest nonzero key lights the bottom one.
+int litDeviceMidiDots (int velocity)
+{
+    if (velocity == 0) return 0;
+    return std::max (1, 21 - static_cast<int> (std::lround ((127 - velocity) * (21.0f / 127.0f))));
+}
 void drawMeterScale (juce::Graphics& g, juce::Rectangle<int> meter, int stripWidth)
 {
     if (! meterScaleShown (meter, stripWidth)) return;
@@ -14516,6 +14522,15 @@ private:
                 else if (! track->isMidi && ! track->isReturn && owner.arrangementDisplayed()
                          && owner.state.arrangementMixerSections.shown) emptyDrop = EmptyDrop::audioEffects;
             }
+            const juce::String meterTrack = emptyDrop == EmptyDrop::instrument ? track->id : juce::String();
+            const bool sameMeter = meterTrack == midiMeterTrack && midiMeterProject == owner.state.projectGeneration;
+            if (! sameMeter || lastMidiMeterTick != owner.ticks)
+            {
+                midiVelocity = meterTrack.isNotEmpty() ? owner.session.readTrackMixerMidiVelocity (meterTrack, sameMeter) : 0;
+                midiMeterTrack = meterTrack;
+                midiMeterProject = owner.state.projectGeneration;
+                lastMidiMeterTick = owner.ticks;
+            }
             sendsPanel.sync (emptyDrop == EmptyDrop::none);
             for (auto* part : std::initializer_list<juce::Component*> { &addButton, &manageButton, &automationButton, &masterGain, &chainView })
                 part->setVisible (emptyDrop == EmptyDrop::none);
@@ -14561,6 +14576,13 @@ private:
                     const auto surface = getLocalBounds().withTrimmedLeft (7).reduced (0, 1);
                     g.fillAll (themes::colour (0xff2a2a2a));
                     g.setColour (themes::colour (0xff363636)); g.fillRoundedRectangle (surface.toFloat(), 3.0f);
+                    const int lit = litDeviceMidiDots (midiVelocity);
+                    const int top = getHeight() / 2 - 49;
+                    for (int dot = 0; dot < 21; ++dot)
+                    {
+                        g.setColour (themes::colour (dot >= 21 - lit ? 0xffffad56 : 0xff181818));
+                        g.fillEllipse (1.0f, static_cast<float> (top + dot * 5), 3.0f, 3.0f);
+                    }
                     g.setColour (themes::colour (0xffb5b5b5)); g.setFont (font (11.0f).withHorizontalScale (1.0625f));
                     g.drawText ("Drop an Instrument or Sample Here", getLocalBounds().withTrimmedLeft (8).translated (0, -1), juce::Justification::centred);
                 }
@@ -14604,6 +14626,9 @@ private:
         SendsPanel sendsPanel;
         enum class EmptyDrop { none, instrument, audioEffects };
         EmptyDrop emptyDrop = EmptyDrop::none;
+        juce::String midiMeterTrack;
+        uint64_t midiMeterProject = 0;
+        int lastMidiMeterTick = -1, midiVelocity = 0;
         int chainLeft() const { return sendsPanel.isVisible() ? 250 : 9; }
         // MIDI effects, then the instrument, then audio devices, left to right.
         void layoutChain()
@@ -34235,6 +34260,25 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             check (surface.getPixelAt (3, 12) == edge && surface.getPixelAt (30, 0) == edge
                    && surface.getPixelAt (10, 12) == inside && surface.getPixelAt (30, 2) == inside,
                    "the empty device surface has the measured seven-point left inset and one-point horizontal edges");
+            // First velocity for each of the 22 states, measured from the original ARM64 converter.
+            constexpr std::array<int, 22> firstVelocity { 0, 1, 10, 16, 22, 28, 34, 40, 46, 52, 58,
+                                                         64, 70, 76, 82, 88, 94, 100, 106, 112, 118, 124 };
+            bool allVelocitiesMatch = true;
+            for (int velocity = 0; velocity < 128; ++velocity)
+            {
+                const int expected = static_cast<int> (std::upper_bound (firstVelocity.begin(), firstVelocity.end(), velocity)
+                                                       - firstVelocity.begin()) - 1;
+                allVelocitiesMatch &= litDeviceMidiDots (velocity) == expected;
+            }
+            check (allVelocitiesMatch, "all 128 velocities light the measured number of device input dots");
+            const int dotsTop = surface.getHeight() / 2 - 49;
+            bool dotsMatch = true;
+            for (int i = 0; i < 21; ++i)
+            {
+                dotsMatch &= surface.getPixelAt (2, dotsTop + i * 5 + 1) == themes::colour (0xff181818);
+                dotsMatch &= surface.getPixelAt (2, dotsTop + i * 5 + 3) == edge;
+            }
+            check (dotsMatch, "the idle chain-input MIDI meter shows 21 dark dots at the measured five-point pitch");
             const auto dropPoint = deviceChain.getBounds().getCentre();
             const auto tracksBefore = state.tracks.size();
             const auto stepsBefore = session.undoSteps().size();
