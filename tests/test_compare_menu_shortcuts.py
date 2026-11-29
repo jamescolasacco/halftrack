@@ -37,3 +37,14 @@ class MenuCaptureTests(unittest.TestCase):
                 self.assertTrue(result["One"]["changes"])
                 self.assertEqual(result["Two"]["reference_count"], 0)
                 self.assertEqual(result["Two"]["changes"][0]["candidate"], [record])
+
+
+    def test_metric_counts_respect_menu_and_duplicate_multiplicity(self):
+        repeat = ("Play", " ", 8)
+        reference = {"Playback": [repeat, repeat, ("Move", "Z", 0)]}
+        candidate = {"Playback": [("Move", "Z", 0), ("Start", " ", 8)], "File": [repeat]}
+        counts = menus.compare(reference, candidate)
+        self.assertEqual(counts["Playback"]["identical_rows"], 1)
+        self.assertEqual(counts["Playback"]["shared_chords"], 2)
+        self.assertEqual(counts["File"]["shared_chords"], 0)
+        self.assertTrue(counts["Playback"]["changes"])

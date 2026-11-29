@@ -12,6 +12,8 @@ The transport, piano roll and Fit to Scale now offer all 35 modes in the measure
 
 QA compared 112 observed top-level macOS shortcuts with Halftrack at `ebfe0d4`. Ninety-eight had a corresponding menu action and key binding. The [opening-window evidence](research/frontend-parity.md) lists the other 14, the observed surfaces and the outstanding visual and interaction comparisons.
 
+Two native application captures have now been compared. Across seven menus, 64 of 112 reference shortcut rows shared the same label, key and modifiers with Halftrack. Ninety-eight had a matching chord within the same menu. The paired results record the selected state, omitted metadata and differences from the earlier source audit. [Menu measurements](research/frontend-parity.md#paired-application-menus)
+
 ## November 29, 2026 · Arrangement track headers
 
 The UI contributor owns the Arrangement track headers, ruler controls and lane geometry. The 291-pixel headers passed 2,541 macOS UI assertions, including two window widths and a rendered color-boundary check. With the bottom return and Main rows and the five ruler commands in place, all 2,555 Mac UI checks passed. The tests cover the 37-pixel audio lane, folded returns and Main, window resizing, real return drop targets, master gain and the ruler controls. [Track dimensions and gaps](research/track-heights-contract.md#installed-mac-arrangement-headers)
