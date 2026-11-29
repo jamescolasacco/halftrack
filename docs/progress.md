@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## Opening workspace and window behavior
+
+The coordinator owns measurements at multiple window sizes, the control bar, browser layout and packaged Mac comparison. The UI contributors own View commands and the second editing window. QA owns the menu inventory and scale controls. The coordinator owns audio clip scale metadata, project validation and its tests. Full visual and interaction parity remains open. The two native macOS windows matched all four bounds for 25 named transport controls at each of six widths. A separate audio-clip regression ran 490 assertions and the integrated UI regression ran 2,681. [Control positions and remaining checks](research/control-bar-geometry.md)
+
 ## Opening interface evidence
 
 The interface QA contributor owns the three transport scale controls and their selection and undo tests. The coordinator owns control-bar geometry and appearance. The interface QA contributor also owns the measured musical scale table, chooser ordering and pitch-membership tests.
@@ -9,6 +13,10 @@ The transport, piano roll and Fit to Scale now offer all 35 modes in the measure
 QA compared 112 observed top-level macOS shortcuts with Halftrack at `ebfe0d4`. Ninety-eight had a corresponding menu action and key binding. The [opening-window evidence](research/frontend-parity.md) lists the other 14, the observed surfaces and the outstanding visual and interaction comparisons.
 
 Two native application captures have now been compared. Across seven menus, 64 of 112 reference shortcut rows shared the same label, key and modifiers with Halftrack. Ninety-eight had a matching chord within the same menu. The paired results record the selected state, omitted metadata and differences from the earlier source audit. [Menu measurements](research/frontend-parity.md#paired-application-menus)
+
+## November 29, 2026 · Native View commands
+
+The UI contributor owns the Clip View and Device View menu commands and keyboard routing. A generated MIDI project provided 32 native menu states. The individual commands now open and close the panels independently, restore the pair when hidden and switch editor tabs even with the clip panel closed. All 2,533 assertions in the isolated macOS UI run passed. [Observations and limits](research/clip-view-contract.md#installed-mac-view-menu)
 
 ## November 28, 2026 · Continuing reconstruction
 
@@ -3127,3 +3135,9 @@ Poly Synth can now select Filter 1 under Low pass 24 and set cutoff from 30 to 2
 The research agent owns the first amplifier's gate, attack, decay and release stages, instrument integration, per-mode editor controls, persistence defaults and paired instrument tests on the envelope branch. The oscillator source and filter have separate owners and checkpoints.
 
 Amp 1 has per-voice linear and exponential contours with physical A/D/R times and exposed sustain level. Direct gated comparisons matched every one of 168,132 original outputs across five rates and three patches. Another 55,656 samples matched while editing the active envelope times, sustain level and slope. Normal Session exports confirmed both held-out contours and the minimum-time control. All three A4 levels agree within 0.000048 dB during the 2–4 second window, with the whole-note phase difference still at −92.41973°. The app preserves earlier envelopes when reopening projects, presets and alternate settings. Native loop, free-running behavior, and full modulation routing remain separate work. [Paired amplitude measurements](research/analog-paired-sine.md)
+
+## Second editor window
+
+The UI contributor owns the native second-window shell, shared editor placement, keyboard and menu behavior, and the corresponding interaction checks.
+
+The native Halftrack window opens from View or Shift+Command/Ctrl+W. It shows the other editor against the same tracks, MIDI clips, transport and undo history. Tab swaps their windows. The browser and Info view stay in the main window. The Mac UI regression exercised both initial editors, resizing, MIDI clip insertion, undo and redo across windows, and closing from the title bar or File menu. [Window behavior and remaining gaps](research/main-menu-contract.md#second-window-and-close-window)

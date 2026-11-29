@@ -171,6 +171,24 @@ public:
             return;
         }
         #if HALFTRACK_TESTS_ENABLED
+        // Native-window comparison uses the production editor and an isolated, device-free session.
+        if (const int i = args.indexOf ("--inspect-project-window"); i >= 0)
+        {
+            const auto project = i + 1 < args.size() ? juce::File::getCurrentWorkingDirectory().getChildFile (args[i + 1]) : juce::File();
+            if (! project.existsAsFile() || ! project.hasFileExtension ("halftrack"))
+            {
+                std::cerr << "Expected an existing .halftrack comparison project." << std::endl;
+                setApplicationReturnValue (2); quit(); return;
+            }
+            session = std::make_unique<Session> (false);
+            if (auto result = session->loadProject (project); result.failed())
+            {
+                std::cerr << result.getErrorMessage() << std::endl;
+                setApplicationReturnValue (1); quit(); return;
+            }
+            window = std::make_unique<Window> (*session);
+            return;
+        }
         // A suite runs without a window or real audio, so macOS would nap the process and stretch
         // every timer and dispatch; it runs at full speed instead, as when the interface plays.
         std::unique_ptr<juce::ScopedLowPowerModeDisabler> fullSpeed;
@@ -1095,7 +1113,7 @@ private:
     struct Window final : juce::DocumentWindow
     {
         explicit Window (Session& session)
-            : DocumentWindow ("Halftrack", juce::Colour (0xff282a2c), allButtons)
+            : DocumentWindow (session.snapshot().name, juce::Colour (0xff2a2a2a), allButtons)
         {
             setUsingNativeTitleBar (true);
             content = new MainComponent (session);

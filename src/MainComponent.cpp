@@ -1,6 +1,7 @@
 #include "MainComponent.h"
 #include "ValueControls.h"
 #include "Theme.h"
+#include "ControlBarButton.h"
 #include "AudioClipEditor.h"
 #include "AutomationEditor.h"
 #include "BrowserIndex.h"
@@ -348,30 +349,22 @@ public:
     explicit TransportButton (Kind k) : juce::Button (k == play ? "Play" : k == stop ? "Stop" : k == record ? "Record" : "Session Record"), kind (k) {}
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
-        g.setColour ((over || down) ? raised.brighter (0.08f) : raised);
-        g.fillRect (getLocalBounds().reduced (1));
-        g.setColour (line);
-        g.drawRect (getLocalBounds().reduced (1));
-        const auto side = juce::jmin (getWidth(), getHeight()) * .42f;
-        auto r = getLocalBounds().toFloat().withSizeKeepingCentre (side, side);
-        const bool recordKind = kind == record || kind == sessionRecord;
-        juce::Colour c = recordKind ? red : ink;
-        if (getToggleState()) c = recordKind ? red.brighter (0.3f) : green;
-        g.setColour (c);
-        if (kind == sessionRecord)
+        if (kind == sessionRecord || over || down)
         {
-            // The Session's record button: the record circle inside a square.
-            g.drawRect (r.expanded (2.0f), 1.0f);
-            g.fillEllipse (r.reduced (2.0f));
-            return;
+            g.setColour (themes::colour ((over || down) ? 0xff434343 : 0xff363636));
+            g.fillRect (getLocalBounds().reduced (1));
         }
+        const auto r = getLocalBounds().toFloat().withSizeKeepingCentre (13.f, 13.f);
+        const bool on = getToggleState();
+        g.setColour (on ? (kind == play ? green : red) : themes::colour (0xffb5b5b5));
+        if (kind == sessionRecord) { g.drawEllipse (r.reduced (2.25f), 1.f); return; }
         if (kind == play)
         {
-            juce::Path p;
-            p.addTriangle (r.getX() + 2, r.getY(), r.getX() + 2, r.getBottom(), r.getRight(), r.getCentreY());
-            g.fillPath (p);
+            juce::Path path;
+            path.addTriangle (r.getX() + 1, r.getY() - 1, r.getX() + 1, r.getBottom() + 1, r.getRight(), r.getCentreY());
+            g.fillPath (path);
         }
-        else if (kind == stop) g.fillRect (r.reduced (1.0f));
+        else if (kind == stop) g.fillRect (r);
         else g.fillEllipse (r);
     }
 private:
@@ -386,20 +379,19 @@ public:
     explicit AutomationButton (Kind k) : juce::Button (k == arm ? "Automation Arm" : "Re-Enable Automation"), kind (k) {}
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
-        g.setColour ((over || down) && isEnabled() ? raised.brighter (0.08f) : raised);
+        const auto face = themes::colour (getToggleState() ? 0xffffad56 : 0xff363636);
+        g.setColour ((over || down) && isEnabled() ? face.brighter (.08f) : face);
         g.fillRect (getLocalBounds().reduced (1));
-        g.setColour (line); g.drawRect (getLocalBounds().reduced (1));
-        const auto r = getLocalBounds().toFloat().reduced (getWidth() * .26f, getHeight() * .3f);
+        const auto r = getLocalBounds().toFloat().withSizeKeepingCentre (8.0f, 8.0f);
         const auto on = getToggleState();
-        g.setColour (kind == arm ? (on ? red.brighter (0.3f) : ink) : (on && isEnabled() ? orange : muted.withAlpha (0.6f)));
+        g.setColour (on ? themes::colour (0xff171717) : (isEnabled() ? themes::colour (0xffb5b5b5) : muted.withAlpha (.6f)));
         juce::Path p;
         if (kind == arm)
         {
-            // An envelope with a breakpoint.
-            p.startNewSubPath (r.getX(), r.getBottom()); p.lineTo (r.getX() + r.getWidth() * .35f, r.getY() + r.getHeight() * .25f);
-            p.lineTo (r.getX() + r.getWidth() * .65f, r.getY() + r.getHeight() * .7f); p.lineTo (r.getRight(), r.getY());
-            g.strokePath (p, juce::PathStrokeType (1.6f));
-            g.fillEllipse (r.getX() + r.getWidth() * .35f - 2.5f, r.getY() + r.getHeight() * .25f - 2.5f, 5, 5);
+            const auto base = r.getBottomLeft(), top = r.getTopRight();
+            g.drawLine ({base, top}, 1.1f);
+            g.drawEllipse (juce::Rectangle<float> (4.f, 4.f).withCentre (base), 1.1f);
+            g.drawEllipse (juce::Rectangle<float> (4.f, 4.f).withCentre (top), 1.1f);
         }
         else
         {
@@ -634,7 +626,7 @@ public:
        #endif
         for (auto* child : std::initializer_list<juce::Component*> {
                  &playButton, &stopButton, &recordButton, &overdubButton, &sessionRecordButton, &automationArmButton, &reEnableButton, &captureButton, &punchInButton, &punchOutButton, &followButton, &tempo, &nudgeDown, &nudgeUp, &meterLabel, &extButton, &tapButton, &loopButton, &clickButton, &clickSettingsButton, &positionLabel, &loopStartLabel, &loopLengthLabel, &quantisation, &backToArrangement, &followActionsButton,
-                 &projectLabel, &audioButton, &addTrackButton, &addMidiButton, &newMidiClipButton, &sessionTab, &arrangementTab, &pianoTab, &importButton, &filesButton, &pluginsButton,
+                 &audioButton, &addTrackButton, &addMidiButton, &newMidiClipButton, &sessionTab, &arrangementTab, &pianoTab, &importButton, &filesButton, &pluginsButton,
                  &folderButton, &upButton, &browserSearch, &browserList, &browserSidebar, &browseBack, &browseForward, &hotSwapLabel, &hotSwapClose, &info, &overview, &ruler, &timeRuler, &viewport,
                  &horizontalScroll, &gridReadout, &zoomIn, &zoomOut, &fitButton, &launcher, &arrangementMixer, &pianoRoll, &audioClipView, &midiLaunch, &clipLoop, &clipGroove, &clipTitle, &deviceChain, &sceneView,
                  &mixerViewButton, &mixerViewOptions, &clipViewSelector, &deviceViewSelector })
@@ -676,7 +668,8 @@ public:
         viewport.setScrollBarsShown (true, false);
         viewport.setScrollBarThickness (10);
         horizontalScroll.addListener (this);
-        tempo.setFont (font (13.0f, true));
+        tempo.setFont (font (11.0f));
+        tempo.setBorderSize ({});
         tempo.setEditable (false, true, false);
         tempo.setJustificationType (juce::Justification::centred);
         tempo.setColour (juce::Label::backgroundColourId, background);
@@ -699,6 +692,9 @@ public:
             nudge->setWantsKeyboardFocus (false);
             nudge->onStateChange = [this, nudge, up] { if (nudge->isDown() != nudge->held) { nudge->held = nudge->isDown(); session.setNudge (up, nudge->held); refresh(); } };
         }
+        addAndMakeVisible (browserToggle);
+        browserToggle.setName ("Show Browser"); browserToggle.setTooltip ("Show or hide the Browser");
+        browserToggle.onClick = [this] { menuItemSelected (menuBrowser, 0); };
         tapButton.setName("Tap tempo");tapButton.setTooltip("Tap a steady beat to set tempo. A pause over three seconds starts a new estimate.");
         // EXT, after the reference: shown once an input's Sync is on, it follows that input's MIDI Clock.
         extButton.setName ("External sync"); extButton.setClickingTogglesState (true);
@@ -824,8 +820,6 @@ public:
         };
         for (auto* field : { &tempo, static_cast<ValueField*> (&meterLabel), &loopStartLabel, &loopLengthLabel })
             field->onDragEnd = [this] { session.endEditGesture(); refresh(); };
-        projectLabel.setFont (font (12.0f));
-        projectLabel.setJustificationType (juce::Justification::centredRight);
         playButton.setTooltip ("Play from the insert marker  |  Space;  continue  |  Shift+Space");
         stopButton.setTooltip ("Stop; again to return to the start  |  Home");
         recordButton.setTooltip ("Record into armed audio or MIDI tracks  |  F9");
@@ -885,7 +879,7 @@ public:
         loopButton.setClickingTogglesState (true);
         loopButton.setTooltip ("Loop the marked time range. Shift-drag the ruler to change it.  |  Cmd/Ctrl+L");
         loopButton.onClick = [this] { session.setLoop (loopButton.getToggleState(), state.loopStart, state.loopEnd); refresh(); };
-        // Punch-In and Punch-Out flank the loop brace's fields, as in the reference.
+        // The punch switches sit immediately to the left and right of Arrangement Loop.
         punchInButton.setName ("Punch-In"); punchOutButton.setName ("Punch-Out");
         punchInButton.setTooltip ("Punch-In: Arrangement recording keeps only what arrives from the loop start");
         punchOutButton.setTooltip ("Punch-Out: Arrangement recording keeps only what arrives before the loop end");
@@ -898,6 +892,19 @@ public:
         clickSettingsButton.setTooltip("Count-in, accent, recording-only click and click level");
         clickButton.onClick=[this] { auto settings=session.snapshot().metronome;settings.enabled=clickButton.getToggleState();report(session.setMetronome(settings));refresh(); };
         clickSettingsButton.onClick=[this] { showMetronomeMenu(); };
+        for (auto* b : { &tapButton, &keyMapButton, &midiMapButton, &audioButton })
+        {
+            b->setColour (juce::TextButton::buttonColourId, themes::colour (0xff363636));
+            b->setColour (juce::TextButton::textColourOffId, themes::colour (0xffb5b5b5));
+        }
+        for (auto* f : std::initializer_list<juce::Label*> { &tempo, &meterLabel, &positionLabel, &loopStartLabel, &loopLengthLabel })
+        {
+            f->setColour (juce::Label::backgroundColourId, themes::colour (0xff363636));
+            f->setColour (juce::Label::outlineColourId, juce::Colours::transparentBlack);
+            f->setColour (juce::Label::textColourId, themes::colour (0xffb5b5b5));
+            f->setFont (font (11.f)); f->setBorderSize ({});
+        }
+        audioButton.setName ("Audio settings");
         audioButton.onClick = [this] { showAudioSettings(); };
         audioButton.setTooltip ("Audio devices, input/output channels, sample rate and buffer size");
         addTrackButton.onClick = [this] { showPiano = false; addTrack(); resized(); };
@@ -997,6 +1004,8 @@ public:
     ~Impl() override
     {
         stopTimer();
+        if (secondOpen) setSecondWindow (false);
+        secondWindow.reset();
         if (browserScan) browserScan->cancelled.store (true);
         browserScan.reset();
         session.removeChangeListener (this);
@@ -1021,15 +1030,18 @@ public:
         g.fillAll (background);
         g.setColour (panel);
         g.fillRect (browserBounds);
+        g.setColour (themes::colour (0xff2a2a2a));
         g.fillRect (toolbarBounds);
         g.setColour (line);
-        g.drawHorizontalLine (toolbarBounds.getBottom(), 0.0f, (float) getWidth());
+
         g.drawVerticalLine (browserBounds.getRight(), (float) browserBounds.getY(), (float) browserBounds.getBottom());
         g.setColour (themes::colour (0xff121212)); g.fillRect (dividerBounds);
         // Control bar: tempo/meter on the left, transport and loop in the centre, status on the right.
         g.setFont (font (11.0f));
-        g.setColour (muted); g.setFont (font (10.0f));
-        g.drawText ("CPU " + juce::String (juce::roundToInt (state.cpu * 100.0)) + "%", cpuBounds, juce::Justification::centredRight);
+        const bool engineOn = session.audioDeviceManager().getCurrentAudioDevice() != nullptr;
+        g.setColour (themes::colour (engineOn ? 0xff363636 : 0xffda724b)); g.fillRect (cpuBounds);
+        g.setColour (themes::colour (engineOn ? 0xffb5b5b5 : 0xff171717)); g.setFont (font (10.0f));
+        g.drawText (engineOn ? juce::String (juce::roundToInt (state.cpu * 100.0)) + "%" : juce::String ("OFF"), cpuBounds, juce::Justification::centred);
         g.setFont (font (10.0f, true)); g.setColour (muted);
         const auto indexText = mapping() ? juce::String() : browserIndexText();
         const int indexWidth = indexText.isEmpty() ? 0 : 118;
@@ -1085,71 +1097,84 @@ public:
                     getHeight() - statusHeight, 252, statusHeight, juce::Justification::centredRight);
     }
 
+    void layoutControlBar (juce::Rectangle<int> bar)
+    {
+        const int width = bar.getWidth(), y = bar.getY();
+        const bool compact = width < 1296;
+        const bool shortFields = width < 1254;
+        const bool displayLoopTimes = width >= 1234;
+        const int gap = compact ? 0 : juce::jlimit (0, 13, juce::roundToInt ((width - 1299) * 2.0 / 9.0));
+        const int modeX = std::max (803, width - (compact ? 281 : 317));
+        const int scaleX = (compact ? 295 : 301) + gap;
+        const int centre = std::max (scaleX + 143 + gap, width / 2 - 246);
+        const auto place = [y] (juce::Component& c, int x, int w) { c.setBounds (x, y, w, 19); };
+        const auto field = [y] (juce::Component& c, int x, int w) { c.setBounds (x, y + 1, w, 17); };
+        place (browserToggle, 9, 24);
+        extButton.setVisible (session.hasSyncInputs() || session.isExternalSync());
+        if (extButton.isVisible()) place (extButton, 31, 22);
+        place (tapButton, 53, 28); place (tempo, 81, 44);
+        place (nudgeDown, 125, 19); place (nudgeUp, 144, 19);
+        meterBounds = { 164, y + 1, 42, 17 }; meterLabel.setBounds (meterBounds);
+        const int metroWidth = compact ? 22 : 28;
+        field (clickButton, 208, metroWidth); field (clickSettingsButton, 208 + metroWidth, 11);
+        field (quantisation, 221 + metroWidth, 45);
+
+        place (globalScaleButton, scaleX, 19);
+        field (globalScaleRoot, scaleX + 20, 44);
+        field (globalScaleMode, scaleX + 66, 70);
+        place (followButton, centre, 23);
+        field (positionLabel, centre + 24, shortFields ? 76 : 82);
+        const int play = centre + (shortFields ? 113 : gap == 13 ? 123 : 119);
+        place (playButton, play, 19); place (stopButton, play + 23, 19); place (recordButton, play + 46, 19);
+        const int overdub = play + (gap == 13 ? 80 : 76);
+        place (overdubButton, overdub, 19); place (automationArmButton, overdub + 19, 19);
+        place (reEnableButton, overdub + 38, 19); place (captureButton, overdub + 57, 19);
+        place (sessionRecordButton, overdub + 76, 19);
+        const int loopStart = overdub + 101 + gap;
+        const int punchWidth = compact && displayLoopTimes ? 21 : 23;
+        const int timeWidth = shortFields ? 76 : 82;
+        loopStartLabel.setVisible (displayLoopTimes); loopLengthLabel.setVisible (displayLoopTimes);
+        field (loopStartLabel, loopStart + 1, timeWidth);
+        const int punch = loopStart + (displayLoopTimes ? timeWidth + 2 : 0);
+        place (punchInButton, punch, punchWidth);
+        place (loopButton, punch + punchWidth, punchWidth);
+        place (punchOutButton, punch + 2 * punchWidth, punchWidth);
+        field (loopLengthLabel, punch + 3 * punchWidth + 1, timeWidth);
+
+        place (drawButton, modeX, 19); place (keysButton, modeX + 19, 19);
+        place (keyMapButton, modeX + 38, 28);
+        const int midiMapX = modeX + (compact ? 72 : 76);
+        place (midiMapButton, midiMapX, 30);
+        const int rateWidth = compact ? 30 : 50;
+        place (audioButton, midiMapX + 30, rateWidth);
+        cpuBounds = { midiMapX + 30 + rateWidth + 1, y + 1, compact ? 39 : 47, 17 };
+        place (sessionTab, width - 51, 19); place (arrangementTab, width - 28, 19);
+
+        // The bottom of the editor already carries the clip and device selectors.
+        pianoTab.setVisible (false);
+        // Both launcher commands remain directly accessible in its transport section.
+        const int endOfLoop = displayLoopTimes ? loopLengthLabel.getRight() : punchOutButton.getRight();
+        const bool room = modeX - endOfLoop >= 42;
+        if (room) { place (backToArrangement, endOfLoop + 2, 19); place (followActionsButton, endOfLoop + 21, 19); }
+        else { backToArrangement.setBounds (width - 205, getHeight() - statusHeight + 2, 19, 19);
+               followActionsButton.setBounds (width - 226, getHeight() - statusHeight + 2, 19, 19); }
+    }
+
     void resized() override
     {
         auto area = getLocalBounds();
        #if ! JUCE_MAC
         menu.setBounds (area.removeFromTop (23));
        #endif
-        toolbarBounds = area.removeFromTop (38);
-        auto bar = toolbarBounds.reduced (8, 7);
-        extButton.setVisible (session.hasSyncInputs() || session.isExternalSync());
-        if (extButton.isVisible()) { extButton.setBounds (bar.removeFromLeft (36)); bar.removeFromLeft (3); }
-        tapButton.setBounds (bar.removeFromLeft (36)); bar.removeFromLeft (3);
-        tempo.setBounds (bar.removeFromLeft (58)); bar.removeFromLeft (1);
-        nudgeDown.setBounds (bar.removeFromLeft (12)); nudgeUp.setBounds (bar.removeFromLeft (12)); bar.removeFromLeft (1);
-        meterBounds = bar.removeFromLeft (40); bar.removeFromLeft (8); meterLabel.setBounds (meterBounds);
-        clickButton.setBounds (bar.removeFromLeft (46)); clickSettingsButton.setBounds (bar.removeFromLeft (20));
-        bar.removeFromLeft (8); quantisation.setBounds (bar.removeFromLeft (64));
-        audioButton.setBounds (bar.removeFromRight (52)); bar.removeFromRight (6);
-        midiMapButton.setBounds (bar.removeFromRight (40)); bar.removeFromRight (4);
-        keyMapButton.setBounds (bar.removeFromRight (34)); bar.removeFromRight (4);
-        keysButton.setBounds (bar.removeFromRight (40)); bar.removeFromRight (4);
-        drawButton.setBounds (bar.removeFromRight (26)); bar.removeFromRight (6);
-        arrangementTab.setBounds (bar.removeFromRight (58)); sessionTab.setBounds (bar.removeFromRight (58));
-        pianoTab.setBounds (bar.removeFromRight (40)); bar.removeFromRight (10);
-        cpuBounds = bar.removeFromRight (50); bar.removeFromRight (8);
-        // Transport is centred on the window, independent of the side groups, and kept clear of them.
-        // In a narrow window the less essential sections give way first, as the reference's do.
-        struct Section { std::vector<juce::Component*> parts; int width; };
-        const Section punch { { &punchInButton, &punchOutButton }, 30 + 2 + 30 }, loop { { &loopStartLabel, &loopButton, &loopLengthLabel }, 72 + 3 + 48 + 3 + 72 + 2 },
-                      follow { { &followButton }, 48 + 8 }, capture { { &captureButton, &sessionRecordButton }, 50 + 2 + 28 + 4 },
-                      automation { { &overdubButton, &automationArmButton, &reEnableButton }, 3 * 28 + 4 };
-        int transportWidth = 86 + 6 + 3 * 28 + 2 + automation.width + capture.width + follow.width + punch.width + loop.width;
-        std::set<const Section*> dropped;
-        for (const auto* section : { &punch, &loop, &follow, &capture, &automation })
-            if (transportWidth > bar.getWidth()) { dropped.insert (section); transportWidth -= section->width; }
-        for (const auto* section : { &punch, &loop, &follow, &capture, &automation })
-            for (auto* part : section->parts) part->setVisible (! dropped.count (section));
-        const auto x = juce::jlimit (bar.getX(), juce::jmax (bar.getX(), bar.getRight() - transportWidth), getWidth() / 2 - transportWidth / 2);
-        auto centre = juce::Rectangle<int> (x, bar.getY(), transportWidth, bar.getHeight());
-        positionLabel.setBounds (centre.removeFromLeft (86)); centre.removeFromLeft (6);
-        playButton.setBounds (centre.removeFromLeft (28));
-        stopButton.setBounds (centre.removeFromLeft (28));
-        recordButton.setBounds (centre.removeFromLeft (28)); centre.removeFromLeft (2);
-        if (! dropped.count (&automation))
-        {
-            overdubButton.setBounds (centre.removeFromLeft (28));
-            automationArmButton.setBounds (centre.removeFromLeft (28)); reEnableButton.setBounds (centre.removeFromLeft (28)); centre.removeFromLeft (4);
-        }
-        if (! dropped.count (&capture)) { captureButton.setBounds (centre.removeFromLeft (50)); centre.removeFromLeft (2); sessionRecordButton.setBounds (centre.removeFromLeft (28)); centre.removeFromLeft (4); }
-        if (! dropped.count (&follow)) { followButton.setBounds (centre.removeFromLeft (48)); centre.removeFromLeft (8); }
-        if (! dropped.count (&punch)) { punchInButton.setBounds (centre.removeFromLeft (30)); centre.removeFromLeft (2); }
-        if (! dropped.count (&loop))
-        {
-            loopStartLabel.setBounds (centre.removeFromLeft (72)); centre.removeFromLeft (3);
-            loopButton.setBounds (centre.removeFromLeft (48)); centre.removeFromLeft (3);
-            loopLengthLabel.setBounds (centre.removeFromLeft (72)); centre.removeFromLeft (2);
-        }
-        if (! dropped.count (&punch)) punchOutButton.setBounds (centre.removeFromLeft (30));
-        auto status = bar.withLeft (centre.getRight() + 12);
-        backToArrangement.setBounds (status.removeFromLeft (124)); status.removeFromLeft (4);
-        followActionsButton.setBounds (status.removeFromLeft (30)); status.removeFromLeft (8);
-        projectLabel.setBounds (status);
+        // Coordinates are in the editor's logical points, below the native title bar.
+        toolbarBounds = area.removeFromTop (28);
+        layoutControlBar (toolbarBounds);
         // Creation and zoom live in menus, keys and context menus, as in the reference workflow.
         for (auto* hidden : std::initializer_list<juce::Component*> { &importButton, &newMidiClipButton, &addTrackButton, &addMidiButton, &zoomIn, &zoomOut, &fitButton })
             hidden->setVisible (false);
         area.removeFromBottom (statusHeight);
+        area.removeFromTop (5);
+        area = area.reduced (9, 0);
         mixerViewOptions.setBounds (getWidth() - 24, getHeight() - statusHeight + 3, 18, statusHeight - 6);
         mixerViewButton.setBounds (mixerViewOptions.getX() - 30, mixerViewOptions.getY(), 30, mixerViewOptions.getHeight());
         deviceViewSelector.setBounds (mixerViewButton.getX() - 46, mixerViewOptions.getY(), 40, mixerViewOptions.getHeight());
@@ -1159,9 +1184,11 @@ public:
         deviceViewSelector.setToggleState (showDetail && (! showPiano || stackDevices), juce::dontSendNotification);
         // MIDI Map Mode shows its mappings in the browser's place, so the browser shows meanwhile.
         const bool browserShown = showBrowser || mapping();
+        browserToggle.setToggleState (browserShown, juce::dontSendNotification);
+        browserToggle.setEnabled (! mapping());
         // The detail view shows either the device chain or, for an open clip, its editor; View > Hide
         // Detail View hides it, as the reference's does.
-        // Full-Size Clip View gives the clip view the whole height, beside the browser.
+        // Expand Clip View gives the clip view the whole height, beside the browser.
         const bool fullSizeClip = fullSizeClipView && showPiano && showDetail;
         // Stacked, the device view runs under the clip view, as the reference's views stack.
         const bool stacked = showDetail && showPiano && stackDevices;
@@ -1178,13 +1205,14 @@ public:
         const bool browserAbove = browserShown && ! session.preferences().fullHeightBrowser && ! fullSizeClip;
         if (browserAbove) detail = area.removeFromBottom (detailHeight);
         browserBounds = browserShown ? area.removeFromLeft (juce::jlimit (minimumBrowserWidth, maximumBrowserWidth(), browserWidth)) : juce::Rectangle<int>();
+        if (browserShown) area.removeFromLeft (9);
         // The Info View sits under the browser, as in the reference, and without it keeps the corner
         // beside the detail view.
         info.setVisible (showInfo);
         if (showInfo && browserShown) info.setBounds (browserBounds.removeFromBottom (infoHeight).reduced (6, 4));
         // MIDI Map Mode covers the working area and shows the mappings in place of the browser.
         mapOverlay.setVisible (mapping()); mappingList.setVisible (mapping());
-        if (mapping()) { mapOverlay.setBounds (work.withTrimmedLeft (browserBounds.getWidth())); mappingList.setBounds (browserBounds.reduced (6)); mapOverlay.toFront (false); }
+        if (mapping()) { mapOverlay.setBounds (work.withTrimmedLeft (browserBounds.getWidth() + 9)); mappingList.setBounds (browserBounds.reduced (6)); mapOverlay.toFront (false); }
         if (! browserAbove) detail = area.removeFromBottom (detailHeight);
         // Without the browser, the Info View keeps its corner beside the detail view, or below the view without either.
         if (showInfo && ! browserShown) info.setBounds ((showDetail ? detail : area.removeFromBottom (infoHeight)).removeFromLeft (infoCornerWidth).removeFromBottom (infoHeight).reduced (6, 4));
@@ -1196,22 +1224,22 @@ public:
         deviceChain.setBounds (stacked ? devicesBelow : detail); deviceChain.setVisible (showDetail && ! sceneViewShown() && (! showPiano || stacked));
         sceneView.setBounds (detail); sceneView.setVisible (sceneViewShown());
         if (sceneViewShown()) sceneView.sync();
-        auto browser = browserBounds.reduced (6, 6);
+        auto browser = browserBounds;
         {
             // Browse Back and Forward sit left of the search bar, as the reference's arrows do.
-            auto searchRow = browser.removeFromTop (24);
-            browseBack.setBounds (searchRow.removeFromLeft (22)); searchRow.removeFromLeft (2);
-            browseForward.setBounds (searchRow.removeFromLeft (22)); searchRow.removeFromLeft (4);
+            auto searchRow = browser.removeFromTop (21);
+            browseBack.setBounds (searchRow.removeFromLeft (19)); searchRow.removeFromLeft (1);
+            browseForward.setBounds (searchRow.removeFromLeft (19)); searchRow.removeFromLeft (2);
             browserSearch.setBounds (searchRow);
         }
-        browser.removeFromTop (6);
+        browser.removeFromTop (2);
         browserSidebar.setBounds (browser.removeFromLeft (categoryWidth));
         {
             const int rowsHeight = browserCategories.contentHeight();
             const bool scrolls = rowsHeight > browserSidebar.getHeight();
             browserCategories.setSize (categoryWidth - (scrolls ? browserSidebar.getScrollBarThickness() : 0), juce::jmax (rowsHeight, browserSidebar.getHeight()));
         }
-        browser.removeFromLeft (4);
+        browser.removeFromLeft (2);
         auto actions = browser.removeFromBottom (24);
         upButton.setVisible (sampleBrowser()); folderButton.setVisible (browserCategory == BrowserCategory::samples || pluginBrowser());
         previewButton.setVisible (sampleBrowser()); previewVolume.setVisible (sampleBrowser());
@@ -1234,8 +1262,11 @@ public:
             part->setVisible (browserShown && ! mapping());
         if (! browserShown) for (auto* part : std::initializer_list<juce::Component*> { &folderButton, &upButton, &previewButton, &previewVolume }) part->setVisible (false);
         if (mapping()) for (auto* part : std::initializer_list<juce::Component*> { &folderButton, &upButton, &previewButton, &previewVolume }) part->setVisible (false);
-        launcher.setBounds (area);
-        launcher.setVisible (showSession);
+        const bool mainSession = mainShowsSession();
+        const bool sessionVisible = (mainSession && ! fullSizeClip) || (secondOpen && ! mainSession);
+        const bool arrangementVisible = (! mainSession && ! fullSizeClip) || (secondOpen && mainSession);
+        launcher.setBounds (secondOpen && ! mainSession ? secondSurface.getLocalBounds() : area);
+        launcher.setVisible (sessionVisible);
         const bool clipShown = showPiano && showDetail, audioClip = clipShown && selectedAudioClip() != nullptr;
         // A Session MIDI clip shows its Launch box to the left of the note editor.
         const auto* launchClip = clipShown && ! audioClip ? sessionMidiClip() : nullptr;
@@ -1263,24 +1294,25 @@ public:
         audioClipView.setBounds (clipArea);
         audioClipView.setVisible (audioClip);
         if (audioClip) audioClipView.sync();
-        viewport.setVisible (! showSession);
-        ruler.setVisible (! showSession);
-        horizontalScroll.setVisible (! showSession); gridReadout.setVisible (! showSession);
-        sessionTab.setToggleState (showSession, juce::dontSendNotification);
-        arrangementTab.setToggleState (! showSession, juce::dontSendNotification);
+        if (secondOpen && mainSession) area = secondSurface.getLocalBounds();
+        viewport.setVisible (arrangementVisible);
+        ruler.setVisible (arrangementVisible);
+        horizontalScroll.setVisible (arrangementVisible); gridReadout.setVisible (arrangementVisible);
+        sessionTab.setToggleState (mainSession, juce::dontSendNotification);
+        arrangementTab.setToggleState (! mainSession, juce::dontSendNotification);
         pianoTab.setToggleState (showPiano, juce::dontSendNotification);
         // View > Mixer in the Arrangement shows its mixer under the tracks, leaving them room.
-        const bool arrangementMixerShown = ! showSession && state.arrangementMixerSections.shown;
+        const bool arrangementMixerShown = arrangementVisible && state.arrangementMixerSections.shown;
         arrangementMixer.setVisible (arrangementMixerShown);
         arrangementMixerLaidOut = arrangementMixerShown ? arrangementMixer.preferredHeight() : -1;
         if (arrangementMixerShown)
             arrangementMixer.setBounds (area.removeFromBottom (juce::jlimit (0, juce::jmax (0, area.getHeight() - minimumArrangementHeight), arrangementMixerLaidOut)));
         const auto foot = area.removeFromBottom (12);
-        timeRuler.setVisible (! showSession);
+        timeRuler.setVisible (arrangementVisible);
         timeRuler.setBounds (area.removeFromBottom (TimeRuler::height));
         horizontalScroll.setBounds (foot.withTrimmedRight (trackWidth + 10));
         gridReadout.setBounds (foot.withTrimmedLeft (horizontalScroll.getWidth() + 6).withWidth (60).expanded (0, 1));
-        overview.setVisible (! showSession && state.arrangementOverview);
+        overview.setVisible (arrangementVisible && state.arrangementOverview);
         if (overview.isVisible()) overview.setBounds (area.removeFromTop (Overview::height));
         ruler.setBounds (area.removeFromTop (rulerHeight + (meterLaneShown() ? meterLaneHeight : 0)));
         viewport.setBounds (area);
@@ -1288,8 +1320,6 @@ public:
         canvas.resized();
         ruler.resized(); // Place controls using the final timeline width after window resizing.
         updateScroll();
-        if (fullSizeClip) for (auto* view : std::initializer_list<juce::Component*> { &launcher, &viewport, &ruler, &timeRuler, &overview, &horizontalScroll, &gridReadout, &arrangementMixer })
-            view->setVisible (false);
     }
 
     void mouseDown (const juce::MouseEvent& e) override
@@ -1312,11 +1342,11 @@ public:
         return showPiano ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor;
     }
     bool draggingDivider = false, draggingBrowserEdge = false;
-    bool fullSizeClipView = false; // View > Full-Size Clip View, while the clip view shows.
+    bool fullSizeClipView = false; // View > Expand Clip View, while the clip view shows.
     bool stackDevices = false; // The device view shows under the clip view, as the reference's stacked views.
     // The browser's right edge drags to resize it, as the reference's does; the width lasts while the window is open.
     int browserWidth = defaultBrowserWidth;
-    static constexpr int defaultBrowserWidth = 300, minimumBrowserWidth = 220;
+    static constexpr int defaultBrowserWidth = 301, minimumBrowserWidth = 220;
     int maximumBrowserWidth() const { return juce::jmax (minimumBrowserWidth, juce::jmin (640, getWidth() / 2)); }
     bool onBrowserEdge (juce::Point<int> p) const
     { return ! browserBounds.isEmpty() && std::abs (p.x - browserBounds.getRight()) <= 4 && p.y >= browserBounds.getY() && p.y < getHeight() - statusHeight; }
@@ -1350,6 +1380,8 @@ public:
             const bool commandOnly = keyboardModifiers == juce::ModifierKeys::commandModifier;
             const bool commandShift = keyboardModifiers == (juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
             const bool commandAlt = keyboardModifiers == (juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier);
+            if ((code == 'W' || code == 'w') && commandShift) { setSecondWindow (! secondOpen); return true; }
+            if ((code == 'W' || code == 'w') && commandOnly && secondOpen && secondFocused) { setSecondWindow (false); return true; }
             // The reference's grid commands, for the Arrangement.
             if (commandOnly && code >= '1' && code <= '5') if (const auto place = focusedGrid()) { gridCommand (code - '0', *place); return true; }
             // The global launch quantization, as the reference's keys set it: Cmd+6 to 9 for 1/16, 1/8, 1/4
@@ -1483,17 +1515,24 @@ public:
                 if (dynamic_cast<juce::TextEditor*> (focused)) return false;
             return code == 'Z' ? zoomToSelection() : zoomBackFromSelection();
         }
-        // Option+Tab (Ctrl+Tab on Windows and Linux) steps through the clip view editor's tabs, Shift going
-        // back, as the reference's key does.
-       #if JUCE_MAC
-        const bool editorTabKey = key.getModifiers().isAltDown();
-       #else
-        const bool editorTabKey = cmd;
-       #endif
-        if (code == juce::KeyPress::tabKey && ! cmd && ! key.getModifiers().isAltDown() && renameOnward (shift)) return true;
-        if (code == juce::KeyPress::tabKey && editorTabKey) { if (clipEditorShown()) stepEditorTab (shift ? -1 : 1); return true; }
-        if (code == juce::KeyPress::tabKey && shift) { if (showPiano) closeClipView(); else openPianoRoll(); return true; }
-        if (code == juce::KeyPress::tabKey) { if (showSession) showArrangementView(); else showSessionView(); return true; }
+        if (code == juce::KeyPress::tabKey)
+        {
+            const int modifiers = key.getModifiers().withoutMouseButtons().getRawFlags();
+            const int directionModifier = modifiers & ~juce::ModifierKeys::shiftModifier;
+           #if JUCE_MAC
+            constexpr auto editorModifier = juce::ModifierKeys::altModifier;
+           #else
+            constexpr auto editorModifier = juce::ModifierKeys::ctrlModifier;
+           #endif
+            if (directionModifier == editorModifier)
+            {
+                if (clipEditorShown()) stepEditorTab (shift ? -1 : 1);
+                return true;
+            }
+            if (directionModifier != 0) return false;
+            if (renameOnward (shift)) return true;
+            return runMenuShortcut (key);
+        }
         if (code == juce::KeyPress::spaceKey && shift && ! cmd) { if (state.playing) session.stopPressed(); else report (session.continuePlayback()); refresh(); return true; }
         if (code == juce::KeyPress::spaceKey && ! cmd && ! key.getModifiers().isAltDown()) { togglePlay(); return true; }
         if (code == juce::KeyPress::homeKey) { session.returnToStart(); refresh(); return true; }
@@ -2479,6 +2518,8 @@ private:
         void mouseDown (const juce::MouseEvent& e) override
         {
             auto* c = e.originalComponent;
+            if (owner.secondOpen && (within (c, owner.launcher) || within (c, owner.viewport) || within (c, owner.ruler) || within (c, owner.arrangementMixer)))
+                owner.setWorkspaceFocus (within (c, owner.secondSurface));
             owner.valueClicked (c);
             if (c == &owner.launcher)
             {
@@ -2523,8 +2564,8 @@ private:
     }
     bool shownHere (const juce::Component* c) const
     {
-        for (; c != nullptr && c != this; c = c->getParentComponent()) if (! c->isVisible()) return false;
-        return c == this;
+        for (; c != nullptr && c != this && c != &secondSurface; c = c->getParentComponent()) if (! c->isVisible()) return false;
+        return c == this || (secondOpen && c == &secondSurface);
     }
     bool valueKey (const juce::KeyPress& key)
     {
@@ -2733,8 +2774,8 @@ private:
     juce::Rectangle<int> dividerBounds;
     static constexpr float automationMagnet = 6; // How near a grid line, in pixels, a breakpoint snaps to it.
     static constexpr int minimumArrangementHeight = 160; // What the Arrangement's mixer leaves the tracks, rulers and scroll bar.
-    static constexpr int categoryWidth = 98, trackWidth = 252, trackHeight = 72, rulerHeight = 60,
-                         deviceHeight = 268, statusHeight = 24;
+    static constexpr int categoryWidth = 100, trackWidth = 252, trackHeight = 72, rulerHeight = 60,
+                         deviceHeight = 198, statusHeight = 30;
     // found: a search result from the index; depth: how far inside the listed folder's open folders it is.
     // A browser file row; an unfolded project's track rows name the track (see openProjects).
     struct BrowserItem { juce::File file; bool directory = false, found = false; int depth = 0; juce::String trackId, trackName; bool group = false, midi = false; };
@@ -13697,15 +13738,17 @@ private:
                     sessionRecordButton { TransportButton::sessionRecord };
     AutomationButton automationArmButton { AutomationButton::arm }, reEnableButton { AutomationButton::reEnable };
     OverdubButton overdubButton;
-    juce::TextButton captureButton { "Capture" };
-    juce::TextButton punchInButton { "In" }, punchOutButton { "Out" };
-    juce::TextButton extButton { "EXT" };
-    juce::TextButton followButton { "Follow" }, tapButton { "TAP" }, loopButton { "Loop" }, clickButton { "Metro" }, clickSettingsButton { "..." }, audioButton { "Audio" }, addTrackButton { "+ Audio" }, addMidiButton { "+ MIDI" }, newMidiClipButton { "+ MIDI Clip" },
-                     sessionTab { "Session" }, arrangementTab { "Arrange" }, pianoTab { "Clip" }, importButton { "Import Audio" },
+    using BarIcon = ControlBarButton::Icon;
+    ControlBarButton browserToggle { "Show Browser", BarIcon::browser }, captureButton { "Capture MIDI", BarIcon::capture },
+                     punchInButton { "Punch-In", BarIcon::punchIn }, loopButton { "Arrangement Loop", BarIcon::loop },
+                     punchOutButton { "Punch-Out", BarIcon::punchOut }, followButton { "Follow", BarIcon::follow },
+                     clickButton { "Metronome", BarIcon::metronome }, clickSettingsButton { "Metronome settings", BarIcon::arrowDown },
+                     sessionTab { "Session", BarIcon::session }, arrangementTab { "Arrangement", BarIcon::arrangement };
+    juce::TextButton extButton { "EXT" }, tapButton { "Tap" }, audioButton { "Audio" }, addTrackButton { "+ Audio" },
+                     addMidiButton { "+ MIDI" }, newMidiClipButton { "+ MIDI Clip" }, pianoTab { "Clip" }, importButton { "Import Audio" },
                      filesButton { "Files" }, pluginsButton { "Plug-ins" }, folderButton { "Choose Folder..." }, upButton { "Up" }, previewButton { "Preview" },
                      zoomIn { "+" }, zoomOut { "-" }, fitButton { "Fit" }, browseBack { "<" }, browseForward { ">" };
     ValueField tempo, positionLabel, loopStartLabel, loopLengthLabel;
-    juce::Label projectLabel;
     // Where a number field's drag began: a tempo, a position or length in beats, the loop's length in
     // seconds, or a time signature.
     double fieldDragFrom = 0, fieldDragLength = 0;
@@ -13714,7 +13757,8 @@ private:
     NudgeButton nudgeDown { false }, nudgeUp { true };
     juce::ComboBox quantisation, globalScaleRoot, globalScaleMode;
     juce::TextButton globalScaleButton { juce::String::charToString (0x266f) };
-    juce::TextButton backToArrangement { "Back to Arrangement" }, followActionsButton { "FA" };
+    ControlBarButton backToArrangement { "Return to Arrangement", BarIcon::returnToArrangement };
+    juce::TextButton followActionsButton { "FA" };
     juce::Rectangle<int> meterBounds, cpuBounds;
     juce::TextEditor browserSearch;
     juce::ListBox browserList;
@@ -13842,7 +13886,7 @@ private:
     juce::ComboBox mapModeChooser;
     // The computer MIDI keyboard: M or the KEYS switch turns it on; then the note keys play the
     // Computer Keyboard input and are released when the key comes up.
-    juce::TextButton keysButton { "KEYS" };
+    ControlBarButton keysButton { "Computer MIDI Keyboard", BarIcon::keyboard };
     // View's Fold to Notes (F) and Fold to Scale (G), and Options' Scale Highlighting (K), for every
     // MIDI clip, as the reference's.
     bool foldToNotes = false, foldToScale = false, scaleHighlighting = false;
@@ -13959,7 +14003,7 @@ private:
     }
     // Key Map Mode: the overlay marks what can be mapped in orange; click a control, then press a key.
     bool keyMapMode = false;
-    juce::TextButton keyMapButton { "KEY" };
+    juce::TextButton keyMapButton { "Key" };
     bool mapping() const noexcept { return midiMapMode || keyMapMode; }
     void setKeyMapMode (bool on)
     {
@@ -14706,6 +14750,90 @@ private:
     }
     std::vector<DeviceRow> deviceItems;
     bool showPiano = false, showSession = false;
+
+    // Both native windows host the same editor components. The selection and audio engine
+    // therefore survive a swap, and each keyboard event goes through the same controller.
+    bool secondOpen = false, secondFocused = false, mainSessionWhenSplit = false;
+    class SecondSurface final : public juce::Component
+    {
+    public:
+        explicit SecondSurface (Impl& i) : owner (i) { setWantsKeyboardFocus (true); }
+        void resized() override { if (owner.secondOpen) owner.resized(); }
+        void paint (juce::Graphics& g) override { g.fillAll (background); }
+        bool keyPressed (const juce::KeyPress& key) override { return owner.handleKey (key); }
+        bool keyStateChanged (bool down) override { return owner.keyStateChanged (down); }
+    private:
+        Impl& owner;
+    } secondSurface { *this };
+
+    class SecondWindow final : public juce::DocumentWindow
+    {
+    public:
+        explicit SecondWindow (Impl& i) : DocumentWindow ("Halftrack - Second Window", panel, allButtons), owner (i)
+        {
+            setLookAndFeel (&owner.theme); setUsingNativeTitleBar (true); setResizable (true, false);
+            setResizeLimits (420, 240, 16000, 16000);
+            setContentNonOwned (&owner.secondSurface, false);
+            centreAroundComponent (&owner, juce::jmax (640, owner.getWidth() * 3 / 4), juce::jmax (420, owner.getHeight() * 3 / 4));
+        }
+        ~SecondWindow() override { clearContentComponent(); setLookAndFeel (nullptr); }
+        void closeButtonPressed() override { owner.setSecondWindow (false); }
+        void activeWindowStatusChanged() override
+        {
+            DocumentWindow::activeWindowStatusChanged();
+            if (owner.secondOpen) owner.setWorkspaceFocus (isActiveWindow());
+        }
+    private:
+        Impl& owner;
+    };
+    std::unique_ptr<SecondWindow> secondWindow;
+    bool mainShowsSession() const { return secondOpen ? mainSessionWhenSplit : showSession; }
+    bool arrangementDisplayed() const { return (secondOpen && mainSessionWhenSplit) || (! mainShowsSession() && ! (fullSizeClipView && showPiano && showDetail)); }
+
+    void setWorkspaceFocus (bool secondary)
+    {
+        if (! secondOpen) return;
+        secondFocused = secondary;
+        showSession = secondary != mainSessionWhenSplit;
+    }
+    void placeWorkspaces()
+    {
+        auto& arrangementHost = secondOpen && mainSessionWhenSplit ? static_cast<juce::Component&> (secondSurface) : *this;
+        auto& sessionHost = secondOpen && ! mainSessionWhenSplit ? static_cast<juce::Component&> (secondSurface) : *this;
+        for (auto* part : std::initializer_list<juce::Component*> { &viewport, &ruler, &timeRuler, &overview, &horizontalScroll, &gridReadout, &arrangementMixer })
+            if (part->getParentComponent() != &arrangementHost) arrangementHost.addChildComponent (*part);
+        if (launcher.getParentComponent() != &sessionHost) sessionHost.addChildComponent (launcher);
+        resized();
+    }
+    void setSecondWindow (bool open)
+    {
+        if (secondOpen == open) return;
+        if (open)
+        {
+            mainSessionWhenSplit = showSession;
+            if (! secondWindow) secondWindow = std::make_unique<SecondWindow> (*this);
+            secondSurface.addMouseListener (&headerFocusWatcher, true);
+        }
+        else
+        {
+            secondSurface.removeMouseListener (&headerFocusWatcher);
+            showSession = mainSessionWhenSplit;
+        }
+        secondOpen = open; secondFocused = false;
+        placeWorkspaces();
+        secondWindow->setVisible (open);
+        if (open) secondWindow->toFront (true);
+        menuItemsChanged();
+    }
+    void toggleWorkspace()
+    {
+        if (! secondOpen) { if (showSession) showArrangementView(); else showSessionView(); return; }
+        const bool secondary = secondFocused;
+        mainSessionWhenSplit = ! mainSessionWhenSplit;
+        placeWorkspaces();
+        setWorkspaceFocus (secondary);
+        if (showSession) launcher.grabKeyboardFocus(); else canvas.grabKeyboardFocus();
+    }
     juce::String selectedSceneId, selectedLauncherClipId;
     double viewStart = 0, pixelsPerSecond = 35, recordingStart = 0;
 
@@ -14756,6 +14884,7 @@ private:
     }
     void showSessionView()
     {
+        if (secondOpen) { mainSessionWhenSplit = true; setWorkspaceFocus (false); placeWorkspaces(); }
         showSession = true; showPiano = false;
         if (selectedTrack >= 0 && selectedSceneIndex() >= 0) selectLauncherSlot (selectedTrack, selectedSceneIndex());
         resized(); launcher.grabKeyboardFocus();
@@ -14763,6 +14892,7 @@ private:
     void closeClipView() { showPiano = false; resized(); }
     void showArrangementView()
     {
+        if (secondOpen) { mainSessionWhenSplit = false; setWorkspaceFocus (false); placeWorkspaces(); }
         showSession = false; showPiano = false; showScene = false; selectedLauncherClipId.clear(); resized();
     }
     void addSceneFromUI()
@@ -16945,7 +17075,7 @@ private:
     }
     bool canEditControlBarScale (const std::vector<const Session::ClipInfo*>& clips) const
     {
-        return ! session.isExporting() && std::all_of (clips.begin(), clips.end(), [] (const auto* clip) { return clip->isMidi; });
+        return ! session.isExporting() && std::all_of (clips.begin(), clips.end(), [] (const auto* clip) { return clip->isMidi || clip->isAudio; });
     }
     void syncControlBarScale()
     {
@@ -16999,7 +17129,7 @@ private:
         const auto previous = state;
         const auto selectedId = currentTrack() != nullptr ? currentTrack()->id : juce::String();
         state = session.snapshot(); editGrid = session.editGrid();
-        if (overview.isVisible() != (! showSession && state.arrangementOverview)) resized(); else if (overview.isVisible()) overview.sync();
+        if (overview.isVisible() != (arrangementDisplayed() && state.arrangementOverview)) resized(); else if (overview.isVisible()) overview.sync();
         session.setSelectedTracks (selectedTrackIds());
         std::erase_if (selectedSlots, [this] (const Session::SlotRef& ref)
         { return ! juce::isPositiveAndBelow (ref.track, (int) state.tracks.size()) || ! juce::isPositiveAndBelow (ref.scene, (int) state.scenes.size()); });
@@ -17042,6 +17172,8 @@ private:
         syncControlBarScale();
         {
             const bool overridden = std::any_of (state.tracks.begin(), state.tracks.end(), [] (const auto& track) { return track.launcherActive; });
+            backToArrangement.setVisible (showSession || secondOpen || overridden);
+            followActionsButton.setVisible (showSession || secondOpen);
             backToArrangement.setEnabled (overridden); backToArrangement.setToggleState (overridden, juce::dontSendNotification);
             followActionsButton.setToggleState (state.followActionsEnabled, juce::dontSendNotification);
             followActionsButton.setAlpha (state.followActionsInUse ? 1.0f : 0.45f);
@@ -17059,6 +17191,10 @@ private:
                                                     : "The tempo is automated; this is the tempo at the playhead. Edit it in Automation > Main > Song Tempo.");
         if (! meterLabel.isBeingEdited()) meterLabel.setText (juce::String (state.timeSignature.numerator) + " / " + juce::String (state.timeSignature.denominator), juce::dontSendNotification);
         meterLabel.setAutomated (meterLaneShown());
+        auto* audioDevice = session.audioDeviceManager().getCurrentAudioDevice();
+        const auto rate = audioDevice != nullptr ? audioDevice->getCurrentSampleRate() : session.audioDeviceManager().getAudioDeviceSetup().sampleRate;
+        const auto rateText = rate > 0 ? juce::String (rate / 1000.0, std::fmod (rate, 1000.0) == 0.0 ? 0 : 1) : juce::String();
+        audioButton.setButtonText (rateText.isEmpty() ? "Audio" : rateText + (audioButton.getWidth() < 40 ? "" : " kHz"));
         const auto beatPosition = beatsAt (juce::jmax (0.0, state.position));
         positionLabel.setEditable (false, state.countInBeatsRemaining <= 0, false);
         if (! positionLabel.isBeingEdited())
@@ -17067,7 +17203,11 @@ private:
                 : formatPosition (beatPosition), juce::dontSendNotification);
         if (! loopStartLabel.isBeingEdited()) loopStartLabel.setText (formatPosition (beatsAt (state.loopStart)), juce::dontSendNotification);
         if (! loopLengthLabel.isBeingEdited()) loopLengthLabel.setText (formatMusicalTime (beatsAt (state.loopEnd) - beatsAt (state.loopStart), false, barAt (beatsAt (state.loopStart)).meter), juce::dontSendNotification);
-        projectLabel.setText (state.name + (state.dirty ? "  *" : ""), juce::dontSendNotification);
+        if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
+        {
+            const auto title = state.name + (state.dirty ? " *" : "");
+            if (window->getName() != title) window->setName (title);
+        }
         if (state.tracks.size() != previous.tracks.size() || lanesHeight != canvas.getHeight() && lanesHeight > viewport.getHeight()) resized();
         for (int i = timeSelection.trackIds.size(); --i >= 0;) if (trackIndex (timeSelection.trackIds[i]) < 0) timeSelection.trackIds.remove (i);
         for (auto it = multiSelectedTracks.begin(); it != multiSelectedTracks.end();)
@@ -17083,7 +17223,7 @@ private:
             if (chooses) mapModeChooser.setSelectedId ((int) learned->mode + 1, juce::dontSendNotification);
         }
         launcher.sync();
-        if (arrangementMixerLaidOut != (! showSession && state.arrangementMixerSections.shown ? arrangementMixer.preferredHeight() : -1)) resized();
+        if (arrangementMixerLaidOut != (arrangementDisplayed() && state.arrangementMixerSections.shown ? arrangementMixer.preferredHeight() : -1)) resized();
         arrangementMixer.sync();
         mixerViewButton.setToggleState (shownMixer().shown, juce::dontSendNotification);
         pianoRoll.sync();
@@ -17390,7 +17530,7 @@ private:
     {
         if (! followPlayhead || followPause != FollowPause::none || ! state.playing) return;
         if (showPiano) { pianoRoll.followPlayhead(); return; }
-        if (showSession) return;
+        if (showSession && ! secondOpen) return;
         const auto visible = canvas.timelineWidth() / pixelsPerSecond;
         const auto next = session.preferences().scrollFollow ? scrolledViewStart (state.position, visible) : followedViewStart (state.position, viewStart, visible);
         if (next != viewStart) { viewStart = next; updateScroll(); canvas.repaint(); ruler.repaint(); }
@@ -17460,7 +17600,7 @@ private:
                     menuArrangementInOut, menuArrangementVolume, menuArrangementTrackOptions, menuArrangementReturns, menuArrangementOverdub,
                     menuAddFolder, menuRemoveUnavailableProjects, menuClearRecentProjects, menuShowBackups, menuRevealBackups, menuSnapAutomation, menuSaveTemplate,
                     menuQuantizeSettings, menuStartWithTap, menuDelayCompensation, menuFullHeightBrowser, menuFullSizeClip, menuContentEditor, menuEnvelopeEditor, menuExpressionEditor,
-                    menuCollectAndSave, menuReturnPlayPosition, menuFitNoteRange,
+                    menuCollectAndSave, menuReturnPlayPosition, menuFitNoteRange, menuSecondWindow, menuCloseWindow,
                     menuLastCommand, // New commands go before this.
                     menuSlice = 400, // Plus Session::SliceBy.
                     menuConvert = 407, // Plus Session::ConvertKind.
@@ -17514,6 +17654,7 @@ private:
             { menuFullscreen, key (KeyPress::F11Key) },
            #endif
             { 93, key ('1', cmd) }, { 94, key ('2', cmd) }, { 95, key ('3', cmd) }, { 96, key ('4', cmd) }, { 97, key ('5', cmd) }, { 13, key ('e', cmd | shift | alt) },
+            { menuSecondWindow, key ('w', cmd | shift) }, { menuCloseWindow, key ('w', cmd) },
             { menuFitNoteRange, key ('j', cmd | alt) }, { menuFullSizeClip, key ('e', cmd | alt) }, { menuContentEditor, key ('1', alt | shift) }, { menuEnvelopeEditor, key ('2', alt | shift) },
             { menuExpressionEditor, key ('3', alt | shift) } };
         for (const auto& [id, press] : shortcuts)
@@ -18301,6 +18442,7 @@ private:
                                        std::any_of (projects.begin(), projects.end(), [] (const juce::String& path) { return ! juce::File (path).existsAsFile(); })));
             recent.addItem (menuEntry (menuClearRecentProjects, "Clear List"));
             popup.addSubMenu ("Open Recent Project", recent, ! menusBlocked());
+            add (menuCloseWindow, "Close Window", secondOpen && secondFocused);
             popup.addSeparator();
             add (15, "Install Pack...", packsFolder() != juce::File()); add (menuAddFolder, "Add Folder to Browser...");
             popup.addSeparator();
@@ -18466,7 +18608,8 @@ private:
         else if (menuName == "View")
         {
             const auto* window = mainWindow();
-            add (menuFullscreen, "Fullscreen", window != nullptr, window != nullptr && window->isFullScreen());
+            add (menuFullscreen, "Full Screen", window != nullptr, window != nullptr && window->isFullScreen());
+            add (menuSecondWindow, "Second Window", true, secondOpen);
             juce::PopupMenu zoomMenu;
             const auto zoomPercent = session.preferences().zoomPercent;
             zoomMenu.addItem (menuEntry (menuZoomIn, "Zoom In", zoomPercent < 200)); zoomMenu.addItem (menuEntry (menuZoomOut, "Zoom Out", zoomPercent > 50));
@@ -18477,16 +18620,19 @@ private:
             popup.addSeparator();
             add (menuToggleView, "Toggle Arrangement/Session View");
             popup.addSeparator();
-            add (menuClipView, "Clip View", canShowClipView(), showPiano); add (menuDeviceView, "Device View", true, ! showPiano);
+            add (menuClipView, "Clip View", canShowClipView(), clipViewOpen()); add (menuDeviceView, "Device View", true, deviceViewOpen());
             add (menuToggleDetail, "Toggle Clip/Device View", canShowClipView());
-            add (menuFullSizeClip, "Full-Size Clip View", canShowClipView(), fullSizeClipView && showPiano && showDetail);
-            add (menuDetailView, showDetail ? "Hide Detail View" : "Show Detail View");
+            add (menuFullSizeClip, "Expand Clip View", canShowClipView(), fullSizeClipView && showPiano && showDetail);
+            const char* detailName = showPiano ? (stackDevices ? "Clip and Device Views" : "Clip View") : "Device View";
+            add (menuDetailView, juce::String (showDetail ? "Hide " : "Restore ") + detailName);
             popup.addSeparator();
             // The clip view editor's tabs, as the reference's View menu switches them.
-            const bool audioShown = selectedAudioClip() != nullptr;
-            add (menuContentEditor, audioShown ? "Sample" : "Notes", clipEditorShown(), clipEditorShown() && shownEditorTab() == EditorTab::content);
-            add (menuEnvelopeEditor, "Envelopes", clipEditorShown(), clipEditorShown() && shownEditorTab() == EditorTab::envelopes);
-            add (menuExpressionEditor, "MPE", clipEditorShown() && ! audioShown, clipEditorShown() && shownEditorTab() == EditorTab::expression);
+            const auto* clip = shownClip();
+            const bool midi = clip != nullptr && clip->isMidi;
+            const auto contentName = clip == nullptr ? "Content Editor" : midi ? "MIDI Note Editor" : "Sample Editor";
+            add (menuContentEditor, contentName, clip != nullptr, clip != nullptr && shownEditorTab() == EditorTab::content);
+            add (menuEnvelopeEditor, "Envelope Editor", clip != nullptr, clip != nullptr && shownEditorTab() == EditorTab::envelopes);
+            add (menuExpressionEditor, "Expression Editor", midi, midi && shownEditorTab() == EditorTab::expression);
             popup.addSeparator();
             add (menuBrowser, "Browser", ! mapping(), showBrowser || mapping()); add (menuGroovePool, "Groove Pool", true, groovePool != nullptr && groovePool->isShowing());
             add (menuFullHeightBrowser, "Full Height Browser", true, session.preferences().fullHeightBrowser);
@@ -18614,14 +18760,14 @@ private:
             case menuSaveTemplate: saveTemplateDialog(); return;
             case menuDelayCompensation: session.setDelayCompensation (! session.delayCompensation()); refresh(); return;
             case menuContentEditor: case menuEnvelopeEditor: case menuExpressionEditor:
-                if (! clipEditorShown()) return;
+                if (shownClip() == nullptr) return;
                 setEditorTab (id == menuContentEditor ? EditorTab::content : id == menuEnvelopeEditor ? EditorTab::envelopes : EditorTab::expression);
                 return;
             case menuFullSizeClip:
-                // The clip view takes the whole height, as the reference's Toggle Full-Size Clip View does; it shows first if it was hidden.
+                // The clip view takes the whole height, as the reference's Toggle Expand Clip View does; it shows first if it was hidden.
                 if (! canShowClipView()) return;
                 if (showPiano && showDetail) fullSizeClipView = ! fullSizeClipView;
-                else { fullSizeClipView = true; showDetail = true; showClipView (true); }
+                else { fullSizeClipView = true; setDetailViews (true, false); }
                 resized(); repaint(); return;
             case menuFullHeightBrowser:
             {
@@ -18750,15 +18896,28 @@ private:
                 if (id == menuMetronome) settings.enabled = ! settings.enabled; else settings.recordingOnly = ! settings.recordingOnly;
                 report (session.setMetronome (settings)); break;
             }
+            case menuSecondWindow: setSecondWindow (! secondOpen); return;
+            case menuCloseWindow: if (secondOpen && secondFocused) setSecondWindow (false); return;
             case menuFullscreen: if (auto* window = mainWindow()) window->setFullScreen (! window->isFullScreen()); return;
             case menuZoomIn: setZoomPercent (session.preferences().zoomPercent + 25); return;
             case menuZoomOut: setZoomPercent (session.preferences().zoomPercent - 25); return;
             case menuZoomReset: setZoomPercent (100); return;
-            case menuToggleView: if (showSession) showArrangementView(); else showSessionView(); break;
-            case menuClipView: showDetail = true; showClipView (! showPiano); resized(); break;
-            case menuDeviceView: showDetail = true; showClipView (false); resized(); break;
+            case menuToggleView: toggleWorkspace(); break;
+            case menuClipView: toggleDetailView (true); break;
+            case menuDeviceView: toggleDetailView (false); break;
             case menuDetailView: showDetail = ! showDetail; resized(); break;
-            case menuToggleDetail: showClipView (! showPiano); break;
+            case menuToggleDetail:
+                if (clipViewOpen() && deviceViewOpen())
+                {
+                    if (deviceChain.hasKeyboardFocus (true))
+                    {
+                        if (selectedAudioClip() != nullptr) audioClipView.grabKeyboardFocus();
+                        else pianoRoll.grabKeyboardFocus();
+                    }
+                    else deviceChain.grabKeyboardFocus();
+                }
+                else setDetailViews (! showPiano, showPiano);
+                break;
             case menuBrowser: showBrowser = ! showBrowser; resized(); break;
             case menuPluginWindows: session.setPluginEditorsShown (! session.pluginEditorsShown()); return;
             case menuSoloSwitches: case menuCueSwitches: report (session.setCueMode (id == menuCueSwitches)); break;
@@ -21807,6 +21966,39 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         if (! condition) throw std::runtime_error (message.toStdString());
         std::cout << "PASS UI " << message << std::endl;
     };
+    {
+        const auto originalSize = getLocalBounds();
+        const bool browserWas = showBrowser;
+        showBrowser = true;
+        struct ControlPositions { int width, follow, play, punch, draw; };
+        for (const auto pos : { ControlPositions { 1100, 438, 551, 728, 819 }, { 1200, 438, 551, 728, 919 },
+                                { 1240, 438, 551, 806, 959 }, { 1280, 438, 557, 818, 999 },
+                                { 1320, 454, 573, 839, 1003 }, { 1360, 470, 593, 871, 1043 }, { 1440, 474, 597, 875, 1123 },
+                                { 1600, 554, 677, 955, 1283 }, { 1710, 609, 732, 1010, 1393 } })
+        {
+            setSize (pos.width, 872); resized();
+            const int y = toolbarBounds.getY();
+            check (tapButton.getBounds() == juce::Rectangle<int> (53, y, 28, 19)
+                   && tempo.getBounds() == juce::Rectangle<int> (81, y, 44, 19)
+                   && followButton.getBounds() == juce::Rectangle<int> (pos.follow, y, 23, 19)
+                   && playButton.getBounds() == juce::Rectangle<int> (pos.play, y, 19, 19)
+                   && stopButton.getX() == pos.play + 23 && recordButton.getX() == pos.play + 46
+                   && punchInButton.getX() == pos.punch && drawButton.getX() == pos.draw,
+                   "measured control-bar positions at width " + juce::String (pos.width));
+            check (browseBack.getBounds() == juce::Rectangle<int> (9, y + 33, 19, 21)
+                   && browseForward.getX() == 29 && browserSearch.getX() == 50
+                   && browserSidebar.getWidth() == 100 && browserBounds.getWidth() == 301,
+                   "measured browser header and sidebar keep their positions across resize");
+        }
+        check (globalScaleButton.isVisible() && globalScaleMode.getRight() < followButton.getX(),
+               "the scale controls remain available before transport");
+        browserToggle.onClick();
+        check (! showBrowser && ! browserSearch.isVisible(), "control-bar browser switch hides the browser");
+        browserToggle.onClick();
+        check (showBrowser && browserSearch.isVisible(), "second click restores the browser");
+        showBrowser = browserWas;
+        setSize (originalSize.getWidth(), originalSize.getHeight()); resized();
+    }
     // Drive the same entry points used by the native menu and mouse dispatch.
     // User-facing note/synth edits use production handlers. The bounded fixture
     // at the end also establishes a facade-valid length below the mouse minimum.
@@ -26872,6 +27064,46 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         // The menu bar, after the reference's: its menus and items in its order, every item there while it
         // is greyed, the reference's shortcuts on them and working from the keys, and Edit's commands
         // acting on the area last clicked.
+        {
+            check (session.newProject().wasOk() && session.addMidiTrack ("Window MIDI").wasOk(), "prepare the dual-window edit");
+            resetView(); showArrangementView();
+            const auto track = (int) state.tracks.size() - 1;
+            if (state.scenes.empty()) { report (session.addScene()); refresh(); }
+            selectTrack (track);
+            const auto history = session.undoSteps();
+            const auto toggle = juce::KeyPress ('W', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
+            check (handleKey (toggle) && secondOpen && secondWindow->isVisible()
+                       && launcher.getParentComponent() == &secondSurface && viewport.getParentComponent() == this
+                       && browserList.getParentComponent() == this && session.undoSteps() == history,
+                   "Second Window places the existing Session grid opposite the Arrangement and leaves the project's history alone");
+            const auto originalWidth = secondSurface.getWidth();
+            secondWindow->setSize (secondWindow->getWidth() + 43, secondWindow->getHeight());
+            check (launcher.getWidth() == secondSurface.getWidth() && launcher.getWidth() != originalWidth,
+                   "resizing the secondary window resizes its actual editor");
+            setWorkspaceFocus (true); selectLauncherSlot (track, 0); menuItemSelected (34, 0); refresh();
+            check (state.tracks[(size_t) track].slots[0].hasClip && state.tracks[(size_t) track].clips.empty(),
+                   "Insert MIDI Clip from the secondary Session editor creates a slot clip in the shared project");
+            closeClipView();
+            const auto clip = state.tracks[(size_t) track].slots[0].clip.id;
+            check (secondSurface.keyPressed (juce::KeyPress (juce::KeyPress::tabKey)) && viewport.getParentComponent() == &secondSurface
+                       && launcher.getParentComponent() == this && ruler.getParentComponent() == &secondSurface
+                       && launcher.isVisible() && viewport.isVisible(),
+                   "Tab from the secondary window swaps the two real editors");
+            menuItemSelected (20, 0); refresh();
+            check (! state.tracks[(size_t) track].slots[0].hasClip, "Undo from the Arrangement reverses the Session edit in the other window");
+            menuItemSelected (21, 0); refresh();
+            check (state.tracks[(size_t) track].slots[0].clip.id == clip, "Redo restores the same clip to the visible grid");
+            setWorkspaceFocus (false); menuItemSelected (menuCloseWindow, 0);
+            check (secondOpen, "Close Window leaves the project open when the main window has focus");
+            setWorkspaceFocus (true); menuItemSelected (menuCloseWindow, 0);
+            check (! secondOpen && ! secondWindow->isVisible() && viewport.getParentComponent() == this && launcher.isVisible()
+                       && ! viewport.isVisible() && state.tracks[(size_t) track].slots[0].clip.id == clip,
+                   "Close Window returns the alternate editor and preserves the active project");
+            menuItemSelected (menuSecondWindow, 0);
+            check (secondOpen && viewport.getParentComponent() == &secondSurface, "opening from Session places the Arrangement in the other window");
+            secondWindow->closeButtonPressed();
+            check (! secondOpen && viewport.getParentComponent() == this, "the native close button returns the editor to the main window");
+        }
         check (session.newProject().wasOk() && session.addMidiTrack ("Menu MIDI").wasOk(), "a fresh project for the menu bar"); resetView(); showArrangementView();
         if (session.isComputerKeyboardEnabled()) setComputerKeyboard (false);
         clickedArea = Area::arrangement; headerFocus = false; timeSelection = {}; selectedClipIds.clear(); refresh();
@@ -26896,7 +27128,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
        #endif
         const auto expect = [&] (const juce::String& name, const juce::StringArray& wanted)
         { const auto shown = texts (name); check (shown == wanted, name + " holds the reference's items in its order (" + shown.joinIntoString (" | ") + ")"); };
-        expect ("File", { "New Project", "Open Project...", "Open Recent Project >", "-", "Install Pack...", "Add Folder to Browser...", "-", "Locate Missing Media...", "Backups >", "-", "Save Project", "Save Project As...", "Save a Copy...", "Collect All and Save", "Save as Template...", "Save as Default Set",
+        expect ("File", { "New Project", "Open Project...", "Open Recent Project >", "Close Window", "-", "Install Pack...", "Add Folder to Browser...", "-", "Locate Missing Media...", "Backups >", "-", "Save Project", "Save Project As...", "Save a Copy...", "Collect All and Save", "Save as Template...", "Save as Default Set",
                           "-", "Export Audio...", "Export MIDI Clip..." });
         const juce::String loop = state.looping ? "Deactivate Loop" : "Activate Loop";
         const auto history = [this]
@@ -26928,7 +27160,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             session.stop(); refresh();
         }
         const juce::String folds = std::any_of (state.tracks.begin(), state.tracks.end(), [] (const auto& t) { return ! t.folded; }) ? "Fold All Tracks" : "Unfold All Tracks";
-        juce::StringArray view { "Fullscreen", "Zoom >", "-", "Info", "Undo History", "-", "Toggle Arrangement/Session View", "-", "Clip View", "Device View", "Toggle Clip/Device View", "Full-Size Clip View", "Hide Detail View", "-", "Notes", "Envelopes", "MPE", "-",
+        juce::StringArray view { "Full Screen", "Second Window", "Zoom >", "-", "Info", "Undo History", "-", "Toggle Arrangement/Session View", "-", "Clip View", "Device View", "Toggle Clip/Device View", "Expand Clip View", "Hide Device View", "-", "Content Editor", "Envelope Editor", "Expression Editor", "-",
                                  "Browser", "Groove Pool", "Full Height Browser", "-", "Search in Browser", "Show Similar Files", "-", "Plug-In Windows" };
        #if JUCE_MAC
         view.add ("Video Window");
@@ -27242,10 +27474,37 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             menuItemSelected (menuFocusClip, 5);
             check (showPiano && editArea() == EditArea::notes, "Focus Clip View shows the clip's notes, where Edit's commands then act");
             {
-                // Toggle Full-Size Clip View, Cmd/Ctrl+Option+E, as the reference's: the clip view takes the whole height.
+                // Toggle Expand Clip View, Cmd/Ctrl+Option+E, as the reference's: the clip view takes the whole height.
+                const auto command = [&] (int code) { return handleKey (juce::KeyPress (code, juce::ModifierKeys (cmd | alt), 0)); };
+                const auto panels = [&] (bool clip, bool devices, const char* action)
+                {
+                    return clipViewOpen() == clip && deviceViewOpen() == devices
+                           && entry ("View", menuClipView)->isTicked == clip && entry ("View", menuDeviceView)->isTicked == devices
+                           && entry ("View", menuDetailView)->text == action;
+                };
+                check (entry ("View", menuContentEditor)->text == "MIDI Note Editor" && command ('4') && panels (true, true, "Hide Clip and Device Views"),
+                       "the Device View shortcut opens it under the MIDI clip and both menu items are checked");
+                check (command ('L') && panels (false, false, "Restore Clip and Device Views")
+                           && command ('L') && panels (true, true, "Hide Clip and Device Views"),
+                       "the hide and restore shortcut remembers both panels");
+                check (handleKey (juce::KeyPress (juce::KeyPress::tabKey, shift, 0)) && panels (true, true, "Hide Clip and Device Views"),
+                       "Shift+Tab keeps both views visible when stacked");
+                check (command ('3') && panels (false, true, "Hide Device View") && command ('4') && panels (false, false, "Restore Device View"),
+                       "the individual view shortcuts close their own panels independently");
+                check (handleKey (juce::KeyPress ('3', juce::ModifierKeys (alt | shift), 0))
+                           && entry ("View", menuExpressionEditor)->isTicked && panels (false, false, "Restore Device View"),
+                       "the hidden MIDI clip can switch to Expression Editor without opening a panel");
+                check (command ('E') && fullSizeClipView && panels (true, false, "Hide Clip View") && shownEditorTab() == EditorTab::expression,
+                       "Expand Clip View from hidden opens only the clip and restores its selected editor");
+                check (command ('E') && ! fullSizeClipView && handleKey (juce::KeyPress ('1', juce::ModifierKeys (alt | shift), 0)) && panels (true, false, "Hide Clip View"),
+                       "collapsing the clip and choosing MIDI Note Editor leaves the clip view open");
+                const auto originalTab = shownEditorTab();
+                const auto tabWith = [&] (int modifiers) { return handleKey (juce::KeyPress (juce::KeyPress::tabKey, juce::ModifierKeys (modifiers), 0)); };
+                check (! tabWith (cmd | alt) && ! tabWith (cmd | alt | shift) && shownEditorTab() == originalTab && showPiano && ! showSession,
+                       "extra modifiers on Tab leave the working view and clip editor alone");
                 const auto editorHigh = pianoRoll.getHeight();
                 check (entry ("View", menuFullSizeClip)->isEnabled && ! entry ("View", menuFullSizeClip)->isTicked
-                           && shortcut ("View", menuFullSizeClip, juce::KeyPress ('e', juce::ModifierKeys (cmd | alt), 0)), "View offers Full-Size Clip View on Cmd/Ctrl+Option+E");
+                           && shortcut ("View", menuFullSizeClip, juce::KeyPress ('e', juce::ModifierKeys (cmd | alt), 0)), "View offers Expand Clip View on Cmd/Ctrl+Option+E");
                 check (handleKey (juce::KeyPress ('E', juce::ModifierKeys (cmd | alt), 0)) && fullSizeClipView && entry ("View", menuFullSizeClip)->isTicked
                            && pianoRoll.getHeight() > editorHigh && ! viewport.isVisible() && ! launcher.isVisible() && pianoRoll.getY() < toolbarBounds.getBottom() + 40,
                        "it gives the clip view the whole height, hiding the Arrangement");
@@ -27462,8 +27721,8 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         check (! showBrowser && ! browserSearch.isVisible() && ! entry ("View", menuBrowser)->isTicked, "View's Browser hides the browser");
         menuItemSelected (menuSearch, 4);
         check (showBrowser && browserSearch.isVisible(), "Search in Browser shows it again");
-        check (handleKey (juce::KeyPress ('l', juce::ModifierKeys (cmd | alt), 0)) && ! showDetail && ! deviceChain.isVisible() && entry ("View", menuDetailView)->text == "Show Detail View",
-               "Option+Cmd+L hides the detail view, and View then offers Show Detail View");
+        check (handleKey (juce::KeyPress ('l', juce::ModifierKeys (cmd | alt), 0)) && ! showDetail && ! deviceChain.isVisible() && entry ("View", menuDetailView)->text == "Restore Device View",
+               "Option+Cmd+L hides the device view and offers Restore Device View");
         const bool looping = state.looping;
         check (handleKey (juce::KeyPress ('l', juce::ModifierKeys (cmd | alt), 0)) && showDetail && deviceChain.isVisible() && state.looping == looping,
                "and shows it again, leaving the loop alone");
@@ -27772,7 +28031,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             return juce::PopupMenu::Item();
         };
         check (audioClipView.isVisible() && chooser != nullptr && ! chooser->isVisible() && envelopesButton != nullptr && audioClipView.shownTab() == EditorTab::content
-                   && viewEntry (menuContentEditor).text == "Sample" && viewEntry (menuContentEditor).isTicked && ! viewEntry (menuExpressionEditor).isEnabled,
+                   && viewEntry (menuContentEditor).text == "Sample Editor" && viewEntry (menuContentEditor).isTicked && ! viewEntry (menuExpressionEditor).isEnabled,
                "an audio clip's editor shows its Sample tab at first, without envelopes, and has no MPE tab");
         {
             auto* audioTitle = findNamed (audioClipView, "Clip title bar");
@@ -31308,8 +31567,9 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
     check (! state.automationArm && ! automationArmButton.getToggleState(), "Automation Arm starts off");
     automationArmButton.onClick(); refresh(); check (state.automationArm && automationArmButton.getToggleState(), "the Automation Arm button arms automation recording");
     automationArmButton.onClick(); refresh(); check (! state.automationArm, "and disarms it");
-    check (! state.punchIn && ! state.punchOut && punchInButton.getX() < loopStartLabel.getX() && punchOutButton.getX() > loopLengthLabel.getX(),
-           "Punch-In and Punch-Out flank the loop fields, both off");
+    check (! state.punchIn && ! state.punchOut && loopStartLabel.getRight() <= punchInButton.getX() && punchInButton.getRight() == loopButton.getX()
+           && loopButton.getRight() == punchOutButton.getX() && punchOutButton.getRight() <= loopLengthLabel.getX(),
+           "Punch-In and Punch-Out flank the loop switch between the two fields, both off");
     punchInButton.onClick(); punchOutButton.onClick(); refresh();
     check (state.punchIn && state.punchOut && punchInButton.getToggleState() && punchOutButton.getToggleState(), "the punch buttons switch punching on");
     punchInButton.onClick(); punchOutButton.onClick(); refresh();

@@ -274,6 +274,24 @@ int runAudioClipTests(const juce::File& artifacts)
         for(int n=0;n<48000;++n)for(int c=0;c<2;++c)source.setSample(c,n,(float)((n*(37+c*12))%193-96)/1024);
         {juce::WavAudioFormat wav;std::unique_ptr<juce::OutputStream>stream(file.createOutputStream());auto writer=wav.createWriterFor(stream,juce::AudioFormatWriterOptions().withSampleRate(48000).withNumChannels(2).withBitsPerSample(24));check(writer&&writer->writeFromAudioSampleBuffer(source,0,48000),"write original signal");}
         juce::MemoryBlock originalBytes;check(file.loadFileAsData(originalBytes),"read original source bytes");source=read(file);
+        {
+            Session scales (false);
+            const Session::ScaleSettings chosen { true, 2, 1 }, edited { true, 9, 0 };
+            scales.setCurrentScale (chosen);
+            ok (scales.importAudio (file, 0), "import an Arrangement clip in the current scale");
+            ok (scales.importAudioToSlot (file, 0, 0), "import a Session clip in the current scale");
+            const auto track = scales.snapshot().tracks[0];
+            check (track.clips[0].scale == chosen && track.slots[0].clip.scale == chosen, "both audio clips inherit the scale");
+            ok (scales.setClipScale (track.slots[0].clip.id, edited), "edit the Session audio clip scale");
+            scales.undo();
+            check (scales.snapshot().tracks[0].slots[0].clip.scale == chosen, "undo restores the audio clip scale");
+            scales.redo();
+            const auto saved = root.getChildFile ("Audio scales.halftrack");
+            ok (scales.saveProject (saved), "save both audio scales"); ok (scales.loadProject (saved), "reopen both audio scales");
+            const auto restored = scales.snapshot().tracks[0];
+            check (restored.clips[0].scale == chosen && restored.slots[0].clip.scale == edited,
+                   "audio scale metadata round-trips independently of the project default");
+        }
         reversalTests(root,file,source);
         cancelledRenderTests(root);
         Session s(false);ok(s.importAudio(file,0),"import immutable source");const auto id=s.snapshot().tracks[0].clips[0].id;

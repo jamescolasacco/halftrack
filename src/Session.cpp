@@ -1926,7 +1926,7 @@ Result validateClipScales (const juce::ValueTree& state)
     if (state.hasProperty (scaleEnabledProperty) || state.hasProperty (scaleRootProperty) || state.hasProperty (scaleModeProperty))
     {
         const auto whole = [] (const juce::var& v, double low, double high) { return finiteProperty (v, low, high) && static_cast<double> (v) == std::floor (static_cast<double> (v)); };
-        if (! state.hasType (te::IDs::MIDICLIP) || ! whole (state.getProperty (scaleEnabledProperty, 0), 0, 1)
+        if ((! state.hasType (te::IDs::MIDICLIP) && ! state.hasType (te::IDs::AUDIOCLIP)) || ! whole (state.getProperty (scaleEnabledProperty, 0), 0, 1)
             || ! whole (state.getProperty (scaleRootProperty, 0), 0, 11) || ! whole (state.getProperty (scaleModeProperty, 0), 0, Session::scaleModeCount - 1))
             return Result::fail ("The project contains an invalid clip scale.");
     }
@@ -2285,6 +2285,7 @@ Session::ClipInfo describeLaneClip (const juce::ValueTree& state, te::Edit& edit
     const auto beats = edit.tempoSequence.toBeats (te::TimeRange (te::TimePosition::fromSeconds (result.start), te::TimeDuration::fromSeconds (result.length)));
     result.startBeat = beats.getStart().inBeats(); result.lengthBeats = beats.getLength().inBeats();
     result.active = ! static_cast<bool> (state.getProperty (te::IDs::mute, false));
+    result.scale = clipScale (state);
     if (state.hasType (te::IDs::AUDIOCLIP))
     {
         result.isAudio = true;
@@ -4464,7 +4465,7 @@ struct Session::Impl
     }
     void scaleNewClip (te::Clip& clip)
     {
-        if (dynamic_cast<te::MidiClip*> (&clip) == nullptr || currentScale == Session::ScaleSettings {}) return;
+        if (currentScale == Session::ScaleSettings {}) return;
         auto* undo = &edit->getUndoManager();
         clip.state.setProperty (scaleEnabledProperty, currentScale.enabled ? 1 : 0, undo);
         clip.state.setProperty (scaleRootProperty, currentScale.root, undo);
@@ -10250,7 +10251,7 @@ Result Session::importMidiFileToTrack (const String& trackId, const String& lane
     auto clip = track->insertMIDIClip (file.getFileNameWithoutExtension().substring (0, 96), time, nullptr);
     if (! clip) return Result::fail ("Could not create the MIDI clip.");
     clip->setSyncType (te::Clip::syncBarsBeats);
-    impl->colourNewClip (*clip);
+    impl->colourNewClip (*clip); impl->scaleNewClip (*clip);
     auto* undo = &impl->edit->getUndoManager();
     clip->getSequence().copyFrom (merged, undo);
     clipId = clip->itemID.toString();
@@ -10554,7 +10555,7 @@ Result Session::importAudioToTakeLane (const String& laneId, const File& source,
     clip->setFadeIn (te::TimeDuration::fromSeconds (0)); clip->setFadeOut (te::TimeDuration::fromSeconds (0));
     auto* undo = &impl->edit->getUndoManager();
     giveDefaultFades (*clip, undo);
-    impl->colourNewClip (*clip);
+    impl->colourNewClip (*clip); impl->scaleNewClip (*clip);
     const auto state = clip->state.createCopy();
     clip->removeFromParent();
     lane.appendChild (state, undo);
@@ -11154,7 +11155,7 @@ Result Session::importAudioToSlot (const File& source, int trackIndex, int scene
     clip->setFadeIn (te::TimeDuration::fromSeconds (0)); clip->setFadeOut (te::TimeDuration::fromSeconds (0));
     giveDefaultFades (*clip, &impl->edit->getUndoManager()); // Kept for when it reaches the Arrangement.
     impl->applyLaunchDefaults (*clip);
-    impl->colourNewClip (*clip);
+    impl->colourNewClip (*clip); impl->scaleNewClip (*clip);
     // Session clips always follow the tempo, in the preferred warp mode.
     if (impl->prefs.defaultWarpMode != WarpMode::stretch)
     {
@@ -11185,7 +11186,7 @@ Result Session::importMidiFileToSlot (const File& file, int trackIndex, int scen
     clip->setSyncType (te::Clip::syncBarsBeats); clip->setLoopRangeBeats (beats);
     clip->getSequence().copyFrom (merged, &impl->edit->getUndoManager());
     impl->applyLaunchDefaults (*clip);
-    impl->colourNewClip (*clip);
+    impl->colourNewClip (*clip); impl->scaleNewClip (*clip);
     clipId = clip->itemID.toString();
     impl->changed(); return Result::ok();
 }
@@ -12613,7 +12614,9 @@ void Session::setCurrentScale (const ScaleSettings& scale)
 Result Session::setClipScale (const String& clipId, const ScaleSettings& scale)
 {
     if (impl->exporting) return Result::fail ("Finish or cancel the current export first.");
-    auto* clip = impl->midiClip (clipId); if (! clip) return Result::fail ("MIDI clip not found.");
+    auto* clip = impl->anyClip (clipId);
+    if (clip == nullptr || (! clip->state.hasType (te::IDs::AUDIOCLIP) && ! clip->state.hasType (te::IDs::MIDICLIP)))
+        return Result::fail ("Audio or MIDI clip not found.");
     if (scale.root < 0 || scale.root > 11 || scale.mode < 0 || scale.mode >= scaleModeCount) return Result::fail ("Choose a root from C to B and a listed scale.");
     if (clipScale (clip->state) == scale) return Result::ok();
     impl->transaction ("Clip scale");
@@ -13903,7 +13906,7 @@ Result Session::importAudio (const File& source, int index, double start)
     clip->setAutoTempo (false); clip->setAutoPitch (false);
     clip->setFadeIn (te::TimeDuration::fromSeconds (0)); clip->setFadeOut (te::TimeDuration::fromSeconds (0));
     giveDefaultFades (*clip, &impl->edit->getUndoManager());
-    impl->colourNewClip (*clip);
+    impl->colourNewClip (*clip); impl->scaleNewClip (*clip);
     // Auto-Warp Long Samples: a long sample is taken for a song. Its tempo and first beat come from
     // its content: the clip starts on the first beat, with a warp marker there. A sound with no
     // steady beat to find takes the tempo of whole bars.
@@ -17579,7 +17582,11 @@ void Session::finishRecording (bool stopTransport)
                     std::stable_sort (recorded.begin(), recorded.end(), [&] (te::Clip* a, te::Clip* b) { return rank (a) < rank (b); });
                 }
                 for (auto* clip : recorded) giveDefaultFades (*clip, &impl->edit->getUndoManager()); // As new clips are.
-                for (auto* clip : recorded) impl->colourNewClip (*clip, true);
+                for (auto* clip : recorded)
+                {
+                    impl->colourNewClip (*clip, true);
+                    if (! clip->state.hasProperty (scaleEnabledProperty)) impl->scaleNewClip (*clip);
+                }
                 for (auto* clip : recorded) impl->keepTake (*track, *clip);
                 // In order, so the last pass is left on top in the main lane, as the reference copies it there.
                 auto earlier = impl->clipsBeforeRecording;

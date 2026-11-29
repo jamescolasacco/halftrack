@@ -6,6 +6,8 @@ One C++20 JUCE application runs on macOS, Windows, and Linux. Tracktion owns edi
 
 `MainComponent` consumes the message-thread-only `Session` facade. Snapshots are value copies for the UI. Position and audio-clip duration use seconds; MIDI note times use beats as specified below. IDs are persisted strings; array indexes are short-lived lookup conveniences, not persistent identity.
 
+The View menu, its keyboard shortcuts and the two detail-view selector arrows share the clip and device visibility state. Each panel opens independently. The hide/restore command remembers both panels, and a selected clip keeps its active editor while hidden. [Measured View commands](research/clip-view-contract.md#installed-mac-view-menu)
+
 ## Poly Synth unison
 
 `src/UnisonVoicing.h` calculates how many notes can sound at once and how many layers belong to each note. Poly Synth applies the resulting note limit at allocation, records the layer count when a note starts and uses the recovered layer ordering to calculate oscillator pitches. On a layout change it releases held and pedalled notes. A release tail keeps its previous layer count. The existing three-layer setting uses the older Halftrack calculation. Source identity, emulated inputs and the boundary of the sound comparison are recorded in the [unison trace](research/analog-unison.md).
@@ -992,6 +994,14 @@ New Project, track insertion, mapping and capture also require their registered 
 
 Amp 1 offers exponential or linear attack, decay, timed sustain and release. Its attack, decay and release times are stored in seconds. The gain is dimensionless. A held note runs to the specified sustain level and then follows its sustain-time segment. Non-legato retriggers above 0.0001 amplitude first ramp to zero over one millisecond. The envelope exposes each frame before advancing, including the boundary sample between stages. Each sounding voice owns fixed-size state. The Standard setting uses the previous amplifier shape, and missing settings in saved projects, presets and A/B snapshots select Standard. The new contour uses the existing MIDI gate and voice allocation.
 
+The main editor lays out the transport in logical points relative to the native content frame. The browser toggle uses the existing View command. Both Arrangement and Session retain the same transport controls and actions. The native project-window inspection command in test builds opens an existing Halftrack project in the production window with an isolated session and no hardware initialization. [Mac control-bar measurements](research/control-bar-geometry.md)
+
+### Second editor window
+
+One editor controller owns the Arrangement timeline, Session grid, selection and transport. The secondary native window borrows the existing grid or the timeline, ruler, overview and Arrangement mixer. Toggling Tab changes their parent surfaces and recalculates their bounds. Both edit the same Session and undo history. Closing the window returns the borrowed components before the native window is destroyed. The main window retains the browser and Info view.
+
+Audio and MIDI clips carry the same root, scale identity and enabled state. New clips inherit the current scale. Editing the three properties writes an undoable clip change. Project loading validates their type and bounds before replacing the edit. An audio clip's scale settings are metadata available to scale-aware features. [Reference behavior](https://www.ableton.com/en/manual/live-concepts/#scale-awareness)
+
 ## Transport scale editing
 
-The control bar, piano roll and Fit to Scale chooser use the same 35 scale names and semitone definitions. Session keeps the original project IDs and provides a separate presentation order. The control bar reads clip scale metadata from the existing Session snapshot. A multi-clip change goes through one edit gesture and modifies just the chosen field on each clip. With an empty selection, the existing current-scale state supplies defaults for new MIDI clips. The full control and persistence behavior is in the [scale contract](research/scales-contract.md).
+The control bar, piano roll and Fit to Scale chooser use the same 35 scale names and semitone definitions. Session keeps the original project IDs and provides a separate presentation order. The control bar reads clip scale metadata from the existing Session snapshot. A multi-clip change goes through one edit gesture and modifies just the chosen field on each clip. With an empty selection, the current-scale state supplies defaults for new audio and MIDI clips. The full control and persistence behavior is in the [scale contract](research/scales-contract.md).
