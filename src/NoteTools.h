@@ -9,7 +9,7 @@ namespace halftrack::notetools
 {
 // How a field's value reads: as a number, a key's name (60 is C3), a speed (a Time Warp breakpoint's value), or a
 // percentage of 0 to 1.
-enum class Display { plain, note, speed, percent };
+enum class Display { plain, note, speed, percent, scale };
 struct Field
 {
     const char* label;
@@ -19,6 +19,7 @@ struct Field
     const char* choices = nullptr; // "A|B|C": the value is the choice index.
     Display display = Display::plain;
     bool ownEditor = false; // Shown by the tool's own editor (Time Warp's breakpoints) rather than as a row.
+    bool isChoice() const noexcept { return choices != nullptr || display == Display::scale; }
 };
 std::span<const Field> fields (Session::NoteTool) noexcept;
 const char* name (Session::NoteTool) noexcept;

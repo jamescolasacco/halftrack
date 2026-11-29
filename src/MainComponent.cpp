@@ -66,6 +66,12 @@ juce::Font font (float size = 12.0f, bool bold = false)
     return juce::Font (juce::FontOptions (size, bold ? juce::Font::bold : juce::Font::plain));
 }
 
+void addScaleModes (juce::ComboBox& chooser)
+{
+    for (const int mode : Session::scaleMenuOrder)
+        chooser.addItem (Session::scaleModeName (mode), mode + 1);
+}
+
 // A Control Bar field that shows an automation LED in its upper left corner while what it edits
 // changes along the Arrangement, as the reference's do.
 class AutomatedField final : public ValueField
@@ -748,8 +754,7 @@ public:
         globalScaleMode.setName ("Current Scale Name");
         for (int root = 0; root < 12; ++root)
             globalScaleRoot.addItem (midimonitor::noteName (60 + root).dropLastCharacters (1), root + 1);
-        for (int mode = 0; mode < Session::scaleModeCount; ++mode)
-            globalScaleMode.addItem (Session::scaleModeName (mode), mode + 1);
+        addScaleModes (globalScaleMode);
         globalScaleRoot.setTextWhenNothingSelected ("*");
         globalScaleMode.setTextWhenNothingSelected ("*");
         globalScaleButton.onClick = [this] { editControlBarScale (&Session::ScaleSettings::enabled, globalScaleButton.getToggleState()); };
@@ -9431,7 +9436,7 @@ private:
             scaleButton.setWantsKeyboardFocus (false); scaleButton.setMouseClickGrabsKeyboardFocus (false);
             scaleRoot.setName ("Scale root"); scaleMode.setName ("Scale mode");
             for (int r = 0; r < 12; ++r) scaleRoot.addItem (pitchName (r).dropLastCharacters (2), r + 1);
-            for (int m = 0; m < Session::scaleModeCount; ++m) scaleMode.addItem (Session::scaleModeName (m), m + 1);
+            addScaleModes (scaleMode);
             scaleButton.onClick = [this] { editScale(); };
             scaleRoot.onChange = [this] { editScale(); };
             scaleMode.onChange = [this] { editScale(); };
@@ -11950,9 +11955,12 @@ private:
                     const auto& f = fields[i];
                     if (f.ownEditor) continue;
                     addRow (labels[i], f.label);
-                    if (f.choices)
+                    if (f.isChoice())
                     {
-                        auto& box = choices[i]; box.setName (f.label); box.addItemList (juce::StringArray::fromTokens (f.choices, "|", ""), 1);
+                        auto& box = choices[i];
+                        box.setName (f.label);
+                        if (f.display == notetools::Display::scale) addScaleModes (box);
+                        else box.addItemList (juce::StringArray::fromTokens (f.choices, "|", ""), 1);
                         box.onChange = [this, i] { if (! updating) change (i, choices[i].getSelectedId() - 1); };
                         addAndMakeVisible (box);
                     }
@@ -12300,7 +12308,7 @@ private:
                 const auto fields = notetools::fields (settings.tool);
                 for (const auto i : rows)
                 {
-                    if (fields[i].choices) { choices[i].setSelectedId ((int) shown.values[i] + 1, juce::dontSendNotification); continue; }
+                    if (fields[i].isChoice()) { choices[i].setSelectedId ((int) shown.values[i] + 1, juce::dontSendNotification); continue; }
                     const auto [low, high] = notetools::range (settings, i, grid, context);
                     sliders[i].setEnabled (high > low);
                     sliders[i].setRange (low, high > low ? high : low + 1, fields[i].integer ? 1.0 : 0.0);
@@ -22378,6 +22386,15 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         auto* root = dynamic_cast<juce::ComboBox*> (findNamed (pianoRoll, "Scale root"));
         auto* mode = dynamic_cast<juce::ComboBox*> (findNamed (pianoRoll, "Scale mode"));
         check (scale != nullptr && root != nullptr && mode != nullptr && ! currentMidiClip()->scale.enabled, "the piano roll has scale controls, off for a new clip");
+        const auto hasMusicalOrder = [] (const juce::ComboBox& box)
+        {
+            return box.getNumItems() == Session::scaleModeCount && box.getItemText (3) == "Mixolydian"
+                && box.getItemId (3) == 6 && box.getItemText (22) == "Bhairav" && box.getItemText (34) == "Messiaen 7";
+        };
+        check (hasMusicalOrder (*mode) && hasMusicalOrder (globalScaleMode), "both scale menus use the measured order and stable project IDs");
+        globalScaleMode.setSelectedId (35, juce::sendNotificationSync);
+        check (currentMidiClip()->scale.mode == 34 && mode->getSelectedId() == 35, "the transport selects the last mode in the piano roll");
+        session.undo(); refresh();
         root->setSelectedId (3, juce::sendNotificationSync); mode->setSelectedId (2, juce::sendNotificationSync);
         scale->setToggleState (true, juce::dontSendNotification); scale->onClick(); refresh();
         check (currentMidiClip()->scale == Session::ScaleSettings { true, 2, 1 }, "the controls give the clip D minor");
@@ -22434,6 +22451,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             if (auto* window = juce::TopLevelWindow::getTopLevelWindow (w)) fit = findNamed (*window, "Note tool Fit to Scale");
         check (fit != nullptr && dynamic_cast<juce::ComboBox*> (findNamed (*fit, "Root"))->getSelectedId() == 3
                && dynamic_cast<juce::ComboBox*> (findNamed (*fit, "Scale"))->getSelectedId() == 2, "Fit to Scale opens with the clip's scale");
+        check (hasMusicalOrder (*dynamic_cast<juce::ComboBox*> (findNamed (*fit, "Scale"))), "Fit to Scale offers the same ordered scale choices");
         if (auto* window = fit->findParentComponentOfClass<juce::DialogWindow>()) delete window;
         for (int step = 0; step < 3; ++step) pianoRoll.keyPressed (undo);
         check (! currentMidiClip()->scale.enabled, "undo removes the scale");

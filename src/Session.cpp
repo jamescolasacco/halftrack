@@ -12393,17 +12393,61 @@ Result Session::applyNoteTool (const String& clipId, const juce::StringArray& id
     impl->resolveOverlaps (*clip, std::set<String> (resultIds.begin(), resultIds.end()), undo); impl->floating.erase (clipId);
     impl->changed(); return Result::ok();
 }
+namespace
+{
+struct ScaleDefinition
+{
+    const char* name;
+    uint16_t intervals;
+};
+// Project-file mode order. Bit zero is the root and each following bit is a semitone.
+constexpr ScaleDefinition scaleDefinitions[] {
+    { "Major", 0xab5 },
+    { "Minor", 0x5ad },
+    { "Dorian", 0x6ad },
+    { "Phrygian", 0x5ab },
+    { "Lydian", 0xad5 },
+    { "Mixolydian", 0x6b5 },
+    { "Locrian", 0x56b },
+    { "Harmonic Minor", 0x9ad },
+    { "Melodic Minor", 0xaad },
+    { "Major Pentatonic", 0x295 },
+    { "Minor Pentatonic", 0x4a9 },
+    { "Minor Blues", 0x4e9 },
+    { "Whole Tone", 0x555 },
+    { "Half-whole Dim.", 0x6db },
+    { "Whole-half Dim.", 0xb6d },
+    { "Phrygian Dominant", 0x5b3 },
+    { "Harmonic Major", 0x9b5 },
+    { "Dorian #4", 0x6cd },
+    { "Lydian Augmented", 0xb55 },
+    { "Lydian Dominant", 0x6d5 },
+    { "Super Locrian", 0x55b },
+    { "8-Tone Spanish", 0x57b },
+    { "Bhairav", 0x9b3 },
+    { "Hungarian Minor", 0x9cd },
+    { "Hirajoshi", 0x18d },
+    { "In-Sen", 0x4a3 },
+    { "Iwato", 0x463 },
+    { "Kumoi", 0x28d },
+    { "Pelog Selisir", 0x18b },
+    { "Pelog Tembung", 0x1a3 },
+    { "Messiaen 3", 0xddd },
+    { "Messiaen 4", 0x9e7 },
+    { "Messiaen 5", 0x8e3 },
+    { "Messiaen 6", 0xd75 },
+    { "Messiaen 7", 0xbef },
+};
+static_assert (std::size (scaleDefinitions) == Session::scaleModeCount);
+}
+
 const char* Session::scaleModeName (int mode) noexcept
 {
-    constexpr const char* names[] { "Major", "Minor", "Dorian", "Phrygian", "Lydian", "Mixolydian", "Locrian", "Harmonic Minor", "Melodic Minor",
-        "Major Pentatonic", "Minor Pentatonic", "Minor Blues", "Whole Tone", "Half-whole Diminished", "Whole-half Diminished", "Phrygian Dominant" };
-    return mode >= 0 && mode < scaleModeCount ? names[mode] : "";
+    return mode >= 0 && mode < scaleModeCount ? scaleDefinitions[mode].name : "";
 }
 uint16_t Session::scaleIntervals (int mode) noexcept
 {
-    // Bit n is set when the scale holds n semitones above its root, in scaleModeName order.
-    constexpr std::array<uint16_t, scaleModeCount> masks { 0xab5, 0x5ad, 0x6ad, 0x5ab, 0xad5, 0x6b5, 0x56b, 0x9ad, 0xaad, 0x295, 0x4a9, 0x4e9, 0x555, 0x6db, 0xb6d, 0x5b3 };
-    return mode >= 0 && mode < scaleModeCount ? masks[(size_t) mode] : 0;
+    return mode >= 0 && mode < scaleModeCount ? scaleDefinitions[mode].intervals : 0;
 }
 bool Session::inScale (const ScaleSettings& scale, int pitch) noexcept
 {
