@@ -8,6 +8,7 @@
 #include "NoiseColorReference.h"
 #include "HostedOutputTests.h"
 #include "UnisonVoicing.h"
+#include "VoiceAmplifierClockTests.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <algorithm>
 #include <bit>
@@ -1579,6 +1580,7 @@ int runInstrumentsTests (const juce::File& artifacts)
     try
     {
         const auto root = artifacts.getChildFile ("instruments-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
+        tests::amplifierClockSamples (check); tests::amplifierClockPlayback (check);
         check (testdata::hostedOutputMatchesCapture(), "stereo output gain, knee, gate and scalar tail match native captures");
         capturedOscillatorPeriods(); capturedSineWaves(); capturedVoiceAmplifier(); measuredOscillatorNotes(); polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();
         capturedNoiseSamples(); polyNoisePlayback(); capturedNoiseColorSteps(); polyNoiseColorEdits();

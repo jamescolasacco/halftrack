@@ -6,7 +6,7 @@
 #include "Session.h"
 #include "SmartVoicing.h"
 #include "UnisonVoicing.h"
-#include "VoiceAmplifier.h"
+#include "VoiceAmplifierClock.h"
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -117,6 +117,7 @@ private:
         uint64_t age = 0;
         double velocity = 0, pitch = 60, targetPitch = 60;
         Envelope amp, filter;
+        amplifier::ControlClock ampControls;
         std::array<Envelope, 4> operators;
         std::array<double, 8> phases {};
         std::array<double, 4> feedback {};
@@ -149,7 +150,7 @@ private:
     UnisonVoicing polyVoicing { 1, 1 };
     std::array<float, 2> polyBasePeriods {};
     float polyRateOctaves = 0;
-    amplifier::Stereo polyAmpGains {};
+    float polyAmpLevel = 1.0f, polyAmpPan = 0.5f;
     std::array<float, 2> polySourceGains { 1.0f, 1.0f };
     float polyMasterGain = 1.0f;
     MonoKeyPriority polyKeys;
