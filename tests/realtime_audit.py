@@ -76,6 +76,7 @@ ROOTS = {
         "FrequencyShifter::syncTo",
     ),
 
+    "src/PolyFilter24.h": ("from", "arithmeticForFrame", "controlBlockWidth", "next", "reset"),
     "src/UtilityFilters.h": ("process", "highSide", "audition", "configure"),
     "src/SustainSegment.h": ("start", "retime", "next"),
     "src/VoiceAmplifierClock.h": ("startSettled", "advance"),
