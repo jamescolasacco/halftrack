@@ -3220,3 +3220,5 @@ The Session editor contributor owns right docking, horizontal scroll and native 
 The integration contributor owns the vertical Session routing and mixer control geometry and native comparison for ordinary tracks. Horizontal docking and clip drop behavior remain owned by the Session grid contributor.
 
 The Session track strip follows the output of the track. Both empty factory MIDI tracks expose activator, solo and arm. Inserting an instrument reveals the audio fader, pan and sends, and undoing the insertion returns to the MIDI strip.
+
+The Session editor contributor owns mouse targeting, drop feedback and interaction tests for transferring existing clips into the blank track area. A physical reference drag confirmed ordinary move, Option-copy, retained custom name, instrument, nondefault mixer gain, destination scene and placement before Return A. Halftrack’s Mac interaction suite verifies both mouse paths, the selected destination and one-step undo, and the source survives a drop on a return or Main. [Clip transfer evidence](research/session-clip-editing-contract.md#dropping-clips-after-the-tracks)

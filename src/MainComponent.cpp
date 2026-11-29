@@ -7043,6 +7043,12 @@ private:
                 g.setColour (ink); g.drawRect (slotBounds (dropCell.first, dropCell.second).reduced (1), 2);
                 g.restoreState();
             }
+            if (dragging && blankDropScene >= 0)
+            {
+                const auto area = dropArea();
+                g.setColour (ink);
+                g.drawRect (juce::Rectangle<int> (area.getX(), sceneY (blankDropScene), juce::jmin (columnWidth, area.getWidth()), rowHeight).getIntersection (area).reduced (1), 2);
+            }
             // Where dragged headers would land: a line down the columns' edge.
             if (headerDragging && owner.trackDrop && dropLineX >= 0)
             { g.setColour (orange); g.fillRect (juce::jlimit (0, juce::jmax (0, tracksWidth() - 2), dropLineX - 1), 0, 2, grid.getBottom() + stopHeight); }
@@ -7391,8 +7397,11 @@ private:
             }
             if (dragFrom.first < 0 || (! dragging && event.getDistanceFromDragStart() < 4)) return;
             dragging = true;
+            blankDropScene = -1;
             if (owner.dragSlotClipAcross (dragFrom, event.getEventRelativeTo (&owner).getPosition())) { dropCell = { -1, -1 }; repaint(); return; }
             dropCell = cellAt (event.getPosition());
+            const int scene = dropAreaScene (event.getPosition());
+            if (juce::isPositiveAndBelow (scene, (int) owner.state.scenes.size())) blankDropScene = scene;
             setMouseCursor (copyDrag (event.mods) ? juce::MouseCursor::CopyingCursor : juce::MouseCursor::DraggingHandCursor);
             repaint();
         }
@@ -7441,9 +7450,24 @@ private:
             const auto from = std::exchange (dragFrom, { -1, -1 });
             if (! std::exchange (dragging, false)) return;
             setMouseCursor (juce::MouseCursor::NormalCursor);
-            if (owner.dropAcross()) return; // Dropped in the Arrangement.
+            const auto newTrackScene = std::exchange (blankDropScene, -1);
             const auto to = std::exchange (dropCell, { -1, -1 });
+            if (owner.dropAcross()) return; // Dropped in the Arrangement or browser.
             if (to.first >= 0 && to != from) dropClip (from, to, copyDrag (event.mods));
+            else if (newTrackScene >= 0 && dropAreaScene (event.getPosition()) == newTrackScene)
+            {
+                Session::SlotRef anchor { from.first, from.second };
+                auto chosen = owner.isSlotSelected (anchor.track, anchor.scene) ? owner.selectedSlotClips() : std::vector<Session::SlotRef> { anchor };
+                juce::String trackId;
+                const auto result = owner.session.dropSlotsOnNewTracks (chosen, anchor, newTrackScene, copyDrag (event.mods), trackId);
+                owner.report (result); owner.refresh();
+                if (result.wasOk())
+                {
+                    owner.selectedSlots.clear();
+                    owner.selectLauncherSlot (owner.trackIndex (trackId), newTrackScene);
+                    scrollSelectionIntoView();
+                }
+            }
             repaint();
         }
         // Dropping a dragged clip on a slot moves it there, or copies it with Option (Mac) or Ctrl held.
@@ -7636,6 +7660,7 @@ private:
         std::pair<int, int> pressedCell { -1, -1 }, keyCell { -1, -1 };
         // A clip dragged from its slot, and the slot it would drop on.
         std::pair<int, int> dragFrom { -1, -1 }, dropCell { -1, -1 };
+        int blankDropScene = -1;
         bool dragging = false;
         // A column's title pressed, which a drag moves with the tracks selected with it, and the line
         // showing where they would land.
@@ -33664,6 +33689,31 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             check (added >= 0 && state.tracks[(size_t) added].slots[2].hasClip && state.tracks.size() == 7,
                    "dragging audio into the blank space makes an audio track at the addressed scene");
             session.undo(); refresh();
+            check (session.addMidiClipToSlot (state.tracks[1].id, 0, 4).wasOk(), "add the source for a real Session clip drag"); refresh();
+            const auto sourceId = state.tracks[1].slots[0].clip.id;
+            const auto dragClipTo = [&] (int x, bool copy)
+            {
+                const auto down = launcher.slotCentre (1, 0);
+                const juce::Point<float> destination { (float) x, (float) sceneY };
+                auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+                if (copy) mods = mods.withFlags (JUCE_MAC ? juce::ModifierKeys::altModifier : juce::ModifierKeys::ctrlModifier);
+                const auto now = juce::Time::getCurrentTime();
+                const auto event = [&] (juce::Point<float> where, bool dragged)
+                { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), where, mods, 1, 0, 0, 0, 0, &launcher, &launcher, now, down, now, 1, dragged); };
+                launcher.mouseDown (event (down, false)); launcher.mouseDrag (event (destination, true)); launcher.mouseUp (event (destination, true)); refresh();
+            };
+            dragClipTo (firstReturn + 30, false); dragClipTo (launcher.masterX() + 30, false);
+            check (trackIds() == before && state.tracks[1].slots[0].clip.id == sourceId, "dragging an existing clip over Return or Main leaves the clip in its slot");
+            for (const bool copy : { false, true })
+            {
+                dragClipTo (blank.getCentreX(), copy);
+                const int made = createdTrack (before);
+                check (made >= 0 && selectedTrack == made && selectedSceneIndex() == 2 && state.tracks[(size_t) made].slots[2].hasClip
+                           && state.tracks[1].slots[0].hasClip == copy && (state.tracks[(size_t) made].slots[2].clip.id == sourceId) != copy,
+                       copy ? "the copy modifier drags a separate clip to a fresh track in the chosen scene" : "a plain clip drag moves it into a fresh track at the chosen scene");
+                session.undo(); refresh();
+                check (trackIds() == before && state.tracks[1].slots[0].clip.id == sourceId, "one undo restores the source and removes the drag-created track");
+            }
             const auto oldBounds = launcher.getBounds();
             check (session.setSessionWidth (state.tracks[0].id, 260).wasOk(), "a stored width for the narrow Session check"); refresh();
             launcher.setSize (470, launcher.getHeight()); selectTrack (3); launcher.scrollSelectionIntoView();

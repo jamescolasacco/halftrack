@@ -1064,3 +1064,5 @@ The Session grid partitions the column list into horizontally scrollable tracks 
 Both vertical track mixer views use the same decibel fader, stereo level feed and pan dial. The Session strip places its real routing and mixer controls relative to its own bounds. Increasing its height lengthens the fader travel and keeps the track switches at the foot of the strip.
 
 The Session strip derives audio-control visibility from the same instrument and output state used by the MIDI To selector. Undo, device changes and project recall refresh this state through the existing model snapshot.
+
+A drag from a filled launcher slot resolves three destinations through the Session grid’s geometry. An ordinary slot receives an existing slot transfer. A blank track area supplies the addressed scene to `Session::dropSlotsOnNewTracks`, together with the source selection, anchor and copy modifier. The UI selects the returned track identity after the edit. Return and Main columns accept no clip drop. [Clip transfer behavior](research/session-clip-editing-contract.md#dropping-clips-after-the-tracks)
