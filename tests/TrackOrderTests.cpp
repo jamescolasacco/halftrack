@@ -407,6 +407,9 @@ int runTrackOrderTests (const juce::File& artifacts)
                    "the factory Arrangement opens with four full-height tracks and two folded returns");
             ok (s.setTrackHeight (state.tracks[0].id, 113), "resize a factory track");
             ok (s.setTrackFolded (state.tracks[4].id, false), "unfold a factory return");
+            check (! state.looping && std::abs (s.beatsAt (state.loopStart) - 8.0) < 1.0e-8
+                       && std::abs (s.beatsAt (state.loopEnd) - 24.0) < 1.0e-8,
+                   "the built-in loop brace spans bars three through seven and starts disabled");
             const auto factory = root.getChildFile ("factory-returns.halftrack");
             ok (s.saveProject (factory), "save factory returns");
             ok (s.loadProject (factory), "reopen factory returns");

@@ -8740,7 +8740,9 @@ Result Session::startProject (bool builtInDefaultSet)
     impl->edit->tempoSequence.getTempo (0)->setBpm (120);
     impl->edit->clickTrackGain = .6f; impl->edit->clickTrackEmphasiseBars = true;
     impl->edit->state.setProperty(recordQuantisationProperty,0,nullptr);
-    impl->edit->getTransport().setLoopRange ({ te::TimePosition::fromSeconds (0), te::TimePosition::fromSeconds (8) });
+    const auto loopStart = te::BeatPosition::fromBeats (builtInDefaultSet ? 8 : 0);
+    impl->edit->getTransport().setLoopRange ({ impl->edit->tempoSequence.toTime (loopStart),
+                                              impl->edit->tempoSequence.toTime (loopStart + te::BeatDuration::fromBeats (16)) });
     for (auto* t : te::getAudioTracks (*impl->edit)) impl->edit->deleteTrack (t);
     addAudioTrack(); addAudioTrack(); // Automatic names: 1-Audio and 2-Audio.
     if (builtInDefaultSet)

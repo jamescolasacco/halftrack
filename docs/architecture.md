@@ -1106,3 +1106,5 @@ The built-in default project initializes normal Arrangement track heights and re
 The Arrangement reserves a vertical scrollbar gutter only while the tracks overflow the viewport; the timeline, track mixer and horizontal scrollbar share the resulting width.
 
 Automation Arm is a transport control backed by an application preference that starts on. Recording, the Session clip capture engine and both editing windows observe the same current setting. Changing it leaves the edit and its undo history untouched. Existing project-local arm values are accepted on load. [Reference measurement and upgrade behavior](research/automation-capture-contract.md#automation-arm-lifetime)
+
+The factory project builds its initial four-bar loop from beats 8 through 24 using the project tempo map. Empty engine sessions retain their own initial loop range.
