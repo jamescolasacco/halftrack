@@ -1028,3 +1028,6 @@ Edit’s MIDI tool command and the piano-roll shortcut share one editor operatio
 The transport applies the six measured shrink allowances together. The shorter pair reaches its width limit after four rounds. The four larger inter-group gaps can give up nine further points. Compact time fields and alternate loop controls have separate visibility thresholds.
 
 The Apple-only character palette adapter sends a message to AppKit from the UI thread. A JUCE desktop focus listener refreshes the macOS menu when the editing area changes, so native items reflect the focused text field. [Native editing commands](research/main-menu-contract.md#measured-macos-menu-keys-and-wording)
+
+
+The focused editing area determines whether Edit’s group and ungroup operations target notes, devices or tracks. The piano roll routes its menu and keyboard commands through the same per-clip probability edits and undo transactions. [Note chance groups](research/note-chance-contract.md)

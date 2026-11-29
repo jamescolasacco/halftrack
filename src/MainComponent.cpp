@@ -12954,6 +12954,14 @@ private:
         // Probability groups, as the reference's (its manual, section 10.5.13.1): Cmd+G groups the selected notes
         // as the last group made from the menu was (Play All at first), and Cmd+Shift+G ungroups them.
         bool lastGroupPlayOne = false;
+    public:
+        juce::String groupNotesMenuTitle() const { return lastGroupPlayOne ? "Group Notes (Play One)" : "Group Notes (Play All)"; }
+        bool canUngroupNotes() const
+        {
+            const auto* clip = owner.currentMidiClip();
+            return clip != nullptr && std::any_of (clip->notes.begin(), clip->notes.end(), [this] (const auto& note)
+            { return note.chanceGroup.isNotEmpty() && selectedNoteIds.contains (note.id); });
+        }
         void groupSelectedNotes (std::optional<bool> playOne)
         {
             const auto* clip = owner.currentMidiClip();
@@ -12973,6 +12981,7 @@ private:
             endGesture();
             owner.report (owner.session.ungroupMidiNotes (clipId, ids)); owner.refresh();
         }
+    private:
         // The most parts a note can be chopped into: none shorter than the shortest note.
         static int chopParts (const Session::MidiNoteInfo& note, int parts)
         { return juce::jlimit (1, juce::jmax (1, juce::jmin (128, (int) std::floor (note.lengthBeats * 960 + 1.0e-6))), parts); }
@@ -13152,10 +13161,8 @@ private:
             popup.addItem (4, "Paste Notes at Marker", ! noteClipboard.empty()); popup.addItem (5, "Duplicate Notes");
             popup.addItem (7, "Split Notes at Marker", hasNotes); popup.addItem (9, "Chop Notes on Grid", hasSelectedNote());
             popup.addSeparator();
-            const auto chosen = selectedNotes();
-            const bool grouped = std::any_of (chosen.begin(), chosen.end(), [] (const auto& n) { return n.chanceGroup.isNotEmpty(); });
             popup.addItem (20, "Group Notes (Play All)", selectedNoteCount() > 1); popup.addItem (21, "Group Notes (Play One)", selectedNoteCount() > 1);
-            popup.addItem (22, "Ungroup Notes", grouped);
+            popup.addItem (22, "Ungroup Notes", canUngroupNotes());
             const auto selected = selectedNotes();
             const bool activate = std::any_of (selected.begin(), selected.end(), [] (const auto& note) { return !note.active; });
             popup.addItem (8, activate ? "Activate Selected Notes" : "Deactivate Selected Notes", !selected.empty());
@@ -19166,10 +19173,17 @@ private:
             markers.addItem (menuEntry (menuSetClipEnd, "Set Clip End", canSetClipMarker (ClipMarker::end)));
             popup.addSubMenu ("Clip Markers", markers, ! menusBlocked());
             popup.addSeparator();
-            // Group and Ungroup make racks in the device view, and keep their track names elsewhere, as the reference's.
-            const bool devices = area == EditArea::devices;
-            add (72, devices ? "Group" : "Group Tracks", devices ? deviceItem (72).enabled : session.canGroupTracks (groupingSelection()));
-            add (73, devices ? "Ungroup" : "Ungroup Tracks", devices ? deviceItem (73).enabled : groupInfo (selectedChain) != nullptr);
+            if (area == EditArea::notes)
+            {
+                add (72, pianoRoll.groupNotesMenuTitle(), pianoRoll.selectedNoteCount() > 1);
+                add (73, "Ungroup Notes", pianoRoll.canUngroupNotes());
+            }
+            else
+            {
+                const bool devices = area == EditArea::devices;
+                add (72, devices ? "Group" : "Group Tracks", devices ? deviceItem (72).enabled : session.canGroupTracks (groupingSelection()));
+                add (73, devices ? "Ungroup" : "Ungroup Tracks", devices ? deviceItem (73).enabled : groupInfo (selectedChain) != nullptr);
+            }
             popup.addSeparator();
             // Time edits use the time selection, or the loop brace when nothing is selected.
             const bool range = (timeSelection.active() || state.loopEnd > state.loopStart) && ! showSession && ! state.recording;
@@ -19526,8 +19540,16 @@ private:
             case 35: addReturnTrack(); break;
             case 34: if (showSession) chooseSlotItem (slotInsertMidi, -1); else if (! emptyMidiLanes().isEmpty()) chooseArrangementItem (arrangementInsertMidi, menuPlace(), -1); else createMidiClip (state.insertMarker); break;
             case 110: insertMeterChange (beatsAt (state.insertMarker)); break;
-            case 72: if (editArea() == EditArea::devices) groupSelectedDevices(); else groupSelectedTracks(); break;
-            case 73: if (editArea() == EditArea::devices) ungroupSelectedRack(); else ungroupSelectedTrack(); break;
+            case 72:
+                if (editArea() == EditArea::notes) pianoRoll.groupSelectedNotes (std::nullopt);
+                else if (editArea() == EditArea::devices) groupSelectedDevices();
+                else groupSelectedTracks();
+                break;
+            case 73:
+                if (editArea() == EditArea::notes) pianoRoll.ungroupSelectedNotes();
+                else if (editArea() == EditArea::devices) ungroupSelectedRack();
+                else ungroupSelectedTrack();
+                break;
             case 41: if (showPiano) pianoRoll.zoom (1.3); else zoom (1.3); break;
             case 42: if (showPiano) pianoRoll.zoom (1.0 / 1.3); else zoom (1.0 / 1.3); break;
             case 50: insertSceneFromUI(); break;
@@ -23203,7 +23225,21 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         pianoRoll.keyPressed (juce::KeyPress ('a', juce::ModifierKeys (juce::ModifierKeys::commandModifier), 0));
         menuItemSelected (menuApplyMidiTool, 1);
         check (currentMidiClip()->notes.size() == all * 2, "the Edit menu reapplies the selected transformation to the selected notes");
+        pianoRoll.keyPressed (juce::KeyPress ('a', juce::ModifierKeys (juce::ModifierKeys::commandModifier), 0));
+        check (pianoRoll.selectedNoteCount() >= 2 && editArea() == EditArea::notes, "the chopped notes are selected in the focused editor");
+        const auto trackGroups = state.groups.size();
+        menuItemSelected (72, 1);
+        const auto probabilityGroup = currentMidiClip()->notes.front().chanceGroup;
+        check (trackGroups == state.groups.size() && probabilityGroup.isNotEmpty() && pianoRoll.canUngroupNotes()
+               && std::all_of (currentMidiClip()->notes.begin(), currentMidiClip()->notes.end(), [&] (const auto& note) { return note.chanceGroup == probabilityGroup; }),
+               "Edit groups the selected notes while keeping the track hierarchy");
+        menuItemSelected (73, 1);
+        check (! pianoRoll.canUngroupNotes(), "Edit ungroups the probability group in the note editor");
         pianoRoll.keyPressed (undo);
+        check (pianoRoll.canUngroupNotes(), "one undo restores the probability group");
+        pianoRoll.keyPressed (undo);
+        pianoRoll.keyPressed (undo);
+        check (currentMidiClip()->notes.size() == before.size(), "undo can still restore the original notes after the grouping edits");
     }
     {
         // Rhythm, Shape, Stacks and Time Warp, after the reference's tools, open with their own controls and work in
