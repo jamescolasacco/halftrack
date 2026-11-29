@@ -3710,9 +3710,11 @@ private:
                 input.setVisible (shown.inOut && ! returnTrack); monitor.setVisible (shown.inOut && ! returnTrack);
                 inputDetail.setVisible (shown.inOut && ! returnTrack && inputDetailShown);
                 sendMode.setVisible (shown.inOut && returnTrack && sections != &Session::Snapshot::arrangementMixerSections); output.setVisible (shown.inOut);
-                for (auto& send : sends) send->setVisible (shown.sends);
-                for (auto* c : std::initializer_list<juce::Component*> { &gain, &mute, &solo }) c->setVisible (shown.mixer);
-                showPans (shown.mixer);
+                // A Session track that still outputs MIDI has no audio signal to pan, send or meter.
+                const bool audioStrip = sections != &Session::Snapshot::mixerSections || ! midiTo;
+                for (auto& send : sends) send->setVisible (shown.sends && audioStrip);
+                gain.setVisible (shown.mixer && audioStrip); showPans (shown.mixer && audioStrip);
+                mute.setVisible (shown.mixer); solo.setVisible (shown.mixer);
                 arm.setVisible (shown.mixer && ! returnTrack);
                 delay.setVisible (shown.trackDelay); delayUnit.setVisible (shown.trackDelay); sideA->setVisible (shown.crossfader); sideB->setVisible (shown.crossfader);
                 if (shown != laidOut) { laidOut = shown; resized(); }
@@ -33573,6 +33575,26 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                    && matches ("Track activator", { 12, 226, 25, 25 }) && matches ("Track solo", { 12, 253, 25, 15 })
                    && matches ("Record arm", { 12, 270, 25, 15 }),
                    "factory Session places the actual pan, volume, numbered activator, solo and record controls on their measured targets");
+        }
+        {
+            const auto firstId = state.tracks.front().id;
+            const auto firstStripShows = [&] (const char* name)
+            {
+                for (auto* pane : launcher.getChildren())
+                    for (auto* component : pane->getChildren())
+                        if (auto* row = dynamic_cast<TrackRow*> (component); row && row->getTrackId() == firstId)
+                            if (auto* control = findNamed (*row, name)) return control->isVisible();
+                return false;
+            };
+            check (! firstStripShows ("Track pan") && ! firstStripShows ("Track volume") && ! firstStripShows ("Send A")
+                   && firstStripShows ("Track activator") && firstStripShows ("Track solo") && firstStripShows ("Record arm"),
+                   "the factory MIDI-only strip has the three track switches and no audio pan, level or sends");
+            check (session.setTrackInstrument (firstId, Session::EffectKind::polySynth).wasOk(), "insert an instrument on the first MIDI track"); refresh();
+            check (firstStripShows ("Track pan") && firstStripShows ("Track volume") && firstStripShows ("Send A"),
+                   "inserting the instrument brings up the real audio mixer on that track");
+            session.undo(); refresh();
+            check (! firstStripShows ("Track pan") && ! firstStripShows ("Track volume") && ! firstStripShows ("Send A"),
+                   "undoing the instrument returns the strip to MIDI-only routing");
         }
         {
             const auto project = library.getChildFile ("remember-workspace.halftrack");

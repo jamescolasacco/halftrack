@@ -1058,3 +1058,5 @@ The Browser’s compact Up button announces its parent-folder action to assistiv
 The Session grid partitions the column list into horizontally scrollable tracks and right-docked returns. Both mixer panes clip their child controls to their own bounds. Main stays fixed as the track list scrolls. Routing files and devices into the blank between the two panes uses the same geometry as the grid’s pointer targets. [Session columns](research/mixer-sections-contract.md#factory-session-columns)
 
 Both vertical track mixer views use the same decibel fader, stereo level feed and pan dial. The Session strip places its real routing and mixer controls relative to its own bounds. Increasing its height lengthens the fader travel and keeps the track switches at the foot of the strip.
+
+The Session strip derives audio-control visibility from the same instrument and output state used by the MIDI To selector. Undo, device changes and project recall refresh this state through the existing model snapshot.
