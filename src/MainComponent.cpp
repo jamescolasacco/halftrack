@@ -6089,7 +6089,7 @@ private:
             g.fillAll (themes::colour (0xff363636));
             const auto width = owner.canvas.timelineWidth();
             g.saveState(); g.reduceClipRegion (0, 0, width, getHeight());
-            g.setColour (themes::colour (0xff323232)); g.fillRect (0, numberBandHeight, width, getHeight() - numberBandHeight);
+            owner.canvas.paintBeatGrid (g, { 0, numberBandHeight, width, getHeight() - numberBandHeight });
             const int x1 = juce::roundToInt ((owner.state.loopStart - owner.viewStart) * owner.pixelsPerSecond);
             const int x2 = juce::roundToInt ((owner.state.loopEnd - owner.viewStart) * owner.pixelsPerSecond);
             const auto brace = juce::Rectangle<int> (x1, numberBandHeight, juce::jmax (1, x2 - x1 + 1), braceBandHeight);
