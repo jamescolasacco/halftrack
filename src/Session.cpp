@@ -4585,11 +4585,39 @@ struct Session::Impl
             if (auto frozen = unfrozen (t); frozen.failed()) return frozen;
         }
         if (startBeat && (! std::isfinite (*startBeat) || *startBeat < 0 || *startBeat + live.lengthBeats > 1000000)) return Result::fail ("The clip must fit inside the timeline.");
-        if (! startBeat && scene >= edit->getSceneList().getNumScenes()) return Result::fail ("Scene not found.");
+        const auto sceneCount = edit->getSceneList().getNumScenes();
+        const bool appendScene = ! startBeat && t == nullptr && scene == sceneCount;
+        if (! startBeat && ! appendScene && ! juce::isPositiveAndBelow (scene, sceneCount)) return Result::fail ("Scene not found.");
+        if (appendScene && sceneCount >= 256) return Result::fail ("This project has reached the scene limit.");
         if (! startBeat && t != nullptr)
             if (auto* slot = t->getClipSlotList().getClipSlots()[scene]; slot == nullptr || slotRecording (slot->itemID) != nullptr) return Result::fail ("That slot cannot take a clip now.");
+        File collected;
+        if (! live.midi)
+        {
+            const auto folder = assets();
+            if (auto made = folder.createDirectory(); made.failed()) return made;
+            collected = folder.getNonexistentChildFile (live.sample.getFileNameWithoutExtension(), live.sample.getFileExtension(), true);
+            juce::TemporaryFile pending (collected);
+            if (! live.sample.copyFileTo (pending.getFile()) || ! pending.overwriteTargetFileWithTemporary())
+                return Result::fail ("Could not collect the Live Clip's sample into this project.");
+        }
         transaction ("Add Live Clip");
+        const te::Edit::UndoTransactionInhibitor inhibitor (*edit);
         const juce::ScopedValueSetter<bool> one (composite, true);
+        auto* const previousTrack = lastCreated;
+        const bool wasExplicit = explicitChanges, wasPristine = pristineNewDocument, wasDirty = edit->hasChangedSinceSaved();
+        auto rollback = [&] (Result reason)
+        {
+            edit->getUndoManager().undoCurrentTransactionOnly();
+            lastCreated = previousTrack;
+            if (collected != File()) collected.deleteFile();
+            explicitChanges = wasExplicit;
+            pristineNewDocument = wasPristine;
+            if (! wasDirty) edit->resetChangedStatus();
+            return reason;
+        };
+        if (appendScene)
+            if (auto result = owner.addScene(); result.failed()) return rollback (result);
         // The clip and the saved track get new identities together, so the clip's envelopes keep their devices.
         auto combined = live.track.isValid() ? live.track.createCopy() : juce::ValueTree (te::IDs::TRACK);
         String savedMixer;
@@ -4606,16 +4634,15 @@ struct Session::Impl
             if (live.track.isValid())
             {
                 t = appendDeviceTrack (combined);
-                if (t == nullptr) return Result::fail ("Could not make a track for the Live Clip.");
                 lastCreated = t;
                 fromSaved = true;
             }
             else
             {
-                if (auto made = live.midi ? owner.addMidiTrack() : owner.addAudioTrack(); made.failed()) return made;
+                if (auto made = live.midi ? owner.addMidiTrack() : owner.addAudioTrack(); made.failed()) return rollback (made);
                 t = lastCreated;
             }
-            if (t == nullptr) return Result::fail ("Could not make a track for the Live Clip.");
+            if (t == nullptr) return rollback (Result::fail ("Could not make a track for the Live Clip."));
         }
         else if (withDevices && live.track.isValid())
         {
@@ -4645,16 +4672,7 @@ struct Session::Impl
                 }
             }
         renewMidiNoteIDs (clipState);
-        // An audio clip's sample is collected into the project.
-        File collected;
-        if (! live.midi)
-        {
-            const auto folder = assets();
-            if (auto made = folder.createDirectory(); made.failed()) return made;
-            collected = folder.getNonexistentChildFile (live.sample.getFileNameWithoutExtension(), live.sample.getFileExtension(), true);
-            if (! live.sample.copyFileTo (collected)) return Result::fail ("Could not collect the Live Clip's sample into this project.");
-            clipState.setProperty (te::IDs::source, collected.getFullPathName(), nullptr);
-        }
+        if (collected != File()) clipState.setProperty (te::IDs::source, collected.getFullPathName(), nullptr);
         te::Clip* inserted = nullptr;
         if (startBeat)
         {
@@ -4674,12 +4692,12 @@ struct Session::Impl
         else
         {
             auto* slot = t->getClipSlotList().getClipSlots()[scene];
-            if (slot == nullptr) return Result::fail ("Slot not found.");
+            if (slot == nullptr) return rollback (Result::fail ("Slot not found."));
             if (auto* replaced = slot->getClip()) replaced->removeFromParent();
             inserted = te::insertClipCopy (*slot, te::ClipCopy::fromClipboardState (live.session ? clipState : asSlotClip (clipState, live.lengthBeats, live.offsetBeats, live.midi), live.session));
             if (inserted != nullptr && ! live.session) applyLaunchDefaults (*inserted);
         }
-        if (inserted == nullptr) { collected.deleteFile(); return Result::fail ("The Live Clip could not be placed there."); }
+        if (inserted == nullptr) return rollback (Result::fail ("The Live Clip could not be placed there."));
         clipId = inserted->itemID.toString();
         changed(); return Result::ok();
     }
