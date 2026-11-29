@@ -14,6 +14,7 @@ Halftrack's Live Clips follow the reference's, as its manual describes them ([Ma
 - **Loading** (`Session::loadLiveClip`, `loadLiveClipToSlot`), as a dropped sound lands:
   - in the Arrangement at the beat under the pointer, snapped as a sound's drop is, or into the Session slot under it, replacing a clip there;
   - where no track is (below the Arrangement's tracks or in the Session's drop area), on a new track made from the saved track, with its devices and mixer;
+  - immediately below the last scene in the new-track area, the drop appends one scene and places the clip there. Undo removes it together with the new track. Drops beyond that row or beyond the 256-scene limit are refused.
   - onto a track with neither clips nor devices, its devices join the track, in place of the built-in synth when they hold an instrument;
   - onto any other track, the clip comes alone. Its envelopes for the saved track's mixer move to the track's own; those for devices the track lacks are left out.
   - MIDI clips go onto MIDI tracks and audio clips onto audio tracks. The sample is collected into the project.

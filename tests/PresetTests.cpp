@@ -252,6 +252,32 @@ int runPresetTests (const juce::File& artifacts)
                    "with the devices, the clip at beat 8, and its envelope on the new track's Saturator");
             live.undo();
             check (live.snapshot().tracks.size() == tracks, "one undo removes the track and its clip");
+            const auto beforeDrop = live.snapshot();
+            const auto nextScene = (int) beforeDrop.scenes.size();
+            const auto priorUndo = live.undoSteps();
+            check (live.loadLiveClipToSlot (file, bass, nextScene, loaded).failed()
+                       && live.loadLiveClipToSlot (file, -1, nextScene + 1, loaded).failed()
+                       && live.loadLiveClipToSlot (file, -1, -1, loaded).failed()
+                       && live.snapshot().scenes.size() == beforeDrop.scenes.size() && live.snapshot().tracks.size() == tracks
+                       && live.undoSteps() == priorUndo, "saved clips reject unreachable rows without editing the project");
+            ok (live.loadLiveClipToSlot (file, -1, nextScene, loaded), "drop a saved MIDI clip on the blank row below the scenes");
+            snap = live.snapshot();
+            check (snap.scenes.size() == beforeDrop.scenes.size() + 1 && snap.tracks.size() == tracks + 1
+                       && snap.tracks.back().slots.size() == snap.scenes.size() && snap.tracks.back().slots.back().hasClip
+                       && snap.tracks.back().slots.back().clip.id == loaded && snap.tracks.back().slots.back().clip.notes.size() == 1
+                       && snap.tracks.back().slots.back().clip.envelopes.size() == 2 && saturatorOf (snap.tracks.back()).isNotEmpty()
+                       && snap.scenes.front().id == beforeDrop.scenes.front().id && snap.tracks.front().id == beforeDrop.tracks.front().id
+                       && ! snap.tracks.front().slots.back().hasClip && live.undoSteps().size() == priorUndo.size() + 1,
+                   "the blank row gains one scene and a track with the MIDI notes, devices and envelopes");
+            const auto sceneId = snap.scenes.back().id, trackId = snap.tracks.back().id;
+            live.undo();
+            check (live.snapshot().scenes.size() == beforeDrop.scenes.size() && live.snapshot().tracks.size() == tracks
+                       && live.undoSteps() == priorUndo, "one undo removes the saved clip, new track and scene");
+            live.redo();
+            snap = live.snapshot();
+            check (snap.scenes.back().id == sceneId && snap.tracks.back().id == trackId && snap.tracks.back().slots.back().clip.id == loaded,
+                   "redo restores the same scene, track and clip identities");
+            live.undo();
             ok (live.addMidiTrack ("Empty"), "an empty MIDI track");
             const int empty = (int) live.snapshot().tracks.size() - 1;
             ok (live.loadLiveClipToSlot (file, empty, 0, loaded), "drop it into the empty track's slot");
@@ -285,6 +311,41 @@ int runPresetTests (const juce::File& artifacts)
             placed = clipOf (live.snapshot().tracks[0], loaded);
             check (placed && placed->file.existsAsFile() && placed->file != tone && placed->file.isAChildOf (root.getChildFile ("Live")) && std::abs (placed->startBeat - 8) < 1e-6,
                    "its sample is collected into the project");
+            Session destination (false);
+            const auto destProject = root.getChildFile ("Destination").getChildFile ("Drop.halftrack");
+            ok (destination.saveProject (destProject), "save a separate audio-clip destination project");
+            const auto destBefore = destination.snapshot();
+            const auto destScene = (int) destBefore.scenes.size();
+            const auto destAssets = destProject.getSiblingFile ("Drop Assets");
+            check ((! destAssets.exists() || (destAssets.isDirectory() && destAssets.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0
+                       && destAssets.deleteFile())) && destAssets.replaceWithText ("occupied"), "occupy the generated destination asset path with a file");
+            check (destination.loadLiveClipToSlot (audioFile, -1, destScene, loaded).failed() && loaded.isEmpty()
+                       && destination.snapshot().tracks.size() == destBefore.tracks.size() && destination.snapshot().scenes.size() == destBefore.scenes.size()
+                       && ! destination.snapshot().dirty && ! destination.canUndo() && destAssets.loadFileAsString() == "occupied",
+                   "a failed audio collection leaves the scene, track, undo stack and project file untouched");
+            check (destAssets.deleteFile(), "release the generated asset path");
+            ok (destination.loadLiveClipToSlot (audioFile, -1, destScene, loaded), "drop a saved audio clip on the next scene");
+            const auto imported = destination.snapshot().tracks.back().slots.back().clip;
+            check (imported.id == loaded && imported.file.isAChildOf (destAssets) && imported.file.hasIdenticalContentTo (tone),
+                   "the new slot references an exact project-owned copy of the sample");
+            destination.undo();
+            check (destination.snapshot().scenes.size() == destBefore.scenes.size() && destination.snapshot().tracks.size() == destBefore.tracks.size()
+                       && imported.file.existsAsFile(), "audio undo removes the row and track and preserves the redo media");
+            destination.redo();
+            check (destination.snapshot().tracks.back().slots.back().clip.file == imported.file && destination.snapshot().tracks.back().slots.back().clip.id == loaded,
+                   "audio redo restores the clip and its collected sample");
+            ok (destination.saveProject (destProject), "save the dropped audio clip");
+            Session reopenedDrop (false);
+            ok (reopenedDrop.loadProject (destProject), "reopen the project with the new audio slot");
+            const auto reopenedAudio = reopenedDrop.snapshot().tracks.back().slots.back().clip;
+            check (reopenedAudio.id == loaded && reopenedAudio.file.hasIdenticalContentTo (tone), "the collected slot and sample survive reopening");
+            Session full (false);
+            for (int i = (int) full.snapshot().scenes.size(); i < 256; ++i)
+                if (auto result = full.addScene(); result.failed()) throw std::runtime_error (result.getErrorMessage().toStdString());
+            const auto fullHistory = full.undoSteps();
+            check (full.loadLiveClipToSlot (file, -1, 256, loaded).failed() && full.snapshot().scenes.size() == 256
+                       && full.snapshot().tracks.size() == 2 && full.undoSteps() == fullHistory,
+                   "the blank row refuses a new scene when the project has reached the scene limit");
             const auto junk = root.getChildFile (juce::String ("Junk") + Session::liveClipExtension);
             check (junk.replaceWithText ("<HALFTRACKCLIP version=\"1\" kind=\"midi\" lengthBeats=\"-4\"/>"), "write a damaged Live Clip");
             const auto count = live.snapshot().tracks.size();
