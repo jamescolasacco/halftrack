@@ -6500,6 +6500,27 @@ private:
             gain.onDragEnd = [this] { owner.session.endEditGesture(); };
             gain.onValueChange = [this] { owner.report (owner.session.setMasterGain ((float) gain.getValue())); };
             gain.updateText(); addAndMakeVisible (gain);
+            if (! horizontal && sections == &Session::Snapshot::mixerSections)
+            {
+                pan.setName ("Main Pan");
+                pan.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+                pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+                pan.setRange (-1, 1, .01);
+                pan.face = ArrangementKnob::Face::pan;
+                pan.setDoubleClickReturnValue (true, 0);
+                pan.textFromValueFunction = [] (double value) { return Session::panText ((float) value); };
+                pan.valueFromTextFunction = [] (const juce::String& text) { return (double) Session::panFromText (text); };
+                pan.setPopupDisplayEnabled (true, true, nullptr);
+                pan.setTooltip ("Main stereo pan. Double-click to centre.");
+                pan.onDragStart = [this] { owner.session.beginEditGesture ("Main pan"); };
+                pan.onDragEnd = [this] { owner.session.endEditGesture(); };
+                pan.onValueChange = [this]
+                {
+                    // Snap the UI's hundredth steps around zero so a centre reset writes exact unity.
+                    owner.report (owner.session.setMasterPan (juce::roundToInt (pan.getValue() * 100.0) / 100.0f));
+                };
+                addAndMakeVisible (pan);
+            }
             crossfader.setName ("Crossfader"); crossfader.setSliderStyle (juce::Slider::LinearHorizontal);
             crossfader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0); crossfader.setRange (-1, 1, .001); crossfader.setDoubleClickReturnValue (true, 0);
             crossfader.setTooltip ("Crossfader: left plays side A, right plays side B. Double-click to centre.");
@@ -6571,6 +6592,12 @@ private:
             for (auto* c : std::initializer_list<juce::Component*> { &soloCue, &cueVolume, &gain }) c->setVisible (shown.mixer);
             crossfader.setVisible (shown.crossfader);
             if (shown != laidOut) { laidOut = shown; resized(); }
+            if (pan.getParentComponent() != nullptr)
+            {
+                pan.setVisible (shown.mixer);
+                pan.setEnabled (! owner.session.isExporting() && ! owner.state.masterPanAutomated);
+                if (! pan.isMouseButtonDown()) pan.setValue (owner.state.masterPan, juce::dontSendNotification);
+            }
             const auto names = owner.session.outputNames();
             if (names != cueOutputNames) { cueOutputNames = names; cueOutput.clear (juce::dontSendNotification); for (int i = 0; i < names.size(); ++i) cueOutput.addItem (names[i], i + 1); }
             const auto cue = owner.state.cueOutput.isNotEmpty() ? owner.state.cueOutput : owner.session.masterOutput();
@@ -6667,6 +6694,7 @@ private:
             const int faderTop = bottom - 114 - shown.extraVolumeHeight;
             gain.setBounds (width / 2, faderTop, 43, juce::jmax (15, bottom - 2 - faderTop));
             const int left = width / 2 - 33;
+            pan.setBounds (left, bottom - 96, 27, 33);
             soloCue.setBounds (left, bottom - 52, 27, 15); cueVolume.setBounds (left, bottom - 35, 27, 32);
             crossfader.setBounds (3, getHeight() - 19, width - 6, 15);
             const int sendTop = shown.inOut ? 124 : 38;
@@ -6749,7 +6777,7 @@ private:
         ValueSlider crossfader;
         juce::ComboBox output, cueOutput; juce::StringArray outputNames, cueOutputNames;
         juce::TextButton soloCue { "Solo" };
-        ArrangementKnob cueVolume;
+        ArrangementKnob cueVolume, pan;
         Session::MixerSections laidOut;
         float peakL = 0, peakR = 0;
         ChildMouseEvents childMouse { *this }; // A click anywhere on the strip shows the Main's chain.
@@ -32638,6 +32666,20 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         masterFader->setValue (-3, juce::sendNotificationSync); refresh();
         check (std::abs (state.masterGainDb + 3) < 1e-3, "the Session master strip edits the master level");
         session.undo(); refresh();
+        auto* mainPan = dynamic_cast<juce::Slider*> (findNamed (launcher, "Main Pan"));
+        auto* mainSolo = findNamed (launcher, "Solo/Cue");
+        check (mainPan && mainSolo && mainPan->isVisible() && mainPan->getBounds() == juce::Rectangle<int> (mainSolo->getX(), mainSolo->getY() - 44, 27, 33),
+               "Main Pan occupies the measured Session footprint above Solo/Cue");
+        mainPan->onDragStart();
+        mainPan->setValue (-.25, juce::sendNotificationSync);
+        mainPan->setValue (.5, juce::sendNotificationSync); mainPan->onDragEnd(); refresh();
+        check (std::abs (state.masterPan - .5f) < 1e-6f && mainPan->getTextFromValue (.5) == "25R", "the Session Main pan moves the output parameter and formats its position");
+        session.undo(); refresh();
+        check (state.masterPan == 0 && std::abs (mainPan->getValue()) < 1e-12, "one undo centres the whole Main pan drag");
+        session.redo(); refresh();
+        check (std::abs (mainPan->getValue() - .5) < 1e-6, "redo updates the Main pan knob");
+        mainPan->setValue (mainPan->getDoubleClickReturnValue(), juce::sendNotificationSync); refresh();
+        check (state.masterPan == 0, "the Main pan reset restores centre");
         const auto heightWithoutSends = launcher.mixerHeight();
         check (session.addReturnTrack ("Echo").wasOk(), "add a return for the Session sends"); refresh();
         auto* sendA = dynamic_cast<juce::Slider*> (findNamed (launcher, "Send A"));
