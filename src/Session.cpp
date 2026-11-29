@@ -350,7 +350,7 @@ void wireSidechain (te::ExternalPlugin& plugin, juce::UndoManager* undo)
 // A native device as the snapshot reports it; a rack also reports its chains, devices and mappings.
 Session::PluginInfo describeDevice (NativeEffectPlugin& native)
 {
-    Session::PluginInfo info { native.itemID.toString(), native.getName(), native.isEnabled() };
+    Session::PluginInfo info { native.itemID.toString(), native.getDisplayName(), native.isEnabled() };
     info.isNativeEffect = true; info.effect = native.readSettings(); info.automation = deviceAutomation (native);
     info.compareB = static_cast<bool> (native.state.getProperty (compareBProperty, false));
     if (native.getKind() == Session::EffectKind::sampler) info.sample = native.sampleFile();
@@ -5583,7 +5583,7 @@ struct Session::Impl
         if (isReturn (*audio))
         {
             juce::StringArray names;
-            for (auto* p : plugins (te::getAudioTracks (*edit).indexOf (audio))) names.add (p->getName());
+            for (auto* p : plugins (te::getAudioTracks (*edit).indexOf (audio))) names.add (p->getDisplayName());
             return names.isEmpty() ? String ("Return") : names.joinIntoString (" | ");
         }
         const bool midi = audio->state.getProperty (midiTrackProperty, false);
@@ -8675,7 +8675,10 @@ Result Session::startProject (bool builtInDefaultSet)
         for (const auto kind : { EffectKind::reverb, EffectKind::delay })
         {
             if (auto r = addReturnTrack(); r.failed()) return r;
-            if (auto r = addNativeEffect ((int) te::getAudioTracks (*impl->edit).size() - 1, kind); r.failed()) return r;
+            const int index = (int) te::getAudioTracks (*impl->edit).size() - 1;
+            if (auto r = addNativeEffect (index, kind); r.failed()) return r;
+            // Leave the return's track name automatic. The factory devices supply the displayed names.
+            impl->plugins (index).getFirst()->setCustomName (kind == EffectKind::reverb ? "Reverb" : "Delay");
         }
     }
     impl->edit->getSceneList().ensureNumberOfScenes (8);

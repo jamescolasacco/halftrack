@@ -1037,3 +1037,5 @@ The File menu maps the measured Set terminology to Halftrack’s existing projec
 Navigate focus destinations share the existing editor focus dispatcher. Browser History Back and Forward use the same recorded category and search state as the browser arrows. A change in available history refreshes the native menu. [Menu contract](research/main-menu-contract.md)
 
 The browser’s Sounds category uses the instrument catalog’s preset rows and installed instrument plug-in descriptions. Loading a sound uses the normal device-preset operation and selects a MIDI destination when necessary. [Browser behavior](research/browser-places-contract.md#sounds)
+
+The built-in starter project sets display names on its Reverb and Delay instances using the engine’s existing per-device name property. Return tracks keep automatic names derived from the ordered device chain. Older projects without device display overrides retain the devices’ built-in names.
