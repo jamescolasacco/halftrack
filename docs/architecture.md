@@ -1068,3 +1068,5 @@ The Session strip derives audio-control visibility from the same instrument and 
 A drag from a filled launcher slot resolves three destinations through the Session grid’s geometry. An ordinary slot receives an existing slot transfer. A blank track area supplies the addressed scene to `Session::dropSlotsOnNewTracks`, together with the source selection, anchor and copy modifier. The UI selects the returned track identity after the edit. Return and Main columns accept no clip drop. [Clip transfer behavior](research/session-clip-editing-contract.md#dropping-clips-after-the-tracks)
 
 Session track and Main headers have a 17-point face. The first scene begins 19 points below the Session area’s top. Painted cells, pointer targeting, scene drag destinations and vertical scrolling share the same 18-point row pitch.
+
+Device View derives its empty MIDI drop surface from the selected track’s instrument and ordered device chain. A file or Browser sample dropped there uses the engine’s single sample-load transaction on that track. Undo restores the empty chain and its drop surface.

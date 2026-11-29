@@ -14354,13 +14354,17 @@ private:
             // A group's or the Main's chain has audio devices only; a track's has its instrument too.
             const auto* track = owner.selectedChain.isEmpty() ? owner.currentTrack() : nullptr;
             const auto* devices = owner.chainDevices();
-            // With its own mixer below Arrangement, an empty audio track shows a single drop area.
-            emptyMixerDrop = owner.arrangementDisplayed() && owner.state.arrangementMixerSections.shown
-                          && ! owner.mapping() && track != nullptr && ! track->isMidi && ! track->isReturn
-                          && devices != nullptr && devices->empty();
-            sendsPanel.sync (! emptyMixerDrop);
+            // A device-free MIDI track exposes a single drop target in either musical view.
+            emptyDrop = EmptyDrop::none;
+            if (! owner.mapping() && track && devices && devices->empty())
+            {
+                if (track->isMidi && ! track->hasInstrument) emptyDrop = EmptyDrop::instrument;
+                else if (! track->isMidi && ! track->isReturn && owner.arrangementDisplayed()
+                         && owner.state.arrangementMixerSections.shown) emptyDrop = EmptyDrop::audioEffects;
+            }
+            sendsPanel.sync (emptyDrop == EmptyDrop::none);
             for (auto* part : std::initializer_list<juce::Component*> { &addButton, &manageButton, &automationButton, &masterGain, &chainView })
-                part->setVisible (! emptyMixerDrop);
+                part->setVisible (emptyDrop == EmptyDrop::none);
             const bool projectChanged = masterProjectGeneration != owner.state.projectGeneration;
             if (projectChanged) masterGain.hideTextBox (true);
             masterProjectGeneration = owner.state.projectGeneration;
@@ -14389,17 +14393,21 @@ private:
             addButton.setEnabled (devices != nullptr && ! frozen);
             repaint();
         }
+        bool acceptsSampleAsInstrument() const { return emptyDrop == EmptyDrop::instrument; }
         void mouseDown (const juce::MouseEvent& e) override
         {
-            if (emptyMixerDrop && e.mods.isPopupMenu() && addButton.isEnabled()) owner.addPluginMenu();
+            if (emptyDrop != EmptyDrop::none && e.mods.isPopupMenu() && addButton.isEnabled()) owner.addPluginMenu();
         }
         void paint (juce::Graphics& g) override
         {
-            if (emptyMixerDrop)
+            if (emptyDrop != EmptyDrop::none)
             {
                 g.fillAll (themes::colour (0xff363636));
                 g.setColour (themes::colour (0xffb5b5b5)); g.setFont (font (11.0f));
-                g.drawText ("Drop Audio Effects Here", getLocalBounds(), juce::Justification::centred);
+                if (emptyDrop == EmptyDrop::instrument)
+                    g.drawText ("Drop an Instrument or Sample Here", getLocalBounds().withTrimmedLeft (8), juce::Justification::centred);
+                else
+                    g.drawText ("Drop Audio Effects Here", getLocalBounds(), juce::Justification::centred);
                 return;
             }
             g.fillAll (themes::colour (0xff262626));
@@ -14432,7 +14440,8 @@ private:
         juce::Component chain;
         std::vector<std::unique_ptr<DevicePanel>> panels;
         SendsPanel sendsPanel;
-        bool emptyMixerDrop = false;
+        enum class EmptyDrop { none, instrument, audioEffects };
+        EmptyDrop emptyDrop = EmptyDrop::none;
         int chainLeft() const { return sendsPanel.isVisible() ? 250 : 9; }
         // MIDI effects, then the instrument, then audio devices, left to right.
         void layoutChain()
@@ -22809,6 +22818,14 @@ private:
         {
             auto safe = juce::Component::SafePointer<Impl> (this); auto file = juce::File (files[0]);
             ensureSaved ([safe, file] { if (safe != nullptr) { safe->reportOpened (safe->session.loadProject (file)); } }); return;
+        }
+        if (deviceChain.isVisible() && deviceChain.acceptsSampleAsInstrument() && deviceChain.getBounds().contains (x, y))
+        {
+            if (files.size() == 1 && isAudio (juce::File (files[0])))
+                useBrowserSample (juce::File (files[0]));
+            else
+                report (juce::Result::fail ("Drop one audio sample to create an instrument on this track."));
+            return;
         }
         if (showSession && showPiano)
         {
@@ -33633,6 +33650,30 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             session.undo(); refresh();
             check (! firstStripShows ("Track pan") && ! firstStripShows ("Track volume") && ! firstStripShows ("Send A"),
                    "undoing the instrument returns the strip to MIDI-only routing");
+            const auto emptyDetail = [&]
+            {
+                return deviceChain.isVisible() && deviceChain.acceptsSampleAsInstrument()
+                    && std::none_of (deviceChain.getChildren().begin(), deviceChain.getChildren().end(),
+                                     [] (const auto* child) { return child->isVisible(); });
+            };
+            check (emptyDetail(), "the empty MIDI device view exposes one drop surface without unrelated controls");
+            const auto dropPoint = deviceChain.getBounds().getCentre();
+            const auto tracksBefore = state.tracks.size();
+            const auto stepsBefore = session.undoSteps().size();
+            const auto verifyDrop = [&]
+            {
+                return currentTrack()->id == firstId && currentTrack()->hasInstrument
+                    && currentTrack()->instrument.effect.kind == Session::EffectKind::sampler
+                    && currentTrack()->instrument.sample == audioFixture && state.tracks.size() == tracksBefore
+                    && ! emptyDetail() && session.undoSteps().size() == stepsBefore + 1;
+            };
+            filesDropped ({ audioFixture.getFullPathName() }, dropPoint.x, dropPoint.y); refresh();
+            check (verifyDrop(), "dropping an audio file on empty Device View creates a loaded Sampler on the selected MIDI track");
+            session.undo(); refresh();
+            check (emptyDetail() && ! currentTrack()->hasInstrument, "one undo restores the empty MIDI drop surface");
+            browserItemDropped ("sample:" + audioFixture.getFullPathName(), dropPoint); refresh();
+            check (verifyDrop(), "a Browser sample drop uses the same track, instrument and undo transaction");
+            session.undo(); refresh();
         }
         {
             const auto project = library.getChildFile ("remember-workspace.halftrack");
