@@ -6,6 +6,8 @@ The coordinator owns measurements at multiple window sizes, the control bar, bro
 
 ## Opening interface evidence
 
+The menu QA contributor owns the Edit, Create, Playback and Options menu commands and their native-key regression checks. Passive key and enabled-state measurements are recorded separately from the historical shortcut captures. [Native key measurements](research/frontend-parity.md#native-key-and-enabled-state-inspection)
+
 The interface QA contributor owns the three transport scale controls and their selection and undo tests. The coordinator owns control-bar geometry and appearance. The interface QA contributor also owns the measured musical scale table, chooser ordering and pitch-membership tests.
 
 The transport, piano roll and Fit to Scale now offer all 35 modes in the measured order. All 53,760 pitch memberships across the 12 roots and 128 MIDI notes matched the original musical lookup. The first sixteen project IDs retain their original meaning. The note tool’s behavior at the ends of the MIDI range remains open. [Scale measurements](research/scales-contract.md#measured-scale-vocabulary)
