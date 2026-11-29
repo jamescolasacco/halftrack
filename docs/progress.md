@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## Navigate menu
+
+The seven implemented focus destinations use the names measured in the Mac application. Navigate’s Browser History Back and Browser History Forward restore the category and search through the same operations as the toolbar arrows and keyboard. Their unavailable states follow the browser’s navigation history. The remaining reference focus commands still need comparison and implementation.
+
 ## Opening workspace and window behavior
 
 The coordinator owns the primary transport, browser geometry, Info and Device row, packaged comparison and audio clip scale persistence. UI contributors own the Arrangement mixer, track headers, View commands and second window. QA owns the menu and scale measurements.
