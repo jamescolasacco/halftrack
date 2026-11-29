@@ -765,7 +765,7 @@ public:
                  &playButton, &stopButton, &recordButton, &overdubButton, &sessionRecordButton, &automationArmButton, &reEnableButton, &captureButton, &punchInButton, &punchOutButton, &followButton, &tempo, &nudgeDown, &nudgeUp, &meterLabel, &extButton, &tapButton, &loopButton, &clickButton, &clickSettingsButton, &positionLabel, &loopStartLabel, &loopLengthLabel, &quantisation, &backToArrangement, &followActionsButton,
                  &audioButton, &audioOfflineNotice, &addTrackButton, &addMidiButton, &newMidiClipButton, &sessionTab, &arrangementTab, &pianoTab, &importButton, &filesButton, &pluginsButton,
                  &folderButton, &upButton, &browserSearch, &browserList, &browserSidebar, &browseBack, &browseForward, &hotSwapLabel, &hotSwapClose, &info, &overview, &ruler, &timeRuler, &viewport,
-                 &horizontalScroll, &gridReadout, &zoomIn, &zoomOut, &fitButton, &launcher, &arrangementMixer, &pianoRoll, &audioClipView, &midiLaunch, &clipLoop, &clipGroove, &clipTitle, &deviceChain, &sceneView,
+                 &gridReadout, &zoomIn, &zoomOut, &fitButton, &launcher, &arrangementMixer, &pianoRoll, &audioClipView, &midiLaunch, &clipLoop, &clipGroove, &clipTitle, &deviceChain, &sceneView,
                  &mixerViewButton, &mixerViewOptions, &clipViewSelector, &deviceViewSelector })
             addAndMakeVisible (child);
         // The Clip View and Device View selectors beside it: a click shows its view, or hides the
@@ -804,7 +804,7 @@ public:
         viewport.setViewedComponent (&canvas, false);
         viewport.setScrollBarsShown (true, false);
         viewport.setScrollBarThickness (10);
-        horizontalScroll.addListener (this);
+        timeRuler.addListener (this);
         tempo.setFont (font (11.0f));
         tempo.setBorderSize ({});
         tempo.setEditable (false, true, false);
@@ -1172,7 +1172,7 @@ public:
         juce::MenuBarModel::setMacMainMenu (nullptr);
        #endif
         browserList.setModel (nullptr);
-        horizontalScroll.removeListener (this);
+        timeRuler.removeListener (this);
         viewport.setViewedComponent (nullptr, false);
         setLookAndFeel (nullptr);
     }
@@ -1537,7 +1537,7 @@ public:
         if (secondOpen && mainSession) area = otherWorkspace;
         viewport.setVisible (arrangementVisible);
         ruler.setVisible (arrangementVisible);
-        horizontalScroll.setVisible (arrangementVisible); gridReadout.setVisible (arrangementVisible);
+        gridReadout.setVisible (arrangementVisible);
         sessionTab.setToggleState (mainSession, juce::dontSendNotification);
         arrangementTab.setToggleState (! mainSession, juce::dontSendNotification);
         pianoTab.setToggleState (showPiano, juce::dontSendNotification);
@@ -1547,17 +1547,16 @@ public:
         arrangementMixerLaidOut = arrangementMixerShown ? arrangementMixer.preferredHeight() : -1;
         if (arrangementMixerShown)
             arrangementMixer.setBounds (area.removeFromBottom (juce::jlimit (0, juce::jmax (0, area.getHeight() - minimumArrangementHeight), arrangementMixerLaidOut)));
-        const auto foot = area.removeFromBottom (12);
+        const auto foot = area.removeFromBottom (TimeRuler::height);
         timeRuler.setVisible (arrangementVisible);
-        timeRuler.setBounds (area.removeFromBottom (TimeRuler::height));
         overview.setVisible (arrangementVisible && state.arrangementOverview);
         if (overview.isVisible()) overview.setBounds (area.removeFromTop (Overview::height));
         ruler.setBounds (area.removeFromTop (rulerHeight + (meterLaneShown() ? meterLaneHeight : 0)));
         const auto previousTimelineWidth = canvas.timelineWidth();
         viewport.setBounds (area);
         canvas.resized();
-        horizontalScroll.setBounds (foot.withWidth (juce::jmax (0, canvas.timelineWidth())));
-        gridReadout.setBounds (foot.withTrimmedLeft (horizontalScroll.getWidth() + 6).withWidth (60).expanded (0, 1));
+        timeRuler.setBounds (foot.withWidth (juce::jmax (0, canvas.timelineWidth())));
+        gridReadout.setBounds (foot.withTrimmedLeft (timeRuler.getWidth() + 6).withWidth (60));
         if (canvas.timelineWidth() != previousTimelineWidth) restoreArrangementViewport();
         ruler.resized(); // Place controls using the final timeline width after window resizing.
         updateScroll();
@@ -6498,6 +6497,7 @@ private:
     Overview overview { *this };
     void restoreArrangementViewport()
     {
+        timeRuler.cancelPendingUpdate();
         const auto view = session.arrangementViewport();
         viewStart = secondsAt (view.firstBeat);
         if (canvas.timelineWidth() > 0)
@@ -6505,6 +6505,7 @@ private:
     }
     void scrollArrangementTo (double start)
     {
+        timeRuler.cancelPendingUpdate();
         viewStart = juce::jmax (0.0, start);
         const auto firstBeat = beatsAt (viewStart);
         if (canvas.timelineWidth() > 0)
@@ -6519,11 +6520,17 @@ private:
 
     // The Arrangement's time ruler, after the reference's: below the tracks, the time in minutes and
     // seconds or in SMPTE frames (Options > Time Ruler Format), labelled at steps at least 64 pixels apart.
-    class TimeRuler final : public juce::Component
+    class TimeRuler final : public juce::ScrollBar
     {
     public:
-        explicit TimeRuler (Impl& o) : owner (o) { setName ("Time ruler"); }
-        static constexpr int height = 16;
+        explicit TimeRuler (Impl& o) : ScrollBar (false), owner (o)
+        {
+            setName ("Time ruler");
+            setTitle (getName());
+            setWantsKeyboardFocus (true);
+            setAutoHide (false);
+        }
+        static constexpr int height = 21;
         // Frames a second, and whether drop-frame numbering applies.
         static double frameRate (Session::TimeFormat format)
         {
@@ -6574,20 +6581,32 @@ private:
         }
         void paint (juce::Graphics& g) override
         {
-            const auto width = juce::jmin (getWidth(), owner.canvas.timelineWidth());
-            g.setColour (themes::colour (0xff1e1e1e)); g.fillRect (getLocalBounds());
-            g.setColour (line); g.drawHorizontalLine (0, 0.0f, (float) getWidth());
+            g.fillAll (themes::colour (0xff363636));
             const auto format = owner.state.timeRulerFormat;
-            const auto every = step (64.0 / owner.pixelsPerSecond, format);
-            g.setFont (font (9.5f));
-            for (auto t = std::floor (owner.viewStart / every) * every; ; t += every)
+            const auto interval = step (64.0 / owner.pixelsPerSecond, format);
+            const auto subdivisions = juce::jlimit (1, 5, juce::roundToInt (interval / step (interval / 5.0, format)));
+            const auto increment = interval / subdivisions;
+            const auto markings = themes::colour (0xff6b6b6b);
+            g.setFont (font (11.0f));
+            for (auto tick = (juce::int64) std::floor (owner.viewStart / increment); ; ++tick)
             {
-                const auto x = (float) ((t - owner.viewStart) * owner.pixelsPerSecond);
-                if (x > (float) width) break;
-                if (x < 0) continue;
-                g.setColour (muted); g.drawVerticalLine ((int) x, 1.0f, 5.0f);
-                g.setColour (ink.withAlpha (0.75f)); g.drawText (label (t, format, every), juce::Rectangle<float> (x + 3, 2, 90, (float) getHeight() - 2), juce::Justification::centredLeft, false);
+                const auto time = tick * increment;
+                const int x = juce::roundToInt ((time - owner.viewStart) * owner.pixelsPerSecond);
+                if (x >= getWidth()) break;
+                const bool major = tick % subdivisions == 0;
+                g.setColour (markings);
+                g.fillRect (x, 0, 1, major ? 8 : 2);
+                if (major)
+                {
+                    g.fillRect (x, 7, 2, 1);
+                    g.setColour (themes::colour (0xff919191));
+                    g.drawText (label (time, format, interval), x + 3, 1, 90, 13, juce::Justification::centredLeft, false);
+                }
             }
+            const auto x = (float) ((owner.state.position - owner.viewStart) * owner.pixelsPerSecond);
+            juce::Path marker;
+            marker.addTriangle (x, 0.5f, x - 3.5f, 5.0f, x + 3.5f, 5.0f);
+            g.setColour (themes::colour (0xff03c3d5)); g.fillPath (marker);
         }
         // Dragging scrolls the Arrangement, the pressed time staying under the pointer, as the reference's time
         // ruler does (its manual, section 6.1).
@@ -15208,7 +15227,6 @@ private:
     int selectedDrumPad = 0; // The Drum Sampler pad that browser samples load into.
     DeviceChain deviceChain;
     juce::Viewport viewport;
-    juce::ScrollBar horizontalScroll { false };
     // The grid's step, at the foot of the Arrangement beside its scroll bar, as the reference shows
     // it there; Off while snapping is off. A click offers the grid's settings.
     class GridReadout final : public juce::Component, public juce::SettableTooltipClient
@@ -15948,7 +15966,7 @@ private:
     {
         auto& arrangementHost = secondOpen && mainSessionWhenSplit ? static_cast<juce::Component&> (secondSurface) : *this;
         auto& sessionHost = secondOpen && ! mainSessionWhenSplit ? static_cast<juce::Component&> (secondSurface) : *this;
-        for (auto* part : std::initializer_list<juce::Component*> { &viewport, &ruler, &timeRuler, &overview, &horizontalScroll, &gridReadout, &arrangementMixer })
+        for (auto* part : std::initializer_list<juce::Component*> { &viewport, &ruler, &timeRuler, &overview, &gridReadout, &arrangementMixer })
             if (part->getParentComponent() != &arrangementHost) arrangementHost.addChildComponent (*part);
         if (launcher.getParentComponent() != &sessionHost) sessionHost.addChildComponent (launcher);
         auto& clipHost = secondOpen && ! mainClipWhenSplit ? static_cast<juce::Component&> (secondSurface) : *this;
@@ -18781,11 +18799,13 @@ private:
     void fitTimeline() { setView (0, canvas.timelineWidth() / juce::jmax (8.0 * 240.0 / state.tempo, state.duration * 1.08)); }
     void updateScroll()
     {
+        // Keyboard, wheel and accessibility range changes must reach the view before a refresh writes it back.
+        timeRuler.handleUpdateNowIfNeeded();
         const auto visible = juce::jmax (1.0, canvas.timelineWidth() / pixelsPerSecond);
         const auto total = juce::jmax (visible, state.duration + 8 * 240.0 / state.tempo, viewStart + visible);
-        horizontalScroll.setRangeLimits (0.0, total, juce::dontSendNotification);
-        horizontalScroll.setCurrentRange (viewStart, visible, juce::dontSendNotification);
-        horizontalScroll.setSingleStepSize (60.0 / state.tempo);
+        timeRuler.setRangeLimits (0.0, total, juce::dontSendNotification);
+        timeRuler.setCurrentRange (viewStart, visible, juce::dontSendNotification);
+        timeRuler.setSingleStepSize (60.0 / state.tempo);
         gridReadout.repaint();
     }
     void scrollBarMoved (juce::ScrollBar*, double start) override
@@ -25676,7 +25696,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         const auto visible = canvas.timelineWidth() / pixelsPerSecond;
         check (session.play().wasOk(), "start the transport"); session.seek (visible * 1.5); refresh();
         check (state.playing && std::abs (viewStart - state.position) < 1e-6 && state.position > visible, "while playing the view turns to the playhead's page");
-        scrollBarMoved (&horizontalScroll, 0);
+        scrollBarMoved (&timeRuler, 0);
         check (followPlayhead && followButton.getToggleState() && followPause == FollowPause::untilResumed && followButton.getAlpha() < 1.0f,
                "scrolling by hand while playing pauses Follow, its switch staying on, dimmed");
         session.seek (visible * 3); refresh();
@@ -29804,7 +29824,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                    "drop-frame skips frames 0 and 1 of the minute after a semicolon; 29.97 without dropping counts them");
             check (TimeRuler::step (.3, F::minutesSeconds) == .5 && std::abs (TimeRuler::step (.03, F::smpte25) - .04) < 1e-12 && TimeRuler::step (.5, F::smpte30) == 1,
                    "labels step by the first of the format's steps at least 64 pixels long");
-            check (timeRuler.isVisible() && timeRuler.getHeight() == TimeRuler::height && timeRuler.getBottom() <= horizontalScroll.getY(), "the time ruler shows under the Arrangement's tracks");
+            check (timeRuler.isVisible() && timeRuler.getHeight() == TimeRuler::height && timeRuler.getY() == viewport.getBottom() && timeRuler.getWidth() == canvas.timelineWidth(), "the 21-point time ruler and horizontal scroll control share one surface directly under the tracks");
             check (entry ("Options", menuTimeFormat)->isTicked, "it counts minutes and seconds at first");
             menuItemSelected (menuTimeFormat + (int) F::smpte25, 5);
             check (state.timeRulerFormat == F::smpte25 && entry ("Options", menuTimeFormat + (int) F::smpte25)->isTicked && ! entry ("Options", menuTimeFormat)->isTicked,
@@ -29869,6 +29889,32 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             const juce::Point<float> tick (300.0f, 8.0f), dragged = tick + juce::Point<float> (100.0f, 30.0f);
             timeRuler.mouseDown (onRuler (timeRuler, tick, tick, false)); timeRuler.mouseDrag (onRuler (timeRuler, dragged, tick, true)); timeRuler.mouseUp (onRuler (timeRuler, dragged, tick, true));
             check (std::abs (viewStart - 9) < 1e-6 && std::abs (pixelsPerSecond - 100) < 1e-9, "dragging the time ruler right shows earlier time by the distance dragged, without zooming");
+            for (int y : { 0, 10, TimeRuler::height - 1 })
+            {
+                setView (10, 100); refresh();
+                const juce::Point<float> from (300, (float) y), to (200, (float) y);
+                timeRuler.mouseDown (onRuler (timeRuler, from, from, false));
+                timeRuler.mouseDrag (onRuler (timeRuler, to, from, true));
+                timeRuler.mouseUp (onRuler (timeRuler, to, from, true));
+                check (timeRuler.getParentComponent()->getComponentAt (timeRuler.getX() + 300, timeRuler.getY() + y) == &timeRuler
+                       && std::abs (viewStart - 11) < 1e-6 && std::abs (timeRuler.getCurrentRangeStart() - viewStart) < 1e-6,
+                       "the populated clock ruler pans at row " + juce::String (y) + " and updates its real scroll range");
+            }
+            setView (0, 100); refresh();
+            check (timeRuler.getWantsKeyboardFocus() && timeRuler.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)), "the clock ruler exposes the horizontal scrollbar's keyboard command");
+            refresh();
+            check (viewStart > 0 && std::abs (viewStart - timeRuler.getCurrentRangeStart()) < 1e-6,
+                   "moving the clock ruler by keyboard scrolls the populated Arrangement");
+            const auto accessibility = timeRuler.createAccessibilityHandler();
+            auto* scrollValue = accessibility->getValueInterface();
+            check (accessibility->getRole() == juce::AccessibilityRole::scrollBar && accessibility->getTitle() == "Time ruler"
+                   && scrollValue != nullptr && ! scrollValue->isReadOnly(), "the clock ruler exposes an editable accessibility scroll value");
+            scrollValue->setValue (2.0); refresh();
+            check (std::abs (viewStart - 2.0) < 1e-6, "an accessibility range change pans the Arrangement across a refresh");
+            juce::MouseWheelDetails wheel;
+            wheel.deltaX = -0.3f;
+            timeRuler.mouseWheelMove (onRuler (timeRuler, tick, tick, false), wheel); refresh();
+            check (viewStart > 2.0, "a horizontal wheel gesture over the clock pans the Arrangement");
             session.undo(); refresh(); fitTimeline();
         }
         menuItemSelected (menuPluginWindows, 4);
@@ -34214,7 +34260,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             setSize (1710, 1027); showArrangementView(); refresh(); resized();
             check (laneHeight (0) == 88 && laneHeight (3) == 88 && laneHeight (4) == 19 && laneHeight (5) == 19,
                    "switching the factory project to Arrangement shows four full tracks and two folded returns");
-            check (canvas.getWidth() == viewport.getWidth() && horizontalScroll.getWidth() == canvas.timelineWidth(),
+            check (canvas.getWidth() == viewport.getWidth() && timeRuler.getWidth() == canvas.timelineWidth(),
                    "an Arrangement that fits uses its full width for the timeline and mixer");
             const auto picture = [&] { return canvas.createComponentSnapshot ({ 0, 0, canvas.timelineWidth(), canvas.getHeight() }); };
             auto timeline = picture();
