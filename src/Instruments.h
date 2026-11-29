@@ -8,7 +8,7 @@
 #include "OscillatorSaw.h"
 #include "Session.h"
 #include "SmartVoicing.h"
-#include "SustainSegment.h"
+#include "VoiceEnvelope.h"
 #include "UnisonVoicing.h"
 #include "VoiceAmplifierClock.h"
 #include <array>
@@ -27,7 +27,8 @@ enum : size_t { osc1Shape, osc1Octave, osc1Semitone, osc1Detune, osc1Level, osc1
     filterType, cutoff, resonance, filterEnvelope, keyTracking, filterAttack, filterDecay, filterSustain, filterRelease,
     ampAttack, ampDecay, ampSustain, ampRelease, lfoShape, lfoRate, lfoPitch, lfoCutoff, lfoAmp,
     glide, voiceMode, unison, unisonDetune, velocityAmp, velocityCutoff, bendRange, volume, noiseColorHz, keyPriority,
-    ampPathMode, ampPathLevel, ampPathPan, osc1Enabled, osc2Enabled, osc1SourceLevel, osc2SourceLevel, sourceMasterLevel, ampSustainTimed, ampSustainSeconds, filter24Model, filter1CutoffHz, filter1Q, sawModel, count };
+    ampPathMode, ampPathLevel, ampPathPan, osc1Enabled, osc2Enabled, osc1SourceLevel, osc2SourceLevel, sourceMasterLevel, ampSustainTimed, ampSustainSeconds, filter24Model, filter1CutoffHz, filter1Q, sawModel,
+    ampContour, amp1Attack, amp1Decay, amp1Sustain, amp1Release, count };
 enum class AmpPathMode { legacyMix, on, off };
 constexpr float stockAmpLevel = 0.474311769f;
 constexpr float stockOscillatorLevel = 0.8062000275f;
@@ -123,6 +124,7 @@ private:
         Envelope amp, filter;
         amplifier::ControlClock ampControls;
         SustainSegment polySustain;
+        amplifier::VoiceEnvelope polyEnvelope;
         std::array<filter24::LowPass, 2> polyFilter;
         filter24::Coefficients polyFilterCoefficients {};
         float polyCutoff = 0, polyQ = 0;
@@ -158,6 +160,7 @@ private:
     UnisonVoicing polyVoicing { 1, 1 };
     std::array<float, 2> polyBasePeriods {};
     float polyRateOctaves = 0;
+    bool usePolyEnvelope = false;
     float polyAmpLevel = 1.0f, polyAmpPan = 0.5f;
     std::array<float, 2> polySourceGains { 1.0f, 1.0f };
     float polyMasterGain = 1.0f;

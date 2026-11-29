@@ -982,3 +982,7 @@ A Poly Synth instance prepares a shared 833-sample impulse table and holds its a
 Serialized native device settings and presets are parsed as finite numbers. Discrete choices must be integral before conversion. Continuous bounds are evaluated at the float precision used by the device, so a decimal representation of the minimum resonance survives a save and reopen.
 
 New Project, track insertion, mapping and capture also require their registered keyboard modifiers. Extra modifiers cannot create a project or track as a side effect. The desktop UI suite checks both the original track identity and track count for those combinations.
+
+## Poly Synth first-amplifier contour
+
+Amp 1 offers exponential or linear attack, decay, timed sustain and release. Its attack, decay and release times are stored in seconds. The gain is dimensionless. A held note runs to the specified sustain level and then follows its sustain-time segment. Non-legato retriggers above 0.0001 amplitude first ramp to zero over one millisecond. The envelope exposes each frame before advancing, including the boundary sample between stages. Each sounding voice owns fixed-size state. The Standard setting uses the previous amplifier shape, and missing settings in saved projects, presets and A/B snapshots select Standard. The new contour uses the existing MIDI gate and voice allocation.

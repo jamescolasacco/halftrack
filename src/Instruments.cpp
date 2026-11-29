@@ -248,6 +248,7 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
             voice.polyFilter = {};
             voice.polyCutoff = 0;
         }
+    const bool usedPolyEnvelope = usePolyEnvelope;
     const auto previousAmpMode = settings.values[poly::ampPathMode];
     const bool sustainWasTimed = settings.values[poly::ampSustainTimed] != 0
                              && previousAmpMode == static_cast<float> (poly::AmpPathMode::on);
@@ -326,10 +327,24 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
                     if (polyRenderStarted) slot.color.setTarget (v[poly::noiseColorHz]);
                     else slot.color.reset (rate, v[poly::noiseColorHz]);
                 }
+            usePolyEnvelope = mode == poly::AmpPathMode::on && v[poly::ampContour] != 0;
+            const amplifier::EnvelopeSettings contour { v[poly::amp1Attack], v[poly::amp1Decay], v[poly::amp1Sustain],
+                v[poly::ampSustainSeconds], v[poly::amp1Release], v[poly::ampContour] == 1, v[poly::ampSustainTimed] != 0 };
             lfo.setRate (v[poly::lfoRate], rate);
             for (auto& voice : voices)
             {
-                if (mode == poly::AmpPathMode::on && v[poly::ampSustainTimed] != 0 && voice.amp.stage == Envelope::Stage::sustain)
+                if (usePolyEnvelope)
+                {
+                    voice.polyEnvelope.configure (contour, static_cast<float> (rate));
+                    if (! usedPolyEnvelope && voice.active)
+                    {
+                        voice.polyEnvelope.reset();
+                        voice.polyEnvelope.adopt (static_cast<float> (voice.amp.level), voice.held || voice.sustained);
+                    }
+                }
+                else if (usedPolyEnvelope && voice.active)
+                    voice.amp.level = voice.polyEnvelope.value();
+                if (! usePolyEnvelope && mode == poly::AmpPathMode::on && v[poly::ampSustainTimed] != 0 && voice.amp.stage == Envelope::Stage::sustain)
                 {
                     if (sustainWasTimed) voice.polySustain.retime (v[poly::ampSustainSeconds], static_cast<float> (rate));
                     else voice.polySustain.start (static_cast<float> (voice.amp.level), v[poly::ampSustainSeconds], static_cast<float> (rate));
@@ -429,6 +444,11 @@ void InstrumentDSP::start (Voice& v, int channel, int note, double velocity, boo
     {
         v.polyLayers = polyVoicing.layers;
         v.serial = nextPolySerial++;
+        if (usePolyEnvelope)
+        {
+            if (! wasActive) v.polyEnvelope.reset();
+            if (retrigger) v.polyEnvelope.trigger();
+        }
         // Keep Halftrack's fresh-note onset. Only running amplifiers need to
         // interpolate a change to their level or pan.
         if (! wasActive) v.ampControls.startSettled (rate, polyAmpLevel, polyAmpPan);
@@ -465,6 +485,7 @@ void InstrumentDSP::release (Voice& v) noexcept
 {
     if (kind == Kind::polySynth && (v.held || v.sustained)) v.serial = nextPolySerial++;
     v.held = false; v.sustained = false;
+    if (kind == Kind::polySynth && usePolyEnvelope) v.polyEnvelope.release();
     v.amp.release(); v.filter.release(); for (auto& op : v.operators) op.release();
 }
 void InstrumentDSP::applyPolyMonoChange (const MonoKeyPriority::Change& change) noexcept
@@ -691,7 +712,8 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
     const bool timed = mode == AmpPathMode::on && p[ampSustainTimed] != 0;
     const auto previousStage = v.amp.stage;
     double amp = v.amp.tick();
-    if (timed && v.amp.stage == Envelope::Stage::sustain)
+    if (usePolyEnvelope) amp = v.polyEnvelope.next();
+    else if (timed && v.amp.stage == Envelope::Stage::sustain)
     {
         if (previousStage != Envelope::Stage::sustain)
             v.polySustain.start (static_cast<float> (amp), p[ampSustainSeconds], static_cast<float> (rate));
@@ -977,7 +999,14 @@ void InstrumentDSP::renderVoice (Voice& v, double& left, double& right) noexcept
         case Kind::wavetableSynth: renderWavetable (v, left, right); break;
         case Kind::sampler: renderSampler (v, left, right); if (! v.active) return; break;
         case Kind::drumSampler: renderDrumSampler (v, left, right); if (! v.active) return; break;
-        default: renderPoly (v, left, right); break;
+        default:
+            renderPoly (v, left, right);
+            if (usePolyEnvelope)
+            {
+                if (! v.polyEnvelope.active()) v.active = false;
+                return;
+            }
+            break;
     }
     if (! v.amp.active() || (v.amp.stage == Envelope::Stage::sustain && v.amp.sustainLevel <= 0)) v.active = false;
 }

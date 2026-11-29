@@ -79,7 +79,8 @@ ROOTS = {
 
     "src/PolyFilter24.h": ("from", "arithmeticForFrame", "controlBlockWidth", "next", "reset"),
     "src/UtilityFilters.h": ("process", "highSide", "audition", "configure"),
-    "src/SustainSegment.h": ("start", "retime", "next"),
+    "src/SustainSegment.h": ("start", "retime", "retarget", "next", "setRemainingTime"),
+    "src/VoiceEnvelope.h": ("configure", "trigger", "release", "next", "adopt", "reset", "begin"),
     "src/VoiceAmplifierClock.h": ("startSettled", "advance"),
     "src/VoiceAmplifier.h": ("oscillatorLevelFromNormalized", "levelFromNormalized",
                               "masterLevelFromNormalized", "panFromNormalized", "apply", "hostOutputSample"),
