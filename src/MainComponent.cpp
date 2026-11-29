@@ -70,6 +70,61 @@ juce::Font font (float size = 12.0f, bool bold = false)
     return juce::Font (juce::FontOptions (size, bold ? juce::Font::bold : juce::Font::plain));
 }
 
+// The accessible names are read aloud. Both the menu rows and the collapsed field draw musical signs.
+constexpr std::array<const char*, 12> scaleRootNames { "C", "C sharp /D flat ", "D", "D sharp /E flat ", "E", "F",
+                                                      "F sharp /G flat ", "G", "G sharp /A flat ", "A", "A sharp /B flat ", "B" };
+constexpr const char* scaleRootChooserName = "Current Scale Root";
+
+bool isControlBarScaleRoot (const juce::Component* component)
+{
+    return component != nullptr && component->getName() == scaleRootChooserName;
+}
+
+juce::String scaleRootNotation (juce::String name)
+{
+    return name.replace (" sharp ", juce::String::charToString (0x266f))
+               .replace (" flat ", juce::String::charToString (0x266d));
+}
+
+// The natural letters share one baseline. Musical symbols from system fallback fonts can be
+// taller than those letters, so fit their outlines into the measured type and spacing.
+void drawScaleRootNotation (juce::Graphics& g, const juce::String& text, juce::Rectangle<int> bounds)
+{
+    struct Glyph
+    {
+        juce::juce_wchar symbol;
+        float left, top, width, height, advance;
+        juce::Path outline {};
+    };
+    static const auto glyphs = []
+    {
+        std::array<Glyph, 10> table {{
+            { 'A', 0.0f, 5.0f, 6.5f, 7.0f, 7.5f }, { 'B', 1.0f, 5.0f, 5.0f, 7.0f, 7.0f },
+            { 'C', 0.5f, 5.0f, 6.0f, 7.0f, 7.5f }, { 'D', 1.0f, 5.0f, 5.5f, 7.0f, 8.0f },
+            { 'E', 1.0f, 5.0f, 4.5f, 7.0f, 6.5f }, { 'F', 1.0f, 5.0f, 4.5f, 7.0f, 6.5f },
+            { 'G', 0.5f, 4.5f, 6.5f, 7.5f, 8.0f }, { '/', 0.0f, 4.5f, 4.5f, 8.0f, 4.5f },
+            { 0x266f, 0.0f, 5.0f, 4.0f, 7.0f, 5.5f }, { 0x266d, 0.0f, 4.0f, 3.5f, 8.0f, 4.0f }
+        }};
+        for (auto& glyph : table)
+        {
+            juce::GlyphArrangement run;
+            run.addLineOfText (font (48.0f), juce::String::charToString (glyph.symbol), 0, 0);
+            run.createPath (glyph.outline);
+        }
+        return table;
+    }();
+    auto x = (float) bounds.getX();
+    const auto y = (float) bounds.getY() + (bounds.getHeight() - 17) * .5f;
+    for (auto c : scaleRootNotation (text))
+    {
+        const auto glyph = std::find_if (glyphs.begin(), glyphs.end(), [c] (const Glyph& item) { return item.symbol == c; });
+        if (glyph == glyphs.end()) continue;
+        g.fillPath (glyph->outline, glyph->outline.getTransformToScaleToFit (x + glyph->left, y + glyph->top,
+                                                                            glyph->width, glyph->height, false));
+        x += glyph->advance;
+    }
+}
+
 void addScaleModes (juce::ComboBox& chooser)
 {
     for (const int mode : Session::scaleMenuOrder)
@@ -276,8 +331,52 @@ public:
     void positionComboBoxText (juce::ComboBox& box, juce::Label& label) override
     {
         // The arrow (see drawComboBox) takes the last 18 pixels; the text has the rest.
-        label.setBounds (1, 1, juce::jmax (0, box.getWidth() - 18), box.getHeight() - 2);
+        if (isControlBarScaleRoot (&box))
+            label.setBounds (4, 0, juce::jmax (0, box.getWidth() - 12), box.getHeight());
+        else
+            label.setBounds (1, 1, juce::jmax (0, box.getWidth() - 18), box.getHeight() - 2);
         label.setFont (getComboBoxFont (box));
+    }
+    void drawLabel (juce::Graphics& g, juce::Label& label) override
+    {
+        if (! isControlBarScaleRoot (label.getParentComponent()))
+            return LookAndFeel_V4::drawLabel (g, label);
+        g.setColour (label.findColour (juce::Label::textColourId));
+        drawScaleRootNotation (g, label.getText(), label.getLocalBounds());
+    }
+    juce::PopupMenu::Options getOptionsForComboBoxPopupMenu (juce::ComboBox& box, juce::Label& label) override
+    {
+        auto options = LookAndFeel_V4::getOptionsForComboBoxPopupMenu (box, label);
+        if (! isControlBarScaleRoot (&box)) return options;
+        // The root list opens below the field even when the current pitch is halfway down the list.
+        return options.withTargetScreenArea (box.getScreenBounds().translated (1, 1)).withItemThatMustBeVisible (0);
+    }
+    void getIdealPopupMenuItemSizeWithOptions (const juce::String& text, bool separator, int standardHeight,
+                                               int& width, int& height, const juce::PopupMenu::Options& options) override
+    {
+        if (! isControlBarScaleRoot (options.getTargetComponent()))
+            return LookAndFeel_V4::getIdealPopupMenuItemSizeWithOptions (text, separator, standardHeight, width, height, options);
+        width = options.getTargetComponent()->getWidth();
+        height = 17;
+    }
+    int getPopupMenuBorderSizeWithOptions (const juce::PopupMenu::Options& options) override
+    {
+        return isControlBarScaleRoot (options.getTargetComponent()) ? 0 : LookAndFeel_V4::getPopupMenuBorderSizeWithOptions (options);
+    }
+    void drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Rectangle<int>& bounds, bool highlighted,
+                                       const juce::PopupMenu::Item& item, const juce::PopupMenu::Options& options) override
+    {
+        if (! isControlBarScaleRoot (options.getTargetComponent()))
+            return LookAndFeel_V4::drawPopupMenuItemWithOptions (g, bounds, highlighted, item, options);
+        g.setColour (themes::colour (0xff242424));
+        g.fillRect (bounds);
+        if (highlighted)
+        {
+            g.setColour (themes::colour (0xffb0ddeb));
+            g.fillRect (bounds.reduced (0, 1));
+        }
+        g.setColour (themes::colour (highlighted ? 0xff070707 : 0xffb5b5b5));
+        drawScaleRootNotation (g, item.text, bounds.withTrimmedLeft (4));
     }
     juce::Label* createSliderTextBox (juce::Slider& slider) override
     {
@@ -337,6 +436,15 @@ public:
     {
         g.setColour (box.findColour (juce::ComboBox::backgroundColourId));
         g.fillRect (0, 0, width, height);
+        if (isControlBarScaleRoot (&box))
+        {
+            const float x = (float) width - 5.5f, y = height * .5f;
+            juce::Path arrow;
+            arrow.addTriangle (x - 2.5f, y - 1.5f, x + 2.5f, y - 1.5f, x, y + 1.5f);
+            g.setColour (box.findColour (juce::ComboBox::textColourId));
+            g.fillPath (arrow);
+            return;
+        }
         g.setColour (line);
         g.drawRect (0, 0, width, height);
         juce::Path p;
@@ -758,10 +866,10 @@ public:
         globalScaleButton.setTooltip ("Use the scale for the selected clips, or for new clips when none are selected.");
         globalScaleButton.setClickingTogglesState (true);
         globalScaleButton.setColour (juce::TextButton::buttonOnColourId, themes::colour (0xffbf99ff));
-        globalScaleRoot.setName ("Current Scale Root");
+        globalScaleRoot.setName (scaleRootChooserName);
         globalScaleMode.setName ("Current Scale Name");
-        for (int root = 0; root < 12; ++root)
-            globalScaleRoot.addItem (midimonitor::noteName (60 + root).dropLastCharacters (1), root + 1);
+        for (int root = 0; root < static_cast<int> (scaleRootNames.size()); ++root)
+            globalScaleRoot.addItem (scaleRootNames[(size_t) root], root + 1);
         addScaleModes (globalScaleMode);
         globalScaleRoot.setTextWhenNothingSelected ("*");
         globalScaleMode.setTextWhenNothingSelected ("*");
@@ -17726,6 +17834,9 @@ private:
         globalScaleButton.setButtonText (uniformMode ? juce::String::charToString (0x266f) : juce::String ("*"));
         globalScaleRoot.setSelectedId (all (&Session::ScaleSettings::root) ? scale.root + 1 : 0, juce::dontSendNotification);
         globalScaleMode.setSelectedId (all (&Session::ScaleSettings::mode) ? scale.mode + 1 : 0, juce::dontSendNotification);
+        const auto pitchText = scale.enabled && uniformMode ? 0xffb5b5b5 : 0xff696969;
+        globalScaleRoot.setColour (juce::ComboBox::backgroundColourId, themes::colour (0xff363636));
+        globalScaleRoot.setColour (juce::ComboBox::textColourId, themes::colour (pitchText));
         globalScaleButton.setEnabled (editable); globalScaleRoot.setEnabled (editable); globalScaleMode.setEnabled (editable);
     }
     template <typename Value>
@@ -23375,6 +23486,31 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             return box.getNumItems() == Session::scaleModeCount && box.getItemText (3) == "Mixolydian"
                 && box.getItemId (3) == 6 && box.getItemText (22) == "Bhairav" && box.getItemText (34) == "Messiaen 7";
         };
+        const std::array<const char*, 12> printedRoots { "C", "C♯/D♭", "D", "D♯/E♭", "E", "F", "F♯/G♭", "G", "G♯/A♭", "A", "A♯/B♭", "B" };
+        bool rootChoicesMatch = globalScaleRoot.getNumItems() == (int) printedRoots.size();
+        for (int row = 0; row < (int) printedRoots.size(); ++row)
+            rootChoicesMatch = rootChoicesMatch && globalScaleRoot.getItemId (row) == row + 1
+                && scaleRootNotation (globalScaleRoot.getItemText (row)) == juce::String::fromUTF8 (printedRoots[(size_t) row]);
+        check (rootChoicesMatch, "the transport shows natural notes and sharp/flat pairs in chromatic order");
+        juce::Image accidental (juce::Image::ARGB, 88, 34, true);
+        {
+            juce::Graphics drawing (accidental);
+            drawing.addTransform (juce::AffineTransform::scale (2.0f));
+            drawing.setColour (juce::Colours::white);
+            drawScaleRootNotation (drawing, globalScaleRoot.getItemText (6), { 4, 0, 32, 17 });
+        }
+        juce::Rectangle<int> inkBounds;
+        for (int y = 0; y < accidental.getHeight(); ++y)
+            for (int x = 0; x < accidental.getWidth(); ++x)
+                if (accidental.getPixelAt (x, y).getAlpha() > 90)
+                    inkBounds = inkBounds.getUnion ({ x, y, 1, 1 });
+        check (std::abs (inkBounds.getX() - 10) <= 2
+                   && std::abs (inkBounds.getRight() - 63) <= 2 && std::abs (inkBounds.getY() - 8) <= 1
+                   && std::abs (inkBounds.getBottom() - 25) <= 1, "Retina accidental lettering fits the measured pitch-name bounds");
+        int rootWidth = 0, rootHeight = 0;
+        theme.getIdealPopupMenuItemSizeWithOptions (globalScaleRoot.getItemText (6), false, 0, rootWidth, rootHeight,
+                                                   juce::PopupMenu::Options{}.withTargetComponent (&globalScaleRoot));
+        check (rootWidth == globalScaleRoot.getWidth() && rootHeight == 17, "scale menu rows use the root field width and 17-point spacing");
         check (hasMusicalOrder (*mode) && hasMusicalOrder (globalScaleMode), "both scale menus use the measured order and stable project IDs");
         globalScaleMode.setSelectedId (35, juce::sendNotificationSync);
         check (currentMidiClip()->scale.mode == 34 && mode->getSelectedId() == 35, "the transport selects the last mode in the piano roll");
@@ -23387,6 +23523,9 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         check (globalScaleButton.getToggleState() && globalScaleRoot.getText() == "D" && globalScaleMode.getText() == "Minor",
                "the control bar reflects the clip editor's D minor");
         globalScaleRoot.setSelectedId (7, juce::sendNotificationSync);
+        check (globalScaleRoot.getText() == "F sharp /G flat "
+                   && scaleRootNotation (globalScaleRoot.getText()) == juce::String::fromUTF8 ("F♯/G♭"),
+               "the selected transport accidental is written with both signs and spoken with both note names");
         check (currentMidiClip()->scale == Session::ScaleSettings { true, 6, 1 } && root->getText() == "F#",
                "changing the control bar root updates the selected clip and its open editor");
         session.undo(); refresh();

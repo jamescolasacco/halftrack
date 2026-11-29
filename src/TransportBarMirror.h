@@ -63,7 +63,11 @@ public:
             if (primary.onChange) primary.onChange();
             sync();
         };
-        entries.back().sync = [&primary, &other] { other.setSelectedId (primary.getSelectedId(), juce::dontSendNotification); };
+        entries.back().sync = [&primary, &other]
+        {
+            primary.copyAllExplicitColoursTo (other);
+            other.setSelectedId (primary.getSelectedId(), juce::dontSendNotification);
+        };
         return other;
     }
 
