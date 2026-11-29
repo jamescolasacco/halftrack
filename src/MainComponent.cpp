@@ -1130,7 +1130,7 @@ public:
         const bool browserShown = showBrowser || mapping();
         // The detail view shows either the device chain or, for an open clip, its editor; View > Hide
         // Detail View hides it, as the reference's does.
-        // Full-Size Clip View gives the clip view the whole height, beside the browser.
+        // Expand Clip View gives the clip view the whole height, beside the browser.
         const bool fullSizeClip = fullSizeClipView && showPiano && showDetail;
         // Stacked, the device view runs under the clip view, as the reference's views stack.
         const bool stacked = showDetail && showPiano && stackDevices;
@@ -1281,7 +1281,7 @@ public:
         return showPiano ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor;
     }
     bool draggingDivider = false, draggingBrowserEdge = false;
-    bool fullSizeClipView = false; // View > Full-Size Clip View, while the clip view shows.
+    bool fullSizeClipView = false; // View > Expand Clip View, while the clip view shows.
     bool stackDevices = false; // The device view shows under the clip view, as the reference's stacked views.
     // The browser's right edge drags to resize it, as the reference's does; the width lasts while the window is open.
     int browserWidth = defaultBrowserWidth;
@@ -1452,17 +1452,24 @@ public:
                 if (dynamic_cast<juce::TextEditor*> (focused)) return false;
             return code == 'Z' ? zoomToSelection() : zoomBackFromSelection();
         }
-        // Option+Tab (Ctrl+Tab on Windows and Linux) steps through the clip view editor's tabs, Shift going
-        // back, as the reference's key does.
-       #if JUCE_MAC
-        const bool editorTabKey = key.getModifiers().isAltDown();
-       #else
-        const bool editorTabKey = cmd;
-       #endif
-        if (code == juce::KeyPress::tabKey && ! cmd && ! key.getModifiers().isAltDown() && renameOnward (shift)) return true;
-        if (code == juce::KeyPress::tabKey && editorTabKey) { if (clipEditorShown()) stepEditorTab (shift ? -1 : 1); return true; }
-        if (code == juce::KeyPress::tabKey && shift) { if (showPiano) closeClipView(); else openPianoRoll(); return true; }
-        if (code == juce::KeyPress::tabKey) { if (showSession) showArrangementView(); else showSessionView(); return true; }
+        if (code == juce::KeyPress::tabKey)
+        {
+            const int modifiers = key.getModifiers().withoutMouseButtons().getRawFlags();
+            const int directionModifier = modifiers & ~juce::ModifierKeys::shiftModifier;
+           #if JUCE_MAC
+            constexpr auto editorModifier = juce::ModifierKeys::altModifier;
+           #else
+            constexpr auto editorModifier = juce::ModifierKeys::ctrlModifier;
+           #endif
+            if (directionModifier == editorModifier)
+            {
+                if (clipEditorShown()) stepEditorTab (shift ? -1 : 1);
+                return true;
+            }
+            if (directionModifier != 0) return false;
+            if (renameOnward (shift)) return true;
+            return runMenuShortcut (key);
+        }
         if (code == juce::KeyPress::spaceKey && shift && ! cmd) { if (state.playing) session.stopPressed(); else report (session.continuePlayback()); refresh(); return true; }
         if (code == juce::KeyPress::spaceKey && ! cmd && ! key.getModifiers().isAltDown()) { togglePlay(); return true; }
         if (code == juce::KeyPress::homeKey) { session.returnToStart(); refresh(); return true; }
@@ -18358,7 +18365,7 @@ private:
         else if (menuName == "View")
         {
             const auto* window = mainWindow();
-            add (menuFullscreen, "Fullscreen", window != nullptr, window != nullptr && window->isFullScreen());
+            add (menuFullscreen, "Full Screen", window != nullptr, window != nullptr && window->isFullScreen());
             juce::PopupMenu zoomMenu;
             const auto zoomPercent = session.preferences().zoomPercent;
             zoomMenu.addItem (menuEntry (menuZoomIn, "Zoom In", zoomPercent < 200)); zoomMenu.addItem (menuEntry (menuZoomOut, "Zoom Out", zoomPercent > 50));
@@ -18369,16 +18376,19 @@ private:
             popup.addSeparator();
             add (menuToggleView, "Toggle Arrangement/Session View");
             popup.addSeparator();
-            add (menuClipView, "Clip View", canShowClipView(), showPiano); add (menuDeviceView, "Device View", true, ! showPiano);
+            add (menuClipView, "Clip View", canShowClipView(), clipViewOpen()); add (menuDeviceView, "Device View", true, deviceViewOpen());
             add (menuToggleDetail, "Toggle Clip/Device View", canShowClipView());
-            add (menuFullSizeClip, "Full-Size Clip View", canShowClipView(), fullSizeClipView && showPiano && showDetail);
-            add (menuDetailView, showDetail ? "Hide Detail View" : "Show Detail View");
+            add (menuFullSizeClip, "Expand Clip View", canShowClipView(), fullSizeClipView && showPiano && showDetail);
+            const char* detailName = showPiano ? (stackDevices ? "Clip and Device Views" : "Clip View") : "Device View";
+            add (menuDetailView, juce::String (showDetail ? "Hide " : "Restore ") + detailName);
             popup.addSeparator();
             // The clip view editor's tabs, as the reference's View menu switches them.
-            const bool audioShown = selectedAudioClip() != nullptr;
-            add (menuContentEditor, audioShown ? "Sample" : "Notes", clipEditorShown(), clipEditorShown() && shownEditorTab() == EditorTab::content);
-            add (menuEnvelopeEditor, "Envelopes", clipEditorShown(), clipEditorShown() && shownEditorTab() == EditorTab::envelopes);
-            add (menuExpressionEditor, "MPE", clipEditorShown() && ! audioShown, clipEditorShown() && shownEditorTab() == EditorTab::expression);
+            const auto* clip = shownClip();
+            const bool midi = clip != nullptr && clip->isMidi;
+            const auto contentName = clip == nullptr ? "Content Editor" : midi ? "MIDI Note Editor" : "Sample Editor";
+            add (menuContentEditor, contentName, clip != nullptr, clip != nullptr && shownEditorTab() == EditorTab::content);
+            add (menuEnvelopeEditor, "Envelope Editor", clip != nullptr, clip != nullptr && shownEditorTab() == EditorTab::envelopes);
+            add (menuExpressionEditor, "Expression Editor", midi, midi && shownEditorTab() == EditorTab::expression);
             popup.addSeparator();
             add (menuBrowser, "Browser", ! mapping(), showBrowser || mapping()); add (menuGroovePool, "Groove Pool", true, groovePool != nullptr && groovePool->isShowing());
             add (menuFullHeightBrowser, "Full Height Browser", true, session.preferences().fullHeightBrowser);
@@ -18506,14 +18516,14 @@ private:
             case menuSaveTemplate: saveTemplateDialog(); return;
             case menuDelayCompensation: session.setDelayCompensation (! session.delayCompensation()); refresh(); return;
             case menuContentEditor: case menuEnvelopeEditor: case menuExpressionEditor:
-                if (! clipEditorShown()) return;
+                if (shownClip() == nullptr) return;
                 setEditorTab (id == menuContentEditor ? EditorTab::content : id == menuEnvelopeEditor ? EditorTab::envelopes : EditorTab::expression);
                 return;
             case menuFullSizeClip:
-                // The clip view takes the whole height, as the reference's Toggle Full-Size Clip View does; it shows first if it was hidden.
+                // The clip view takes the whole height, as the reference's Toggle Expand Clip View does; it shows first if it was hidden.
                 if (! canShowClipView()) return;
                 if (showPiano && showDetail) fullSizeClipView = ! fullSizeClipView;
-                else { fullSizeClipView = true; showDetail = true; showClipView (true); }
+                else { fullSizeClipView = true; setDetailViews (true, false); }
                 resized(); repaint(); return;
             case menuFullHeightBrowser:
             {
@@ -18647,10 +18657,21 @@ private:
             case menuZoomOut: setZoomPercent (session.preferences().zoomPercent - 25); return;
             case menuZoomReset: setZoomPercent (100); return;
             case menuToggleView: if (showSession) showArrangementView(); else showSessionView(); break;
-            case menuClipView: showDetail = true; showClipView (! showPiano); resized(); break;
-            case menuDeviceView: showDetail = true; showClipView (false); resized(); break;
+            case menuClipView: toggleDetailView (true); break;
+            case menuDeviceView: toggleDetailView (false); break;
             case menuDetailView: showDetail = ! showDetail; resized(); break;
-            case menuToggleDetail: showClipView (! showPiano); break;
+            case menuToggleDetail:
+                if (clipViewOpen() && deviceViewOpen())
+                {
+                    if (deviceChain.hasKeyboardFocus (true))
+                    {
+                        if (selectedAudioClip() != nullptr) audioClipView.grabKeyboardFocus();
+                        else pianoRoll.grabKeyboardFocus();
+                    }
+                    else deviceChain.grabKeyboardFocus();
+                }
+                else setDetailViews (! showPiano, showPiano);
+                break;
             case menuBrowser: showBrowser = ! showBrowser; resized(); break;
             case menuPluginWindows: session.setPluginEditorsShown (! session.pluginEditorsShown()); return;
             case menuSoloSwitches: case menuCueSwitches: report (session.setCueMode (id == menuCueSwitches)); break;
@@ -26777,7 +26798,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             session.stop(); refresh();
         }
         const juce::String folds = std::any_of (state.tracks.begin(), state.tracks.end(), [] (const auto& t) { return ! t.folded; }) ? "Fold All Tracks" : "Unfold All Tracks";
-        juce::StringArray view { "Fullscreen", "Zoom >", "-", "Info", "Undo History", "-", "Toggle Arrangement/Session View", "-", "Clip View", "Device View", "Toggle Clip/Device View", "Full-Size Clip View", "Hide Detail View", "-", "Notes", "Envelopes", "MPE", "-",
+        juce::StringArray view { "Full Screen", "Zoom >", "-", "Info", "Undo History", "-", "Toggle Arrangement/Session View", "-", "Clip View", "Device View", "Toggle Clip/Device View", "Expand Clip View", "Hide Device View", "-", "Content Editor", "Envelope Editor", "Expression Editor", "-",
                                  "Browser", "Groove Pool", "Full Height Browser", "-", "Search in Browser", "Show Similar Files", "-", "Plug-In Windows" };
        #if JUCE_MAC
         view.add ("Video Window");
@@ -27091,10 +27112,37 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             menuItemSelected (menuFocusClip, 5);
             check (showPiano && editArea() == EditArea::notes, "Focus Clip View shows the clip's notes, where Edit's commands then act");
             {
-                // Toggle Full-Size Clip View, Cmd/Ctrl+Option+E, as the reference's: the clip view takes the whole height.
+                // Toggle Expand Clip View, Cmd/Ctrl+Option+E, as the reference's: the clip view takes the whole height.
+                const auto command = [&] (int code) { return handleKey (juce::KeyPress (code, juce::ModifierKeys (cmd | alt), 0)); };
+                const auto panels = [&] (bool clip, bool devices, const char* action)
+                {
+                    return clipViewOpen() == clip && deviceViewOpen() == devices
+                           && entry ("View", menuClipView)->isTicked == clip && entry ("View", menuDeviceView)->isTicked == devices
+                           && entry ("View", menuDetailView)->text == action;
+                };
+                check (entry ("View", menuContentEditor)->text == "MIDI Note Editor" && command ('4') && panels (true, true, "Hide Clip and Device Views"),
+                       "the Device View shortcut opens it under the MIDI clip and both menu items are checked");
+                check (command ('L') && panels (false, false, "Restore Clip and Device Views")
+                           && command ('L') && panels (true, true, "Hide Clip and Device Views"),
+                       "the hide and restore shortcut remembers both panels");
+                check (handleKey (juce::KeyPress (juce::KeyPress::tabKey, shift, 0)) && panels (true, true, "Hide Clip and Device Views"),
+                       "Shift+Tab keeps both views visible when stacked");
+                check (command ('3') && panels (false, true, "Hide Device View") && command ('4') && panels (false, false, "Restore Device View"),
+                       "the individual view shortcuts close their own panels independently");
+                check (handleKey (juce::KeyPress ('3', juce::ModifierKeys (alt | shift), 0))
+                           && entry ("View", menuExpressionEditor)->isTicked && panels (false, false, "Restore Device View"),
+                       "the hidden MIDI clip can switch to Expression Editor without opening a panel");
+                check (command ('E') && fullSizeClipView && panels (true, false, "Hide Clip View") && shownEditorTab() == EditorTab::expression,
+                       "Expand Clip View from hidden opens only the clip and restores its selected editor");
+                check (command ('E') && ! fullSizeClipView && handleKey (juce::KeyPress ('1', juce::ModifierKeys (alt | shift), 0)) && panels (true, false, "Hide Clip View"),
+                       "collapsing the clip and choosing MIDI Note Editor leaves the clip view open");
+                const auto originalTab = shownEditorTab();
+                const auto tabWith = [&] (int modifiers) { return handleKey (juce::KeyPress (juce::KeyPress::tabKey, juce::ModifierKeys (modifiers), 0)); };
+                check (! tabWith (cmd | alt) && ! tabWith (cmd | alt | shift) && shownEditorTab() == originalTab && showPiano && ! showSession,
+                       "extra modifiers on Tab leave the working view and clip editor alone");
                 const auto editorHigh = pianoRoll.getHeight();
                 check (entry ("View", menuFullSizeClip)->isEnabled && ! entry ("View", menuFullSizeClip)->isTicked
-                           && shortcut ("View", menuFullSizeClip, juce::KeyPress ('e', juce::ModifierKeys (cmd | alt), 0)), "View offers Full-Size Clip View on Cmd/Ctrl+Option+E");
+                           && shortcut ("View", menuFullSizeClip, juce::KeyPress ('e', juce::ModifierKeys (cmd | alt), 0)), "View offers Expand Clip View on Cmd/Ctrl+Option+E");
                 check (handleKey (juce::KeyPress ('E', juce::ModifierKeys (cmd | alt), 0)) && fullSizeClipView && entry ("View", menuFullSizeClip)->isTicked
                            && pianoRoll.getHeight() > editorHigh && ! viewport.isVisible() && ! launcher.isVisible() && pianoRoll.getY() < toolbarBounds.getBottom() + 40,
                        "it gives the clip view the whole height, hiding the Arrangement");
@@ -27311,8 +27359,8 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         check (! showBrowser && ! browserSearch.isVisible() && ! entry ("View", menuBrowser)->isTicked, "View's Browser hides the browser");
         menuItemSelected (menuSearch, 4);
         check (showBrowser && browserSearch.isVisible(), "Search in Browser shows it again");
-        check (handleKey (juce::KeyPress ('l', juce::ModifierKeys (cmd | alt), 0)) && ! showDetail && ! deviceChain.isVisible() && entry ("View", menuDetailView)->text == "Show Detail View",
-               "Option+Cmd+L hides the detail view, and View then offers Show Detail View");
+        check (handleKey (juce::KeyPress ('l', juce::ModifierKeys (cmd | alt), 0)) && ! showDetail && ! deviceChain.isVisible() && entry ("View", menuDetailView)->text == "Restore Device View",
+               "Option+Cmd+L hides the device view and offers Restore Device View");
         const bool looping = state.looping;
         check (handleKey (juce::KeyPress ('l', juce::ModifierKeys (cmd | alt), 0)) && showDetail && deviceChain.isVisible() && state.looping == looping,
                "and shows it again, leaving the loop alone");
@@ -27621,7 +27669,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             return juce::PopupMenu::Item();
         };
         check (audioClipView.isVisible() && chooser != nullptr && ! chooser->isVisible() && envelopesButton != nullptr && audioClipView.shownTab() == EditorTab::content
-                   && viewEntry (menuContentEditor).text == "Sample" && viewEntry (menuContentEditor).isTicked && ! viewEntry (menuExpressionEditor).isEnabled,
+                   && viewEntry (menuContentEditor).text == "Sample Editor" && viewEntry (menuContentEditor).isTicked && ! viewEntry (menuExpressionEditor).isEnabled,
                "an audio clip's editor shows its Sample tab at first, without envelopes, and has no MPE tab");
         {
             auto* audioTitle = findNamed (audioClipView, "Clip title bar");

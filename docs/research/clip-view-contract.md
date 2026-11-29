@@ -1,6 +1,6 @@
 # Clip View contract
 
-Status: partial. This follows the reference's manual and static reading. No reference window was measured.
+Status: partial. The editor and control descriptions below use the manual and static analysis. The final section records direct measurements of the installed macOS application.
 
 ## Evidence
 
@@ -8,7 +8,7 @@ Status: partial. This follows the reference's manual and static reading. No refe
 - The manual's [keyboard shortcuts](https://www.ableton.com/en/live-manual/12/live-keyboard-shortcuts/), consulted 2026-10-24, name the tabs:
   - Switch Between Sample/Envelopes Tabs and Switch Between Notes/Envelopes/MPE Tabs: Option+Tab (Mac), Ctrl+Tab (Windows);
   - Switch to Sample/Notes Tab, to Envelopes Tab and to MPE Tab: Option+Shift+1, 2 and 3;
-  - Toggle Full-Size Clip View: Cmd+Option+E (see the [layout contract](window-layout-contract.md)).
+  - Expand Clip View on Cmd+Option+E (see the [layout contract](window-layout-contract.md)).
 - Static reading of Live 12.2.1 (arm64):
   - The View builder adds `cont`, `enve` and `expr` (`ALiveApp::sMenuContentEditor`, `sMenuEnvelopeEditor`, `sMenuExpressionEditor`), on Option+Shift+1 to 3, after the clip panel layout items. Their item texts are in encrypted resources, not read.
   - `AClipContentHeaderViewModel` holds the editor's mode selectors with the Fold to Notes and Fold to Scale toggles. Its content mode is renamed by clip type (`OnRenameSetContentEditorViewMode`), and its expression mode is enabled only for MIDI clips.
@@ -49,3 +49,15 @@ The UI suite checks:
 - that the View menu holds the three items;
 - that an audio clip shows its Sample tab at first without envelopes, has no MPE item, and its Envelopes tab offers the clip envelopes;
 - that the existing clip envelope and MPE checks work through the tabs.
+
+## Installed Mac View menu
+
+A generated project in 12.2.1 for Apple Silicon opened with a selected MIDI clip and only Device View visible. Two passes through the native View menu recorded 32 states, including the two starting states. Each observation included the displayed command, enabled state, checkmark and key binding. The private index of 32 capture digests has SHA-256 `ff6c203949b8b40daffbc5c76fc45124a5961723e0a9b79d2ce9c498b79c6d4d`. A generated audio project provided a separate comparison for the content editor. The main program registers distinct actions for Clip View, Device View, Toggle Clip/Device View and Hide/Restore in the block beginning at `0x100263f38`. The callbacks at `0x10027163c` and `0x100271704` dispatch the first two commands with separate panel identifiers. Their check callbacks query those panels independently.
+
+- Cmd+Option+3 and Cmd+Option+4 independently switch Clip View and Device View. Both can be checked, either can be checked alone, and both can be unchecked.
+- Cmd+Option+L names the open panel, or reads *Hide Clip and Device Views* when both are open. When hidden it offers to restore the same panel or pair. Restoring a pair checks both items again.
+- Shift+Tab switches between individual views and keeps the two checked when already stacked. From hidden device-only it opens Clip View alone.
+- *Expand Clip View* from hidden opens the clip alone. If both panels are already visible, expanding and collapsing keep both checked.
+- For a selected MIDI clip the commands are *MIDI Note Editor*, *Envelope Editor* and *Expression Editor*. They can change the selected editor while the clip panel is hidden, leaving the visible panels alone. For an audio clip, *Sample Editor* replaces MIDI Note Editor and Expression Editor is disabled.
+
+Halftrack's UI regression exercises the menu and keyboard paths, including panel stacking, restoring both, editor selection while hidden, and unrelated Tab modifiers. Scene selection, standalone windows, keyboard focus while both panels are visible and unselected clips require separate reference comparisons.

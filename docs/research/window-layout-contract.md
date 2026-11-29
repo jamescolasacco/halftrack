@@ -1,6 +1,6 @@
 # Window layout contract
 
-Status: partial. This follows the reference's manual and static reading. No reference window was measured.
+Status: partial. These layout dimensions use the manual and static reading. The [Mac View menu comparison](clip-view-contract.md#installed-mac-view-menu) separately measures how the panel visibility changes.
 
 ## Evidence
 
@@ -21,7 +21,7 @@ Status: partial. This follows the reference's manual and static reading. No refe
   - Option-click switches between the two views.
   - The triangle at each selector's left opens or closes its view, leaving the other as it is. With both open, the views stack: the device view runs under the clip view at its usual height, at most half the detail view.
   - A right-click on the Device View selector lists the devices of the chain the device view shows, and choosing one shows it selected.
-- **Full-Size Clip View.** View > Full-Size Clip View or Cmd/Ctrl+Option+E gives the clip view the whole height while it shows, the Arrangement or Session hidden and the browser beside it. Pressed again, it gives the height back. Chosen while the clip view is hidden, it shows the clip view full size. It lasts while the window is open.
+- **Expand Clip View.** View > Expand Clip View or Cmd/Ctrl+Option+E gives the clip view the whole height while it shows, the Arrangement or Session hidden and the browser beside it. Pressed again, it gives the height back. Chosen while the clip view is hidden, it shows the clip view full size. It lasts while the window is open.
 
 ## Not yet
 
