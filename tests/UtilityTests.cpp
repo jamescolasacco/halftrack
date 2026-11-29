@@ -77,6 +77,39 @@ juce::AudioBuffer<float> processed (const juce::AudioBuffer<float>& input, const
     auto result = input; UtilityDSP dsp; dsp.prepare (rate); dsp.configure (settings);
     dsp.processSamples (result.getWritePointer (0), result.getWritePointer (1), result.getNumSamples()); return result;
 }
+void multiRateFilterTests()
+{
+    // Original stereo sample processor, 509 generated frames per configuration.
+    struct Digests { int rate; std::array<uint64_t, 5> responses; };
+    constexpr Digests measured[] {
+        { 8000, { UINT64_C (0xbe6d9065968391c4), UINT64_C (0xbf5e2f93c6c11207), UINT64_C (0xab6ee74d3ae187c9), UINT64_C (0x4af8416701d2dafd), UINT64_C (0x74f1ce19ce5e23c3) } },
+        { 44100, { UINT64_C (0x398d897d86ed0c1e), UINT64_C (0xba17fc1b75f3eaa8), UINT64_C (0x4f1b6a8c8104094d), UINT64_C (0xa4702e4e7c58468c), UINT64_C (0xd2719827df9e1239) } },
+        { 48000, { UINT64_C (0xb8ea279a5f6fcb7c), UINT64_C (0x887bdcdcc1872186), UINT64_C (0xb1358542644c12ff), UINT64_C (0x4b51b66152d51285), UINT64_C (0x5c7b6bbfc66f6225) } },
+        { 96000, { UINT64_C (0x33762ed82ef32b2c), UINT64_C (0x167902a207c8ba52), UINT64_C (0x0783a55783e6b90f), UINT64_C (0xf5ddd3f795b5eb48), UINT64_C (0x8dae978ce8bf6d4d) } },
+        { 192000, { UINT64_C (0x9a307856778856bf), UINT64_C (0xcfd83bc63d358c54), UINT64_C (0xea039713b4aeda07), UINT64_C (0x3e5c17393d840ea4), UINT64_C (0x5d26a3c721a3600b) } }
+    };
+    std::array<Settings, 5> filters {};
+    filters[0].dcFilter = true;
+    filters[1].bassMono = true;
+    filters[1].bassFrequency = 50;
+    filters[2].bassMono = filters[2].bassAudition = true;
+    filters[3].bassMono = filters[3].dcFilter = true;
+    filters[3].bassFrequency = 480;
+    filters[4].bassMono = filters[4].bassAudition = filters[4].dcFilter = true;
+    filters[4].bassFrequency = 500;
+    const auto input = source (509);
+    for (const auto& capture : measured)
+        for (size_t mode = 0; mode < filters.size(); ++mode)
+        {
+            const auto audio = processed (input, filters[mode], capture.rate);
+            uint64_t digest = UINT64_C (14695981039346656037);
+            for (int frame = 0; frame < audio.getNumSamples(); ++frame)
+                for (int channel = 0; channel < 2; ++channel)
+                    digest = appendWord (digest, audio.getSample (channel, frame));
+            check (digest == capture.responses[mode], "native filter response at " + juce::String (capture.rate)
+                   + " Hz, configuration " + juce::String (static_cast<int> (mode)));
+        }
+}
 void signalTests()
 {
     const auto input = source (1027);
@@ -401,7 +434,7 @@ int runUtilityTests (const juce::File& artifacts)
     {
         useHardClipEdges(); // Renders here are compared sample for sample with hard clip edges.
         const auto root = artifacts.getChildFile ("utility-" + juce::Uuid().toString()); ok (root.createDirectory(), "create disposable utility fixtures");
-        signalTests(); pairedStereoRenders (root); integrationTests (root); runUtilityEditorTests (root);
+        signalTests(); multiRateFilterTests(); pairedStereoRenders (root); integrationTests (root); runUtilityEditorTests (root);
         std::cout << "Utility acceptance passed: " << root.getFullPathName() << std::endl; return 0;
     }
     catch (const std::exception& e) { std::cerr << "FAIL utility: " << e.what() << std::endl; return 1; }

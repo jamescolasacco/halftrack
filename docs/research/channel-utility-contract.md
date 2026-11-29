@@ -64,3 +64,5 @@ The same stereo steps and export settings as above were used for four further re
 | Bass mono at 480 Hz followed by DC blocker | 768,000 | `9e3a27bd1beb9c10` |
 
 The four captures cover steady control settings, stereo steps and their tails. Automated cutoff sweeps and combinations with moving width, balance or mute still need cross-application measurement. The closed-form double-precision DC step is retained as a second independent test with a 5e-7 absolute tolerance across four rates.
+
+A separate direct sample-processor measurement ran 509 stereo frames in five configurations at each of 8, 44.1, 48, 96 and 192 kHz. Each channel used a different repeatable modular sequence to expose channel swaps and filter state. The 25 reference fingerprints cover 25,450 channel samples, including the minimum and maximum crossover frequencies. The initializer and per-sample processor were executed with a synthetic stereo buffer and zero starting state.
