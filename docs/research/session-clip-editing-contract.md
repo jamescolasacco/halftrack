@@ -4,6 +4,14 @@ Status: partial, SES-001.
 
 The reference's Session View moves clips around its grid by drag-and-drop and has the Edit menu's Cut, Copy, Paste and Duplicate for clips. Halftrack does the same for one clip at a time. The reference's manual is the source; where it is silent, the defaults below are recorded in [open questions](../open-questions.md#moving-and-duplicating-session-clips).
 
+## Dropping clips after the tracks
+
+The version 12 manual describes dragging one or more clips from a track into the blank Session area. The resulting track contains the dragged clips and the source devices. [Mixing, section 18.2](https://www.ableton.com/en/live-manual/12/mixing/#audio-and-midi-tracks)
+
+Halftrack creates one track per selected source track, in source order, before the returns. The dragged clip lands in the target scene and the other clips keep their relative scene offsets. The normal drop moves the clips and the grid’s copy modifier duplicates them. Moves retain clip and MIDI note IDs. Both operations produce independent device chains and retarget clip envelopes and rack macros. Other Session clips, Arrangement clips, take lanes and Arrangement automation stay on the source track. These operations are one undo step. Invalid scenes, an empty source or an invalid anchor fail before changing the project.
+
+The engine uses the same track settings as loading a saved clip onto a new track. Which mixer settings, names and colors the original transfers, as well as its treatment of simultaneous drags from multiple source tracks, still need first-hand comparison. Frozen sources cannot be edited by this operation.
+
 ## Behaviour
 
 **Moving and copying.** `Session::moveSlotClip (fromTrack, fromScene, toTrack, toScene, copy)` moves a slot's clip to another slot, or copies it.

@@ -1094,6 +1094,8 @@ public:
     // places from the top-left one.
     struct SlotRef { int track = -1, scene = -1; auto operator<=> (const SlotRef&) const = default; };
     juce::Result moveSlotClips (const std::vector<SlotRef>&, int trackDelta, int sceneDelta, bool copy = false);
+    // Drops selected clips into the open space after the normal tracks, preserving offsets from the anchor scene.
+    juce::Result dropSlotsOnNewTracks (const std::vector<SlotRef>&, SlotRef anchor, int targetScene, bool copy, juce::String& newAnchorTrackId);
     juce::Result clearSlots (const std::vector<SlotRef>&);
     // Crop for Session clips, after the reference's slot command (enabled 0x103a40a4c): each clip keeps only
     // the content it plays, its loop or its span from its start, which then begins the clip. A MIDI clip
