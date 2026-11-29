@@ -6769,8 +6769,8 @@ private:
         explicit LauncherGrid (Impl& o) : owner (o)
         {
             setName ("Session clip grid"); setWantsKeyboardFocus (true);
-            for (auto* child : std::initializer_list<juce::Component*> { &mixers, &horizontal, &vertical, &masterStrip }) addAndMakeVisible (child);
-            mixers.setInterceptsMouseClicks (false, true);
+            for (auto* child : std::initializer_list<juce::Component*> { &mixers, &returnMixers, &horizontal, &vertical, &masterStrip }) addAndMakeVisible (child);
+            mixers.setInterceptsMouseClicks (false, true); returnMixers.setInterceptsMouseClicks (false, true);
             horizontal.addListener (this); vertical.addListener (this);
         }
         ~LauncherGrid() override { horizontal.removeListener (this); vertical.removeListener (this); }
@@ -6795,7 +6795,13 @@ private:
         {
             columns = owner.mixerColumns (owner.state.mixerSections.returns);
             lefts.assign (1, 0);
-            for (int c = 0; c < (int) columns.size(); ++c) lefts.push_back (lefts.back() + widthOf (c) + columnGap);
+            firstReturn = columnCount();
+            for (int c = 0; c < columnCount(); ++c)
+            {
+                lefts.push_back (lefts.back() + widthOf (c) + columnGap);
+                const int track = columns[(size_t) c].track;
+                if (track >= 0 && owner.state.tracks[(size_t) track].isReturn) firstReturn = juce::jmin (firstReturn, c);
+            }
         }
         int columnCount() const { return (int) columns.size(); }
         int columnOf (int track) const { for (size_t c = 0; c < columns.size(); ++c) if (columns[c].track == track) return (int) c; return -1; }
@@ -6809,20 +6815,42 @@ private:
             const int own = shown.group >= 0 ? owner.state.groups[(size_t) shown.group].sessionWidth : owner.state.tracks[(size_t) shown.track].sessionWidth;
             return own > 0 ? own : columnWidth;
         }
-        int columnsWidth() const { return lefts.empty() ? 0 : lefts.back(); }
-        int columnX (int column) const { return (juce::isPositiveAndBelow (column, (int) lefts.size()) ? lefts[(size_t) column] : column * (columnWidth + columnGap)) - (int) offsetX; }
+        int pinnedStart() const
+        {
+            if (lefts.empty()) return 0;
+            const int returnsWidth = lefts.back() - lefts[(size_t) firstReturn];
+            return masterX() >= returnsWidth + (firstReturn > 0 ? columnWidth : 0) ? firstReturn : columnCount();
+        }
+        int scrollWidth() const
+        {
+            return lefts.empty() ? masterX() : masterX() - (lefts.back() - lefts[(size_t) pinnedStart()]);
+        }
+        int columnX (int column) const
+        {
+            if (! juce::isPositiveAndBelow (column, columnCount())) return 0;
+            const int fixed = pinnedStart();
+            return column < fixed ? lefts[(size_t) column] - (int) offsetX
+                                  : scrollWidth() + lefts[(size_t) column] - lefts[(size_t) fixed];
+        }
         int columnAt (int x) const
         {
-            if (x < 0 || x >= tracksWidth()) return -1;
-            const auto at = x + offsetX;
-            for (int c = 0; c < (int) columns.size(); ++c) if (at >= lefts[(size_t) c] && at < lefts[(size_t) c + 1] - columnGap) return c;
-            return -1;
+            if (x < 0 || x >= masterX() || lefts.empty()) return -1;
+            const int fixed = pinnedStart();
+            const int position = x < scrollWidth() ? x + (int) offsetX : x - scrollWidth() + lefts[(size_t) fixed];
+            const auto edge = std::upper_bound (lefts.begin(), lefts.end(), position);
+            const int c = (int) (edge - lefts.begin()) - 1;
+            return juce::isPositiveAndBelow (c, columnCount()) && (c < fixed) == (x < scrollWidth())
+                && position < lefts[(size_t) c + 1] - columnGap ? c : -1;
         }
         // A column's right edge in the title row, which drags its width.
         int widthEdgeAt (juce::Point<int> at) const
         {
             if (at.y < 0 || at.y >= headerHeight) return -1;
-            for (int c = 0; c < (int) columns.size(); ++c) if (std::abs (at.x - (columnX (c) + widthOf (c))) <= 3) return c;
+            for (int c = 0; c < columnCount(); ++c)
+            {
+                const int right = columnX (c) + widthOf (c);
+                if (right > 0 && right <= (c < pinnedStart() ? scrollWidth() : masterX()) && std::abs (at.x - right) <= 3) return c;
+            }
             return -1;
         }
         juce::String columnId (int column) const
@@ -6833,24 +6861,30 @@ private:
         void resized() override
         {
             const auto grid = gridArea();
-            mixers.setBounds (0, grid.getBottom() + stopHeight, tracksWidth(), mixerHeight());
+            const int fixed = pinnedStart(), viewportWidth = scrollWidth();
+            const double totalWidth = juce::jmax (1, juce::jmax (viewportWidth, lefts.empty() ? 0 : lefts[(size_t) fixed]));
+            offsetX = juce::jlimit (0.0, totalWidth - viewportWidth, offsetX);
+            mixers.setBounds (0, grid.getBottom() + stopHeight, viewportWidth, mixerHeight());
+            returnMixers.setBounds (viewportWidth, mixers.getY(), masterX() - viewportWidth, mixerHeight());
             for (int i = 0; i < (int) rows.size(); ++i)
             {
                 const int c = columnOf (i);
-                rows[(size_t) i]->setVisible (c >= 0); rows[(size_t) i]->setBounds (columnX (juce::jmax (0, c)), 0, widthOf (c), mixerHeight());
+                auto& pane = c >= fixed ? returnMixers : mixers;
+                auto& row = *rows[(size_t) i];
+                if (row.getParentComponent() != &pane) pane.addChildComponent (row);
+                row.setVisible (c >= 0);
+                if (c >= 0) row.setBounds (columnX (c) - pane.getX(), 0, widthOf (c), mixerHeight());
             }
             for (int g = 0; g < (int) groupStrips.size(); ++g)
             {
                 const int c = groupColumnOf (g);
                 groupStrips[(size_t) g]->setVisible (c >= 0); groupStrips[(size_t) g]->setBounds (columnX (juce::jmax (0, c)), 0, widthOf (c), mixerHeight());
             }
-            horizontal.setBounds (0, getHeight() - scrollSize, tracksWidth(), scrollSize);
+            horizontal.setBounds (0, getHeight() - scrollSize, viewportWidth, scrollSize);
             vertical.setBounds (getWidth() - scrollSize, gridTop, scrollSize, grid.getHeight());
             masterStrip.setBounds (masterX(), grid.getBottom() + stopHeight, sceneWidth, mixerHeight());
-            mixers.setVisible (owner.state.mixerSections.shown); masterStrip.setVisible (owner.state.mixerSections.shown);
-            const auto totalWidth = juce::jmax ((double) tracksWidth(), (double) columnsWidth());
-            offsetX = juce::jlimit (0.0, juce::jmax (0.0, totalWidth - tracksWidth()), offsetX);
-            horizontal.setRangeLimits (0, totalWidth, juce::dontSendNotification); horizontal.setCurrentRange (offsetX, tracksWidth(), juce::dontSendNotification); horizontal.setSingleStepSize (columnWidth + columnGap);
+            mixers.setVisible (owner.state.mixerSections.shown); returnMixers.setVisible (owner.state.mixerSections.shown); masterStrip.setVisible (owner.state.mixerSections.shown);
+            horizontal.setRangeLimits (0, totalWidth, juce::dontSendNotification); horizontal.setCurrentRange (offsetX, viewportWidth, juce::dontSendNotification); horizontal.setSingleStepSize (columnWidth + columnGap);
             const auto visibleRows = (double) grid.getHeight() / rowHeight;
             const auto totalRows = juce::jmax (visibleRows, (double) owner.state.scenes.size());
             offsetScene = juce::jlimit (0.0, juce::jmax (0.0, totalRows - visibleRows), offsetScene);
@@ -6874,7 +6908,10 @@ private:
             for (int c = 0; c < (int) columns.size(); ++c)
             {
                 const int x = columnX (c);
-                if (x + widthOf (c) <= 0 || x >= tracksWidth()) continue;
+                const int paneRight = c < pinnedStart() ? scrollWidth() : masterX();
+                if (x + widthOf (c) <= 0 || x >= paneRight) continue;
+                juce::Graphics::ScopedSaveState clip (g);
+                g.reduceClipRegion (0, 0, paneRight, getHeight());
                 if (columns[(size_t) c].group >= 0) { paintGroupColumn (g, columns[(size_t) c].group, x, widthOf (c)); continue; }
                 const int t = columns[(size_t) c].track;
                 const auto& track = owner.state.tracks[(size_t) t];
@@ -6991,14 +7028,14 @@ private:
             // An Arrangement clip dragged across, where it would land.
             if (owner.crossViewDrag && ! owner.crossViewDrag->fromSession && owner.crossViewDrag->dropTrack >= 0)
             {
-                g.saveState(); g.reduceClipRegion (grid);
+                g.saveState(); g.reduceClipRegion (grid.withWidth (scrollWidth()));
                 g.setColour (ink); g.drawRect (slotBounds (owner.crossViewDrag->dropTrack, owner.crossViewDrag->dropScene).reduced (1), 2);
                 g.restoreState();
             }
             // A dragged clip's destination.
             if (dragging && dropCell.first >= 0)
             {
-                g.saveState(); g.reduceClipRegion (grid);
+                g.saveState(); g.reduceClipRegion (grid.withWidth (scrollWidth()));
                 g.setColour (ink); g.drawRect (slotBounds (dropCell.first, dropCell.second).reduced (1), 2);
                 g.restoreState();
             }
@@ -7054,12 +7091,13 @@ private:
             g.setColour (slotColour.darker (0.15f)); g.fillRect (stop);
             g.setColour (active ? orange : muted); g.fillRect (stop.getCentreX() - 4, stop.getCentreY() - 4, 8, 8);
         }
-        // The drop area right of the Main column, which follows the last column, over the clip slots,
-        // as the reference's Session has one right of its tracks.
+        // A drop into the empty space between ordinary tracks and the fixed returns creates a track.
         juce::Rectangle<int> dropArea() const
         {
-            const int left = masterX() + sceneWidth;
-            return { left, gridTop, juce::jmax (0, getWidth() - scrollSize - left), gridArea().getHeight() };
+            if (pinnedStart() != firstReturn) return {};
+            const int content = lefts.empty() ? 0 : lefts[(size_t) firstReturn];
+            const int left = juce::jlimit (0, scrollWidth(), content - (int) offsetX);
+            return { left, gridTop, scrollWidth() - left, gridArea().getHeight() };
         }
         // The scene row of the drop area under the point, at most one past the last scene; -1 off it.
         int dropAreaScene (juce::Point<int> point) const
@@ -7085,8 +7123,8 @@ private:
                 if (track.isReturn || columnOf (t) < 0) continue;
                 for (int scene = 0; scene < (int) owner.state.scenes.size(); ++scene)
                     if (const auto b = slotBounds (t, scene); b.getBottom() > grid.getY() && b.getY() < grid.getBottom())
-                        areas.push_back ({ b.withTrimmedBottom (1).getIntersection (grid), "slot:" + track.id + ":" + owner.state.scenes[(size_t) scene].id });
-                areas.push_back ({ juce::Rectangle<int> (columnX (columnOf (t)), grid.getBottom(), widthOf (columnOf (t)), stopHeight).withTrimmedBottom (1), "track:" + track.id + ":stop" });
+                        areas.push_back ({ b.withTrimmedBottom (1).getIntersection (grid.withWidth (scrollWidth())), "slot:" + track.id + ":" + owner.state.scenes[(size_t) scene].id });
+                areas.push_back ({ juce::Rectangle<int> (columnX (columnOf (t)), grid.getBottom(), widthOf (columnOf (t)), stopHeight).withTrimmedBottom (1).getIntersection ({ 0, grid.getBottom(), scrollWidth(), stopHeight }), "track:" + track.id + ":stop" });
             }
             for (int scene = 0; scene < (int) owner.state.scenes.size(); ++scene)
                 if (const auto y = sceneY (scene); y + rowHeight > grid.getY() && y < grid.getBottom())
@@ -7216,8 +7254,8 @@ private:
         // them: over a column's left half before its track or group, over its right half after it (see
         // Impl::dropBeside), the height in the title picking the nesting level: a group around the
         // track for every 6 pixels from its top, outermost first. Returns land among the returns, or
-        // over the Main column's left half after the last of them. Past the Main column is after the
-        // last track. The line showing where goes at the column edge, as lineX.
+        // over the Main column's left half after the last of them. The blank before returns is after
+        // the last ordinary track. The line showing where goes at the column edge, as lineX.
         std::optional<Impl::TrackDrop> columnDropAt (juce::Point<int> at, bool returns, int& lineX) const
         {
             lineX = -1;
@@ -7226,7 +7264,8 @@ private:
             if (column < 0)
             {
                 const bool onMain = at.x >= masterX() && at.x < masterX() + sceneWidth;
-                if (at.x < masterX() || (onMain && (! returns || at.x >= masterX() + sceneWidth / 2))) return std::nullopt;
+                const bool blank = dropArea().withY (0).contains (at);
+                if (returns ? ! onMain || at.x >= masterX() + sceneWidth / 2 : ! blank) return std::nullopt;
                 // After the last of the tracks or returns dragged.
                 int last = -1;
                 for (int c = 0; c < (int) columns.size(); ++c)
@@ -7579,8 +7618,12 @@ private:
         {
             const auto scene = owner.selectedSceneIndex();
             if (scene >= 0) { if (scene < offsetScene) offsetScene = scene; if (scene + 1 > offsetScene + gridArea().getHeight() / (double) rowHeight) offsetScene = scene + 1 - gridArea().getHeight() / (double) rowHeight; }
-            if (const int column = columnOf (owner.selectedTrack); column >= 0)
-            { const auto x = columnX (column) + offsetX, width = (double) widthOf (column); if (x < offsetX) offsetX = x; if (x + width > offsetX + tracksWidth()) offsetX = x + width - tracksWidth(); }
+            if (const int column = columnOf (owner.selectedTrack); column >= 0 && column < pinnedStart())
+            {
+                const double x = lefts[(size_t) column], width = widthOf (column);
+                if (x < offsetX) offsetX = x;
+                if (x + width > offsetX + scrollWidth()) offsetX = x + width - scrollWidth();
+            }
             resized(); repaint();
         }
     private:
@@ -7611,8 +7654,7 @@ private:
                              sceneWidth = 103, baseMixerHeight = 252 + TrackRow::inOutHeight - 48, stopHeight = 22, scrollSize = 10;
         // The strips' height (see Impl::mixerStripHeight); View > Mixer hides them, the grid taking their place.
         int mixerHeight() const { return owner.state.mixerSections.shown ? owner.mixerStripHeight (owner.state.mixerSections) : 0; }
-        // The Master column follows the last track column, or the right edge once tracks scroll.
-        int masterX() const { return juce::jlimit (0, tracksWidth(), columnsWidth() - (int) offsetX); }
+        int masterX() const { return juce::jmax (0, getWidth() - sceneWidth); }
         // The mixer's top edge: the bottom of the stop buttons' row.
         int mixerTop() const { return gridArea().getBottom() + stopHeight; }
         bool onMixerEdge (juce::Point<int> at) const { return owner.state.mixerSections.shown && at.y >= mixerTop() - 4 && at.y < mixerTop() && at.x < getWidth() - scrollSize; }
@@ -7622,14 +7664,15 @@ private:
         std::vector<int> lefts; // Each column's left edge before scrolling, with the columns' total width last.
     private:
         static inline const juce::Colour gutter { 0xff1a1a1a }, slotColour { 0xff2c2c2c };
-        juce::Component mixers;
+        juce::Component mixers, returnMixers;
+        int firstReturn = 0;
         std::vector<std::unique_ptr<TrackRow>> rows;
         std::vector<std::unique_ptr<GroupHeader>> groupStrips;
         std::vector<Column> columns;
         MasterStrip masterStrip { owner, &Session::Snapshot::mixerSections, "Session" };
         juce::ScrollBar horizontal { false }, vertical { true };
         double offsetX = 0, offsetScene = 0;
-        int tracksWidth() const { return juce::jmax (1, getWidth() - sceneWidth - scrollSize); }
+        int tracksWidth() const { return masterX(); }
         juce::Rectangle<int> gridArea() const { return { 0, gridTop, tracksWidth(), juce::jmax (rowHeight, getHeight() - gridTop - mixerHeight() - stopHeight - scrollSize) }; }
         int sceneY (int scene) const { return gridTop + (int) std::round ((scene - offsetScene) * rowHeight); }
         juce::Rectangle<int> stopAllBounds() const { return juce::Rectangle<int> (masterX(), gridArea().getBottom(), sceneWidth, stopHeight).withTrimmedBottom (1); }
@@ -28018,7 +28061,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         session.undo(); refresh();
         check (! state.tracks[(size_t) audio].slots[0].hasClip && ! state.tracks[(size_t) audio + 1].slots[0].hasClip, "and one undo step takes them back");
         const auto area = launcher.dropArea();
-        check (area.getWidth() > 0 && area.getX() == launcher.masterX() + LauncherGrid::sceneWidth, "the Session has a drop area right of its tracks and the Main column");
+        check (area.getWidth() > 0 && area.getRight() <= launcher.masterX(), "the Session has a drop area between its ordinary tracks and the docked columns");
         const auto inArea = getLocalPoint (&launcher, juce::Point<int> (area.getCentreX(), LauncherGrid::gridTop + LauncherGrid::rowHeight / 2));
         const auto before = trackIds();
         filesDropped (sounds, inArea.x, inArea.y); refresh();
@@ -32261,7 +32304,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             check (state.groups.size() == 1 && state.tracks[0].groupId == group && launcher.columnCount() == 3, "ungrouping the selected inner group returns its track to the outer group");
         }
         // The Master column follows the last track; its strip edits the master level; sends sit in the strips.
-        check (std::abs (launcher.stopAllPoint().x - (3 * (LauncherGrid::columnWidth + LauncherGrid::columnGap) + LauncherGrid::sceneWidth / 2.0f)) < 2, "the Master column follows the last track column");
+        check (std::abs (launcher.stopAllPoint().x - (launcher.getWidth() - LauncherGrid::sceneWidth / 2.0f)) < 2, "the Main column is fixed to the right edge");
         auto* masterFader = dynamic_cast<juce::Slider*> (findNamed (launcher, "Session master volume"));
         check (masterFader != nullptr && masterFader->isVisible(), "the Master column has a volume strip");
         masterFader->setValue (-3, juce::sendNotificationSync); refresh();
@@ -32411,7 +32454,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                 const auto steps = session.undoSteps().size();
                 launcher.mouseDown (at (edge.x, false)); launcher.mouseDrag (at (edge.x + 50, true)); launcher.mouseUp (at (edge.x + 50, true)); refresh();
                 auto* strip = findNamed (launcher, "Track volume") != nullptr ? findNamed (launcher, "Track volume")->getParentComponent() : nullptr;
-                check (launcher.widthOf (0) == LauncherGrid::columnWidth + 50 && launcher.columnX (1) == nextX + 50 && launcher.masterX() == juce::jmin (mainX + 50, launcher.getWidth() - LauncherGrid::sceneWidth - LauncherGrid::scrollSize)
+                check (launcher.widthOf (0) == LauncherGrid::columnWidth + 50 && launcher.columnX (1) == nextX + 50 && launcher.masterX() == mainX
                            && session.undoSteps().size() == steps, "dragging it right widens the column, the columns after it moving along, outside the undo history");
                 bool wide = false;
                 for (int i = 0; i < launcher.getNumChildComponents(); ++i) if (auto* mixersArea = launcher.getChildComponent (i)) for (int k = 0; k < mixersArea->getNumChildComponents(); ++k)
@@ -33499,7 +33542,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                "factory New opens Session with the first MIDI track, Device detail and the Session mixer");
         {
             for (int track = 0; track < 6; ++track)
-                check (launcher.columnX (track) == track * 95 && launcher.widthOf (track) == 93,
+                check (launcher.columnX (track) == (track < 4 ? track * 95 : launcher.masterX() - (6 - track) * 95) && launcher.widthOf (track) == 93,
                        "factory Session column " + juce::String (track + 1) + " is 93 points wide with a 2-point gutter");
             for (int x : { 0, 92, 93, 94, 95, 187 })
             {
@@ -33553,6 +33596,41 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                        && currentTrack()->instrument.effect.kind == Session::EffectKind::polySynth,
                    "opening a sound from an audio track creates a playable MIDI instrument");
             browserSearch.clear(); setUserLibrary ({}); setBrowserCategory (BrowserCategory::instruments);
+        }
+        startNewProject(); refresh();
+        {
+            const auto sceneY = LauncherGrid::gridTop + LauncherGrid::rowHeight * 2 + 4;
+            const auto originalCategory = browserCategory;
+            const auto before = trackIds();
+            const auto dropAudioAt = [&] (int x)
+            {
+                const auto at = getLocalPoint (&launcher, juce::Point<int> { x, sceneY });
+                filesDropped ({ audioFixture.getFullPathName() }, at.x, at.y); refresh();
+            };
+            const int firstReturn = launcher.columnX (4), secondReturn = launcher.columnX (5);
+            check (firstReturn == launcher.getWidth() - 293 && secondReturn == launcher.getWidth() - 198
+                       && launcher.masterX() == launcher.getWidth() - 103, "the default return and Main strip offsets follow the Session right edge");
+            dropAudioAt (firstReturn + 30); dropAudioAt (launcher.masterX() + 30);
+            check (trackIds() == before && ! session.canUndo(), "audio dragged onto Return or Main cannot create a Session clip or track");
+            const auto blank = launcher.dropArea();
+            check (blank.getWidth() > 0 && blank.getX() == 380 && blank.getRight() == firstReturn,
+                   "the factory drop area lies between the last ordinary track and first return");
+            dropAudioAt (blank.getCentreX());
+            const int added = createdTrack (before);
+            check (added >= 0 && state.tracks[(size_t) added].slots[2].hasClip && state.tracks.size() == 7,
+                   "dragging audio into the blank space makes an audio track at the addressed scene");
+            session.undo(); refresh();
+            const auto oldBounds = launcher.getBounds();
+            check (session.setSessionWidth (state.tracks[0].id, 260).wasOk(), "a stored width for the narrow Session check"); refresh();
+            launcher.setSize (470, launcher.getHeight()); selectTrack (3); launcher.scrollSelectionIntoView();
+            check (launcher.pinnedStart() == 4 && launcher.widthOf (0) == 260 && launcher.columnX (0) < 0
+                       && launcher.columnX (4) == 177 && launcher.columnX (5) == 272 && launcher.trackColumnAt (180) == 4,
+                   "ordinary tracks scroll without covering the pinned returns, including a wide saved track");
+            launcher.setSize (260, launcher.getHeight()); selectTrack (5); launcher.scrollSelectionIntoView();
+            check (launcher.pinnedStart() == launcher.columnCount() && launcher.trackColumnAt (launcher.columnX (5) + 25) == 5
+                       && launcher.masterX() == 157, "when return docking would hide ordinary tracks, returns scroll and Main stays fixed");
+            session.setSessionWidth (state.tracks[0].id, 0); launcher.setBounds (oldBounds);
+            setBrowserCategory (originalCategory); refresh();
         }
         check (session.newProject().wasOk(), "leave the template behind"); refresh();
         library.deleteRecursively();

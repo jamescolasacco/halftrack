@@ -93,7 +93,7 @@ This follows a static reading of the reference's code: its track move (0x10242f8
   - The title of a track's or group's column drags it, sideways. Over a column's left half the drop goes before it, over its right half after it. A group's title also selects the group.
   - The height in the title picks the nesting level (0x103a525a8): the groups around the column's track, outermost first, one for every 6 pixels from the title's top. Below those levels nothing is picked. So near the top of the last member's right half, a track leaves the group, and lower down it stays at the group's end.
   - Returns drag among the return columns. Over the Main column's left half they go after the last return; its right half and the other tracks' columns refuse them.
-  - Past the Main column is after the last track (the reference's free space between the tracks and returns, which Halftrack's layout has no room for).
+  - Dropping an ordinary track header in the free space between the ordinary tracks and returns moves it to the end of the ordinary tracks.
   - The drop target is the title row; below it nothing is offered. An orange line down the columns' edge shows where the drop would go.
 - **Correction.** Pressing the first 18 pixels of a track's name toggled its fold, because the header took the name's coordinates for its own. Only the header's fold corner folds now.
 - **Order.** `GroupInfo::position` says where each group's header is: before `Snapshot::tracks[position]`. Both views, the stem export and the export window's Rendered Track list use it to place groups, empty ones too, in display order. Before, a group holding only a group had no stem, and nested groups' stems were out of order.
