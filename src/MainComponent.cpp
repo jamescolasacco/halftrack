@@ -1442,7 +1442,7 @@ public:
         if (hotSwap && code == juce::KeyPress::escapeKey) { endHotSwap(); return true; }
         // Cmd+[ and Cmd+] step back and forward through the browser's history, as the reference's do.
         if (cmd && ! shift && ! key.getModifiers().isAltDown() && (code == '[' || code == ']') && showBrowser && ! mapping())
-        { browseHistory (code == '[' ? -1 : 1); return true; }
+        { menuItemSelected (code == '[' ? menuHistoryBack : menuHistoryForward, 0); return true; }
         if (cmd)
         {
             const auto keyboardModifiers = key.getModifiers().withoutMouseButtons().getRawFlags();
@@ -18209,8 +18209,7 @@ private:
 
     // The menu bar, in the reference's order (ALiveApp 0x1002b8b34; see the main menu contract). The
     // reference's Live menu is the application menu on a Mac, which holds About Halftrack and
-    // Preferences; Help holds About elsewhere. Navigate is left out, as Halftrack has none of its focus
-    // commands. As in the reference, every item a menu builds stays there, greyed while it cannot act,
+    // Preferences; Help holds About elsewhere. Unavailable commands stay in the menu, greyed out,
     // and the shortcuts shown are the reference's; each works from the keyboard too (runMenuShortcut).
    #if JUCE_MAC
     juce::StringArray getMenuBarNames() override { return { "File", "Edit", "Create", "Playback", "View", "Navigate", "Options" }; }
@@ -18234,6 +18233,7 @@ private:
                     menuAddFolder, menuRemoveUnavailableProjects, menuClearRecentProjects, menuShowBackups, menuRevealBackups, menuSnapAutomation, menuSaveTemplate,
                     menuQuantizeSettings, menuStartWithTap, menuDelayCompensation, menuFullHeightBrowser, menuFullSizeClip, menuContentEditor, menuEnvelopeEditor, menuExpressionEditor,
                     menuCollectAndSave, menuReturnPlayPosition, menuFitNoteRange, menuSecondWindow, menuCloseWindow, menuApplyMidiTool, menuStepInput, menuCharacterPalette,
+                    menuHistoryBack, menuHistoryForward,
                     menuLastCommand, // New commands go before this.
                     menuSlice = 400, // Plus Session::SliceBy.
                     menuConvert = 407, // Plus Session::ConvertKind.
@@ -18284,6 +18284,7 @@ private:
             { menuFoldToNotes, key ('f') }, { menuFoldToScale, key ('g') }, { menuScaleHighlighting, key ('k') }, { menuStepInput, key ('b', cmd | shift) }, { menuApplyMidiTool, key (KeyPress::returnKey, cmd) }, { menuUndoHistory, key ('z', cmd | alt) },
             { menuFocusSession, key ('1', alt) }, { menuFocusArrangement, key ('2', alt) }, { menuFocusClip, key ('3', alt) }, { menuFocusDevices, key ('4', alt) },
             { menuFocusBrowser, key ('5', alt) }, { menuFocusGroovePool, key ('6', alt) }, { menuFocusMixer, key ('m', alt | shift) },
+            { menuHistoryBack, key ('[', cmd) }, { menuHistoryForward, key (']', cmd) },
             { menuSelectLoop, key ('l', cmd | shift) }, { menuPlaySelection, key (KeyPress::spaceKey, alt) },
             { menuSetClipStart, key (KeyPress::F9Key, cmd) }, { menuSetLoopStart, key (KeyPress::F10Key, cmd) }, { menuSetLoopEnd, key (KeyPress::F11Key, cmd) }, { menuSetClipEnd, key (KeyPress::F12Key, cmd) },
             // The reference's alternates, after each item's own key.
@@ -19372,12 +19373,15 @@ private:
         {
             // The reference's focus commands: each shows its part of the window and gives it the keys,
             // and Edit's commands then act there.
-            add (menuFocusSession, "Focus Session View"); add (menuFocusArrangement, "Focus Arrangement View");
-            add (menuFocusClip, "Focus Clip View", currentMidiClip() != nullptr || selectedAudioClip() != nullptr); add (menuFocusDevices, "Focus Device View");
-            add (menuFocusBrowser, "Focus Browser"); add (menuFocusGroovePool, "Focus Groove Pool");
+            add (menuFocusSession, "Session View"); add (menuFocusArrangement, "Arrangement View");
+            add (menuFocusClip, "Clip View", currentMidiClip() != nullptr || selectedAudioClip() != nullptr); add (menuFocusDevices, "Device View");
+            add (menuFocusBrowser, "Browser"); add (menuFocusGroovePool, "Groove Pool");
             popup.addSeparator();
             // Focus Mixer is the Arrangement's, as the reference's is enabled only there.
-            add (menuFocusMixer, "Focus Mixer", ! showSession);
+            add (menuFocusMixer, "Mixer", ! showSession);
+            popup.addSeparator();
+            add (menuHistoryBack, "Browser History Back", showBrowser && ! mapping() && canBrowseBack());
+            add (menuHistoryForward, "Browser History Forward", showBrowser && ! mapping() && canBrowseForward());
         }
         else if (menuName == "Options")
         {
@@ -19635,6 +19639,9 @@ private:
             case menuUndoHistory: toggleUndoHistory(); return;
             case menuFocusSession: case menuFocusArrangement: case menuFocusClip: case menuFocusDevices: case menuFocusBrowser: case menuFocusGroovePool: case menuFocusMixer:
                 focusPart (id); return;
+            case menuHistoryBack: case menuHistoryForward:
+                if (showBrowser && ! mapping()) browseHistory (id == menuHistoryBack ? -1 : 1);
+                return;
             case menuSearch: showBrowser = true; resized(); browserSearch.grabKeyboardFocus(); return;
             case menuSimilar: showSimilarFiles (similarSource()); return;
             case menuFoldAll: toggleFold (true); break;
@@ -21678,7 +21685,12 @@ private:
     }
     bool canBrowseBack() const { return historyIndex > 0; }
     bool canBrowseForward() const { return historyIndex + 1 < (int) browserHistory.size(); }
-    void updateHistoryButtons() { browseBack.setEnabled (canBrowseBack()); browseForward.setEnabled (canBrowseForward()); }
+    void updateHistoryButtons()
+    {
+        const bool back = canBrowseBack(), forward = canBrowseForward();
+        if (back == browseBack.isEnabled() && forward == browseForward.isEnabled()) return;
+        browseBack.setEnabled (back); browseForward.setEnabled (forward); menuItemsChanged();
+    }
     void browseHistory (int step)
     {
         noteBrowserState(); // Changes not yet in it, such as folders opened.
@@ -23893,6 +23905,10 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         setBrowserCategory (BrowserCategory::grooves);
         check (browseBack.isVisible() && browseBack.getX() < browserSearch.getX() && canBrowseBack() && browseBack.isEnabled() && ! browseForward.isEnabled(),
                "after moving about, Browse Back, left of the search bar, is offered and Forward is not");
+        menuItemSelected (menuHistoryBack, 5);
+        check (browserCategory == BrowserCategory::audioEffects && browserSearch.getText() == "delay", "Navigate goes back to the recorded search and label");
+        menuItemSelected (menuHistoryForward, 5);
+        check (browserCategory == BrowserCategory::grooves, "Navigate goes forward to the previous label");
         browseBack.onClick();
         check (browserCategory == BrowserCategory::audioEffects && browserSearch.getText() == "delay" && browseForward.isEnabled(), "Back returns to the search in Audio Effects");
         check (handleKey (juce::KeyPress ('[', cmd, 0)) && browserCategory == BrowserCategory::audioEffects && browserSearch.getText().isEmpty(), "Cmd+[ goes back to before the search");
@@ -28090,7 +28106,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
        #if ! JUCE_MAC
         options.addArray ({ "-", "Preferences..." });
        #endif
-        expect ("Navigate", { "Focus Session View", "Focus Arrangement View", "Focus Clip View", "Focus Device View", "Focus Browser", "Focus Groove Pool", "-", "Focus Mixer" });
+        expect ("Navigate", { "Session View", "Arrangement View", "Clip View", "Device View", "Browser", "Groove Pool", "-", "Mixer", "-", "Browser History Back", "Browser History Forward" });
         expect ("Options", options);
         // The reference's shortcuts, shown on the items.
         const auto shortcut = [&] (const juce::String& name, int id, const juce::KeyPress& key)
@@ -28378,6 +28394,10 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         }
         {
             // Navigate's focus commands show their part of the window and give it Edit's commands.
+            check (shortcut ("Navigate", menuHistoryBack, juce::KeyPress ('[', juce::ModifierKeys (cmd), 0))
+                   && shortcut ("Navigate", menuHistoryForward, juce::KeyPress (']', juce::ModifierKeys (cmd), 0)),
+                   "Navigate registers both native browser history shortcuts");
+
             check (shortcut ("Navigate", menuFocusSession, juce::KeyPress ('1', juce::ModifierKeys (alt), 0)) && shortcut ("Navigate", menuFocusMixer, juce::KeyPress ('m', juce::ModifierKeys (alt | shift), 0)),
                    "Navigate shows the reference's Option+1 and Option+Shift+M");
             check (handleKey (juce::KeyPress ('1', juce::ModifierKeys (alt), 0)) && showSession && editArea() == EditArea::slots, "Option+1 shows the Session View, where Edit's commands then act");

@@ -1031,3 +1031,5 @@ The Apple-only character palette adapter sends a message to AppKit from the UI t
 
 
 The focused editing area determines whether Edit’s group and ungroup operations target notes, devices or tracks. The piano roll routes its menu and keyboard commands through the same per-clip probability edits and undo transactions. [Note chance groups](research/note-chance-contract.md)
+
+Navigate focus destinations share the existing editor focus dispatcher. Browser History Back and Forward use the same recorded category and search state as the browser arrows. A change in available history refreshes the native menu. [Menu contract](research/main-menu-contract.md)
