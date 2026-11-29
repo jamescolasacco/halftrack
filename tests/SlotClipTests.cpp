@@ -412,8 +412,51 @@ int runSlotClipTests (const juce::File& artifacts)
             check (m.importMidiFileToSlot (midiFile, midiTrack, 0, clipId).failed() && m.importMidiFileToSlot (midiFile, 0, 1, clipId).failed()
                        && m.importMidiFileToSlot (root.getChildFile ("none.mid"), midiTrack, 1, clipId).failed(),
                    "a filled slot, an audio track's slot and a missing file are refused");
+            const auto beforeBatch = m.snapshot();
+            const auto history = m.undoSteps();
+            Session::SlotRef destination;
+            check (m.importMidiFilesToSlots ({ midiFile, root.getChildFile ("missing.mid") }, -1, (int) beforeBatch.scenes.size(), destination).failed()
+                       && m.snapshot().tracks.size() == beforeBatch.tracks.size() && m.snapshot().scenes.size() == beforeBatch.scenes.size()
+                       && m.undoSteps() == history, "an invalid second file creates no first clip, track, scene or history entry");
+            ok (m.importMidiFilesToSlots ({ midiFile, midiFile }, -1, (int) beforeBatch.scenes.size(), destination), "import a batch on a new MIDI track below the scenes");
+            const auto afterBatch = m.snapshot();
+            const auto& newTrack = afterBatch.tracks.at ((size_t) destination.track);
+            check (afterBatch.scenes.size() == beforeBatch.scenes.size() + 2 && newTrack.hasInstrument
+                       && newTrack.slots.at ((size_t) destination.scene).clip.notes.size() == 2
+                       && newTrack.slots.at ((size_t) destination.scene + 1).clip.notes.size() == 2,
+                   "each imported file fills an appended scene on the playable track");
+            const auto firstClipId = newTrack.slots.at ((size_t) destination.scene).clip.id;
+            m.undo();
+            check (m.snapshot().tracks.size() == beforeBatch.tracks.size() && m.snapshot().scenes.size() == beforeBatch.scenes.size() && m.undoSteps() == history,
+                   "both new scenes, both clips and their track undo together");
+            m.redo();
+            check (m.snapshot().tracks.at ((size_t) destination.track).slots.at ((size_t) destination.scene).clip.id == firstClipId,
+                   "redo restores the same imported clip identity");
+            m.undo();
             m.undo();
             check (! m.snapshot().tracks[(size_t) midiTrack].slots[0].hasClip, "undo empties the slot");
+
+            Session playback (false);
+            te::test_utilities::EnginePlayer player (engineOf (playback), parameters());
+            ok (playback.setLaunchQuantisation (Session::LaunchQuantisation::none), "launch the imported MIDI without quantisation");
+            for (int i = (int) playback.snapshot().scenes.size(); i > 0; --i)
+                if (auto result = playback.removeScene (i - 1); result.failed()) throw std::runtime_error (result.getErrorMessage().toStdString());
+            check (playback.snapshot().scenes.empty(), "start with no Session scenes");
+            ok (playback.importMidiFilesToSlots ({ midiFile }, -1, 0, destination), "create the first scene and a new MIDI track from a file");
+            ok (playback.launchSlot (destination.track, destination.scene), "launch the imported clip through its new instrument");
+            dispatch (playback); player.process (4096); dispatch (playback);
+            const auto heard = player.process (4096);
+            check (heard.getNumChannels() == 2 && heard.getMagnitude (0, 0, heard.getNumSamples()) > .001f
+                       && heard.getMagnitude (1, 0, heard.getNumSamples()) > .001f,
+                   "the newly imported MIDI events produce audible stereo output");
+            playback.stop(); dispatch (playback);
+            for (int i = (int) playback.snapshot().scenes.size(); i < 256; ++i)
+                if (auto result = playback.addScene(); result.failed()) throw std::runtime_error (result.getErrorMessage().toStdString());
+            const auto full = playback.snapshot(); const auto fullHistory = playback.undoSteps();
+            check (playback.importMidiFilesToSlots ({ midiFile }, -1, 256, destination).failed()
+                       && playback.importMidiFilesToSlots ({ midiFile, midiFile }, -1, 255, destination).failed()
+                       && playback.snapshot().tracks.size() == full.tracks.size() && playback.snapshot().scenes.size() == 256 && playback.undoSteps() == fullHistory,
+                   "a full grid refuses single and batch imports before creating any empty track or undo entry");
         }
         groupTests();
         dropOnNewTrackTests (root);

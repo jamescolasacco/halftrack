@@ -11276,38 +11276,80 @@ Result Session::importAudioToSlot (const File& source, int trackIndex, int scene
     }
     impl->changed(); return Result::ok();
 }
-Result Session::validateSessionMidiFile (const File& file) const
+Result Session::importMidiFilesToSlots (const juce::Array<File>& files, int trackIndex, int firstScene, SlotRef& placed)
 {
-    if (impl->exporting || impl->edit->getTransport().isRecording())
-        return Result::fail ("Stop recording or finish exporting before importing MIDI.");
-    std::vector<MidiFilePart> parts;
-    return readMidiFileParts (file, 0, *impl->edit, parts);
+    if (impl->exporting || impl->anyRecording()) return Result::fail ("Stop recording or finish exporting before importing MIDI.");
+    const int scenes = impl->edit->getSceneList().getNumScenes();
+    if (files.isEmpty() || firstScene < 0 || firstScene > scenes || files.size() > 256 - firstScene)
+        return Result::fail ("The MIDI files do not fit in the Session scenes.");
+    auto* track = impl->track (trackIndex);
+    if (trackIndex != -1)
+    {
+        if (track == nullptr || isReturn (*track) || ! static_cast<bool> (track->state.getProperty (midiTrackProperty)))
+            return Result::fail ("Put MIDI files on a MIDI track.");
+        if (auto frozen = impl->unfrozen (track); frozen.failed()) return frozen;
+        for (int row = firstScene; row < std::min (scenes, firstScene + files.size()); ++row)
+        {
+            auto* slot = impl->slot (trackIndex, row);
+            if (slot == nullptr || slot->getClip() || impl->slotRecording (slot->itemID))
+                return Result::fail ("Clear the destination slots before importing MIDI files.");
+        }
+    }
+
+    // Read every input before growing the project. The actual import uses these parsed events.
+    std::vector<std::vector<MidiFilePart>> inputs ((size_t) files.size());
+    for (int i = 0; i < files.size(); ++i)
+        if (auto result = readMidiFileParts (files[i], 0, *impl->edit, inputs[(size_t) i]); result.failed()) return result;
+
+    impl->transaction (files.size() == 1 && track != nullptr && firstScene < scenes ? "Import session clip" : "Import Session clips");
+    const te::Edit::UndoTransactionInhibitor inhibitor (*impl->edit);
+    const juce::ScopedValueSetter<bool> one (impl->composite, true);
+    auto* const previousTrack = impl->lastCreated;
+    const bool explicitBefore = impl->explicitChanges, pristineBefore = impl->pristineNewDocument, dirtyBefore = impl->edit->hasChangedSinceSaved();
+    auto rollback = [&] (Result result)
+    {
+        impl->edit->getUndoManager().undoCurrentTransactionOnly();
+        impl->lastCreated = previousTrack;
+        impl->explicitChanges = explicitBefore;
+        impl->pristineNewDocument = pristineBefore;
+        if (! dirtyBefore) impl->edit->resetChangedStatus();
+        return result;
+    };
+    if (trackIndex == -1)
+    {
+        if (auto result = addMidiTrack(); result.failed()) return rollback (result);
+        track = impl->lastCreated;
+        trackIndex = te::getAudioTracks (*impl->edit).indexOf (track);
+    }
+    for (int row = scenes; row < firstScene + files.size(); ++row)
+        if (auto result = addScene(); result.failed()) return rollback (result);
+    for (int i = 0; i < files.size(); ++i)
+    {
+        auto* slot = impl->slot (trackIndex, firstScene + i);
+        if (slot == nullptr) return rollback (Result::fail ("Could not create the Session slot."));
+        const auto& parts = inputs[(size_t) i];
+        te::MidiList merged;
+        merged.setMidiChannel (parts.front().list->getMidiChannel());
+        double length = 0;
+        for (const auto& part : parts) { merged.addFrom (*part.list, nullptr); length = std::max (length, part.length); }
+        const te::BeatRange beats { te::BeatPosition::fromBeats (0), te::BeatPosition::fromBeats (length) };
+        auto clip = te::insertMIDIClip (*slot, files[i].getFileNameWithoutExtension().substring (0, 96), impl->edit->tempoSequence.toTime (beats));
+        if (! clip) return rollback (Result::fail ("Could not create the MIDI clip."));
+        clip->setSyncType (te::Clip::syncBarsBeats); clip->setLoopRangeBeats (beats);
+        clip->getSequence().copyFrom (merged, &impl->edit->getUndoManager());
+        impl->applyLaunchDefaults (*clip);
+        impl->colourNewClip (*clip); impl->scaleNewClip (*clip);
+    }
+    placed = { trackIndex, firstScene };
+    impl->changed(); return Result::ok();
 }
 Result Session::importMidiFileToSlot (const File& file, int trackIndex, int sceneIndex, String& clipId)
 {
-    if (impl->exporting) return Result::fail ("Finish or cancel the current export first.");
-    if (impl->edit->getTransport().isRecording()) return Result::fail ("Stop recording before editing slots.");
-    auto* slot = impl->slot (trackIndex, sceneIndex);
-    if (! slot) return Result::fail ("Slot not found.");
-    if (slot->getClip()) return Result::fail ("Clear this slot before importing another clip.");
-    if (impl->slotRecording (slot->itemID)) return Result::fail ("End this slot's recording before adding a clip.");
-    if (! static_cast<bool> (slot->track.state.getProperty (midiTrackProperty))) return Result::fail ("Put MIDI files on a MIDI track.");
-    std::vector<MidiFilePart> parts;
-    if (auto read = readMidiFileParts (file, 0, *impl->edit, parts); read.failed()) return read;
-    te::MidiList merged;
-    merged.setMidiChannel (parts.front().list->getMidiChannel());
-    double length = 0;
-    for (const auto& part : parts) { merged.addFrom (*part.list, nullptr); length = std::max (length, part.length); }
-    impl->transaction ("Import session clip");
-    const te::BeatRange beats { te::BeatPosition::fromBeats (0), te::BeatPosition::fromBeats (length) };
-    auto clip = te::insertMIDIClip (*slot, file.getFileNameWithoutExtension().substring (0, 96), impl->edit->tempoSequence.toTime (beats));
-    if (! clip) return Result::fail ("Could not create the MIDI clip.");
-    clip->setSyncType (te::Clip::syncBarsBeats); clip->setLoopRangeBeats (beats);
-    clip->getSequence().copyFrom (merged, &impl->edit->getUndoManager());
-    impl->applyLaunchDefaults (*clip);
-    impl->colourNewClip (*clip); impl->scaleNewClip (*clip);
-    clipId = clip->itemID.toString();
-    impl->changed(); return Result::ok();
+    if (impl->slot (trackIndex, sceneIndex) == nullptr) return Result::fail ("Slot not found.");
+    SlotRef placed;
+    if (auto result = importMidiFilesToSlots ({ file }, trackIndex, sceneIndex, placed); result.failed()) return result;
+    clipId = impl->slot (placed.track, placed.scene)->getClip()->itemID.toString();
+    return Result::ok();
 }
 Result Session::addMidiClipToSlot (const String& trackId, int sceneIndex, double length)
 {

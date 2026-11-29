@@ -748,6 +748,8 @@ Automatic colours live in the engine: `Session::paletteColour` is Halftrack's pa
 
 The menus' view state, `mixerSections`, `arrangementMixerSections` (the Arrangement's mixer, whose returns follow `arrangementControls`), `arrangementControls`, `arrangementOverview`, `timeRulerFormat` and `sceneSettingsShown`, is kept as Edit properties outside the undo history. Unlike the grid, choosing it marks the project changed (`Impl::viewStateChanged`), a new project's too.
 
+Standard MIDI files from the browser use `importMidiFilesToSlots` for Session. The model validates destinations, reads all source events before editing, and inserts any required scenes, a MIDI track and the resulting clips together. Undo and redo cover the entire import. The Arrangement importer retains its existing track/channel and tempo-map behavior.
+
 ## Session clip moving and copying
 
 `moveSlotClip(fromTrack, fromScene, toTrack, toScene, copy)` moves or copies a slot's clip to a slot on a track of its kind, replacing any clip there, as one undo step.

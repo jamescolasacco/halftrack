@@ -1064,9 +1064,11 @@ public:
     juce::Result setSceneTempo (const juce::String& sceneId, std::optional<double> bpm);
     juce::Result setSceneTimeSignature (const juce::String& sceneId, std::optional<TimeSignature>);
     juce::Result importAudioToSlot (const juce::File&, int trackIndex, int sceneIndex);
-    // A MIDI file into a MIDI track's empty Session slot: every track of the file in one clip named for it, looping
-    // over the file's length. One undo step; `clipId` names the new clip.
-    juce::Result validateSessionMidiFile (const juce::File&) const;
+    struct SlotRef { int track = -1, scene = -1; auto operator<=> (const SlotRef&) const = default; };
+    // A batch fills consecutive empty MIDI slots and may append scenes. Track -1 creates a MIDI track.
+    // Each file's parts are merged into one editable clip. The complete import is a single undo step.
+    juce::Result importMidiFilesToSlots (const juce::Array<juce::File>&, int trackIndex, int firstScene, SlotRef& placed);
+    // A single file fills an existing slot and returns its clip's stable ID.
     juce::Result importMidiFileToSlot (const juce::File&, int trackIndex, int sceneIndex, juce::String& clipId);
     juce::Result addMidiClipToSlot (const juce::String& trackId, int sceneIndex, double lengthBeats = 4);
     juce::Result clearSlot (int trackIndex, int sceneIndex);
@@ -1096,7 +1098,6 @@ public:
     // or copied by a number of tracks and scenes (refused if any would leave the grid or land on a
     // track of the wrong kind; clips there are replaced), cleared, or copied (or cut) keeping their
     // places from the top-left one.
-    struct SlotRef { int track = -1, scene = -1; auto operator<=> (const SlotRef&) const = default; };
     juce::Result moveSlotClips (const std::vector<SlotRef>&, int trackDelta, int sceneDelta, bool copy = false);
     // Drops selected clips into the open space after the normal tracks, preserving offsets from the anchor scene.
     juce::Result dropSlotsOnNewTracks (const std::vector<SlotRef>&, SlotRef anchor, int targetScene, bool copy, juce::String& newAnchorTrackId);
