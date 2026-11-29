@@ -7654,7 +7654,7 @@ private:
             owner.report (owner.session.releaseSlot (held.first, held.second)); owner.refresh();
         }
     public:
-        static constexpr int headerHeight = 22, gridTop = headerHeight, columnWidth = 93, columnGap = 2, rowHeight = 24,
+        static constexpr int headerHeight = 18, gridTop = headerHeight + 1, columnWidth = 93, columnGap = 2, rowHeight = 18,
                              sceneWidth = 103, baseMixerHeight = 252 + TrackRow::inOutHeight - 48, stopHeight = 22, scrollSize = 10;
         // The strips' height (see Impl::mixerStripHeight); View > Mixer hides them, the grid taking their place.
         int mixerHeight() const { return owner.state.mixerSections.shown ? owner.mixerStripHeight (owner.state.mixerSections) : 0; }
@@ -33555,6 +33555,19 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                        "factory slot and track hit tests agree at x=" + juce::String (x));
             }
             check (LauncherGrid::sceneWidth == 103, "the factory Main column is 103 points wide");
+            const auto picture = launcher.createComponentSnapshot (launcher.getLocalBounds());
+            const int sampleX = launcher.columnX (0) + 48;
+            const std::array<int, 8> originalTops { 19, 37, 55, 73, 91, 109, 127, 145 };
+            bool cellsMatch = LauncherGrid::headerHeight - 1 == 17;
+            for (int scene = 0; scene < (int) originalTops.size(); ++scene)
+            {
+                const int y = originalTops[(size_t) scene];
+                const std::pair<int, int> target { 0, scene };
+                cellsMatch = cellsMatch && launcher.cellAt ({ sampleX, y }) == target
+                    && launcher.cellAt ({ sampleX, y + 16 }) == target
+                    && picture.getPixelAt (sampleX, y + 13) != picture.getPixelAt (sampleX, y + 17);
+            }
+            check (cellsMatch, "all eight factory scene rows paint 17 points tall at the native pitch and accept input on their first and last visible rows");
         }
         {
             TrackRow* strip = nullptr;

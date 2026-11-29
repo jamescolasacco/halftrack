@@ -1060,3 +1060,5 @@ The Session grid partitions the column list into horizontally scrollable tracks 
 Both vertical track mixer views use the same decibel fader, stereo level feed and pan dial. The Session strip places its real routing and mixer controls relative to its own bounds. Increasing its height lengthens the fader travel and keeps the track switches at the foot of the strip.
 
 The Session strip derives audio-control visibility from the same instrument and output state used by the MIDI To selector. Undo, device changes and project recall refresh this state through the existing model snapshot.
+
+Session track and Main headers have a 17-point face. The first scene begins 19 points below the Session area’s top. Painted cells, pointer targeting, scene drag destinations and vertical scrolling share the same 18-point row pitch.

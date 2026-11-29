@@ -3216,3 +3216,5 @@ The Session editor contributor owns right docking, horizontal scroll and native 
 The integration contributor owns the vertical Session routing and mixer control geometry and native comparison for ordinary tracks. Horizontal docking and clip drop behavior remain owned by the Session grid contributor.
 
 The Session track strip follows the output of the track. Both empty factory MIDI tracks expose activator, solo and arm. Inserting an instrument reveals the audio fader, pan and sends, and undoing the insertion returns to the MIDI strip.
+
+The integration contributor owns Session header and scene-row sizing and the native pointer and rendering checks. This change uses the grid contributor’s column placement and the original factory scene rectangles.
