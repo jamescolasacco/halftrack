@@ -136,6 +136,9 @@ int runBrowserIndexTests (const juce::File& artifacts)
             const auto samples = index.files (BrowserIndex::FileKind::sample, {}, 1);
             check (sets.size() == 1 && sets.front().name == "Song.HALFTRACK" && midiClips.size() == 1 && midiClips.front().name == "Notes.halftrackclip",
                    "All includes projects without search text and accepts only validated MIDI clips");
+            const auto sampleB = index.files (BrowserIndex::FileKind::sample, "B", 1);
+            check (index.files (BrowserIndex::FileKind::sample, {}, 0).empty() && sampleB.size() == 1 && sampleB.front().name == "B.wav",
+                   "a zero cap returns no files and the cap applies after matching the text");
             check (samples.size() == 1 && samples.front().name == "A.wav" && index.search ("song", 10).empty()
                        && index.files (BrowserIndex::FileKind::midiClip, "Audio", 10).empty(), "per-kind limits retain sorted files and sample-only searches exclude projects");
         }
