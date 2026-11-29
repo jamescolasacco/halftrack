@@ -14,7 +14,7 @@ QA compared 112 observed top-level macOS shortcuts with Halftrack at `ebfe0d4`. 
 
 ## November 29, 2026 · Arrangement track headers
 
-The UI contributor owns the Arrangement track header geometry, its regression tests and the observations in the track-height contract.
+The UI contributor owns the Arrangement track headers, ruler controls and lane geometry. The 291-pixel headers passed 2,541 macOS UI assertions, including two window widths and a rendered color-boundary check. With the bottom return and Main rows and the five ruler commands in place, all 2,555 Mac UI checks passed. The tests cover the 37-pixel audio lane, folded returns and Main, window resizing, real return drop targets, master gain and the ruler controls. [Track dimensions and gaps](research/track-heights-contract.md#installed-mac-arrangement-headers)
 
 ## November 29, 2026 · Native View commands
 

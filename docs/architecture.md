@@ -8,7 +8,7 @@ One C++20 JUCE application runs on macOS, Windows, and Linux. Tracktion owns edi
 
 The View menu, its keyboard shortcuts and the two detail-view selector arrows share the clip and device visibility state. Each panel opens independently. The hide/restore command remembers both panels, and a selected clip keeps its active editor while hidden. [Measured View commands](research/clip-view-contract.md#installed-mac-view-menu)
 
-The Arrangement canvas owns the common timeline boundary, track title and mixer columns. Horizontal and vertical track controls use the same Session gain, pan and routing operations. [Track dimensions](research/track-heights-contract.md#installed-mac-arrangement-headers)
+The Arrangement canvas owns the common timeline boundary, track title and mixer columns. Horizontal and vertical track controls use the same Session gain, pan and routing operations. A short project leaves its spare viewport height above the returns and Main. The timeline Main header reuses the same master, cue and output bindings as both mixers. Its ruler aligns the locator, automation and envelope lock commands to the track title boundary. [Track dimensions](research/track-heights-contract.md#installed-mac-arrangement-headers)
 
 ## Poly Synth unison
 

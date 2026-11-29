@@ -43,3 +43,12 @@ At window widths of 1,280, 1,440, 1,600 and 1,710 logical pixels, the generated 
 The unfolded audio title was 35 pixels tall in its 37-pixel lane. Its label occupied (18, 2, 74, 13) within the header. The activator, solo and arm began at x=173, 223 and 248 on the first line. Volume and pan began at x=173 and 223 on the second. Both lines used 15-pixel controls on a 17-pixel pitch. The audio output chooser began at x=97. Routing inputs were clipped above the short row. The set's two folded returns and folded Main each had a 17-pixel title on a 19-pixel pitch. These were measured saved set dimensions. A different set's default unfolded height has not been established.
 
 Halftrack preserves an explicit saved track height and uses 72 pixels for an unspecified unfolded height. Folded headers now use the observed 19-pixel pitch. The same width drives the ruler, clip grid, hit tests and right-hand track rows. Track nesting takes space from the title column. The arrangement's output chooser uses the mixer routing action and currently combines destination and channel selection.
+
+
+The short generated set's tracks occupied 170 pixels of viewport height. The ordinary track started at the top. A gap separated it from the returns and Main at the bottom. Halftrack distributes spare viewport height into the gap before the returns. Tracks, take lanes and automation lanes keep their stored heights when the window grows or shrinks. Once the tracks exceed the available height, the gap closes and Main follows the final lane in the scrollable canvas. A scroll test against a large original set remains open.
+
+The compact Main header reuses the Session master and cue faders, hardware destination and channel meter bindings. Its disclosure opens the cue destination. Main pan automation, native collapsed routing submenus, the exact size of an expanded Main header and the display of sends on tall headers still need comparison.
+
+## Ruler controls
+
+In the two captured windows the Set Locator button began three pixels inside the header boundary, three below the ruler top. Its 31 by 15 pixel box sat above two 15 by 15 navigation arrows at x=3 and 19, y=21. Automation Mode and Lock Envelopes occupied 25 by 15 pixel boxes at x=43 and 70 on the first line. Halftrack positions all five controls relative to the same timeline boundary, including after browser and window resizing. Set adds a locator at the playhead and changes to Del at a locator. The automation and envelope lock buttons change their existing editing settings. The button glyphs are drawn locally.
