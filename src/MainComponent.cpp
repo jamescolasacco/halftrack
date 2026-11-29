@@ -13516,10 +13516,10 @@ private:
             viewport.setViewedComponent (&content, false); viewport.setScrollBarsShown (true, false); viewport.setScrollBarThickness (9);
         }
         ~SendsPanel() override { viewport.setViewedComponent (nullptr, false); }
-        void sync()
+        void sync (bool showControls)
         {
             const auto* source = owner.selectedChain.isEmpty() ? owner.currentTrack() : nullptr;
-            setVisible (source != nullptr && ! source->isReturn);
+            setVisible (showControls && source != nullptr && ! source->isReturn);
             if (! isVisible()) return;
             std::vector<const Session::TrackInfo*> returns;
             for (const auto& track : owner.state.tracks) if (track.isReturn) returns.push_back (&track);
@@ -13945,7 +13945,13 @@ private:
             // A group's or the Main's chain has audio devices only; a track's has its instrument too.
             const auto* track = owner.selectedChain.isEmpty() ? owner.currentTrack() : nullptr;
             const auto* devices = owner.chainDevices();
-            sendsPanel.sync();
+            // With its own mixer below Arrangement, an empty audio track shows a single drop area.
+            emptyMixerDrop = owner.arrangementDisplayed() && owner.state.arrangementMixerSections.shown
+                          && ! owner.mapping() && track != nullptr && ! track->isMidi && ! track->isReturn
+                          && devices != nullptr && devices->empty();
+            sendsPanel.sync (! emptyMixerDrop);
+            for (auto* part : std::initializer_list<juce::Component*> { &addButton, &manageButton, &automationButton, &masterGain, &chainView })
+                part->setVisible (! emptyMixerDrop);
             const bool projectChanged = masterProjectGeneration != owner.state.projectGeneration;
             if (projectChanged) masterGain.hideTextBox (true);
             masterProjectGeneration = owner.state.projectGeneration;
@@ -13974,8 +13980,19 @@ private:
             addButton.setEnabled (devices != nullptr && ! frozen);
             repaint();
         }
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (emptyMixerDrop && e.mods.isPopupMenu() && addButton.isEnabled()) owner.addPluginMenu();
+        }
         void paint (juce::Graphics& g) override
         {
+            if (emptyMixerDrop)
+            {
+                g.fillAll (themes::colour (0xff363636));
+                g.setColour (themes::colour (0xffb5b5b5)); g.setFont (font (11.0f));
+                g.drawText ("Drop Audio Effects Here", getLocalBounds(), juce::Justification::centred);
+                return;
+            }
             g.fillAll (themes::colour (0xff262626));
             g.setColour (line); g.drawHorizontalLine (0, 0.0f, (float) getWidth());
             g.setColour (muted); g.setFont (font (10.0f, true));
@@ -14006,6 +14023,7 @@ private:
         juce::Component chain;
         std::vector<std::unique_ptr<DevicePanel>> panels;
         SendsPanel sendsPanel;
+        bool emptyMixerDrop = false;
         int chainLeft() const { return sendsPanel.isVisible() ? 250 : 9; }
         // MIDI effects, then the instrument, then audio devices, left to right.
         void layoutChain()
@@ -22415,6 +22433,17 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         if (! condition) throw std::runtime_error (message.toStdString());
         std::cout << "PASS UI " << message << std::endl;
     };
+    std::function<juce::Component* (juce::Component&, const juce::String&)> findNamed;
+    findNamed = [&] (juce::Component& parent, const juce::String& name) -> juce::Component*
+    {
+        for (int i = 0; i < parent.getNumChildComponents(); ++i)
+        {
+            auto* child = parent.getChildComponent (i);
+            if (child->getName() == name) return child;
+            if (auto* found = findNamed (*child, name)) return found;
+        }
+        return nullptr;
+    };
     {
         const auto originalSize = getLocalBounds();
         const bool browserWas = showBrowser;
@@ -22444,6 +22473,28 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                    && info.getBounds() == juce::Rectangle<int> (9, deviceChain.getY(), 224, 190)
                    && browserBounds.getBottom() + 8 == deviceChain.getY(),
                    "the Info View shares the lower row with the 190-point device area");
+        if (showDetail && ! showPiano && ! showSession)
+        {
+            const auto originalMixer = state.arrangementMixerSections;
+            auto withMixer = originalMixer; withMixer.shown = true;
+            session.setArrangementMixerSections (withMixer); selectTrack (0); refresh(); resized();
+            auto* master = findNamed (deviceChain, "Main volume");
+            const auto hit = deviceChain.getLocalBounds().getCentre();
+            check (master && ! master->isVisible() && deviceChain.getComponentAt (hit) == &deviceChain,
+                   "the empty audio device area takes drops directly while Arrangement mixer provides its level controls");
+            const auto picture = deviceChain.createComponentSnapshot (deviceChain.getLocalBounds());
+            check (picture.isValid() && picture.getPixelAt (10, 10) == themes::colour (0xff363636),
+                   "the empty chain uses the measured flat device background");
+            const auto id = currentTrack()->id;
+            const auto request = juce::String (browserDragPrefix) + "device:" + juce::String ((int) Session::EffectKind::delay);
+            itemDropped (SourceDetails (request, &browserList, deviceChain.getBounds().getCentre())); refresh();
+            check (currentTrack()->id == id && ! currentTrack()->plugins.empty() && master && master->isVisible(),
+                   "dropping a real delay replaces the empty area with the device editor");
+            session.undo(); refresh();
+            check (currentTrack()->plugins.empty() && master && ! master->isVisible(),
+                   "undoing the insert restores the empty drop area");
+            session.setArrangementMixerSections (originalMixer); refresh(); resized();
+        }
         check (globalScaleButton.isVisible() && globalScaleMode.getRight() < followButton.getX(),
                "the scale controls remain available before transport");
         browserToggle.onClick();
@@ -22783,17 +22834,6 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         check (only (noteId), "and the drawing goes with the next");
         check (handleKey (juce::KeyPress ('b')) && ! drawMode && ! drawButton.getToggleState(), "B again leaves Draw Mode");
     }
-    std::function<juce::Component* (juce::Component&, const juce::String&)> findNamed;
-    findNamed = [&] (juce::Component& parent, const juce::String& name) -> juce::Component*
-    {
-        for (int i = 0; i < parent.getNumChildComponents(); ++i)
-        {
-            auto* child = parent.getChildComponent (i);
-            if (child->getName() == name) return child;
-            if (auto* found = findNamed (*child, name)) return found;
-        }
-        return nullptr;
-    };
     {
         // The lane under the notes: dragging a velocity bar, then drawing and deleting a pitch-bend point.
         auto* laneView = findNamed (pianoRoll, "Controller lane");
