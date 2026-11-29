@@ -1011,3 +1011,6 @@ The macOS Edit menu registers character 8 as the Cocoa backward-delete key equiv
 
 
 Edit’s MIDI tool command and the piano-roll shortcut share one editor operation. The Step Input command composes the existing virtual keyboard, track arm and clip focus operations for the selected MIDI clip. [MIDI menu commands](research/midi-tools-contract.md#entering-notes-and-reapplying-tools-from-the-menu)
+
+
+The Apple-only character palette adapter sends a message to AppKit from the UI thread. A JUCE desktop focus listener refreshes the macOS menu when the editing area changes, so native items reflect the focused text field. [Native editing commands](research/main-menu-contract.md#measured-macos-menu-keys-and-wording)

@@ -188,7 +188,7 @@ endif()
 if(APPLE)
     target_compile_options(Halftrack PRIVATE -fno-aligned-allocation)
     # Audio input permission comes from AVFoundation on macOS.
-    target_sources(Halftrack PRIVATE src/InputPermission_mac.mm)
+    target_sources(Halftrack PRIVATE src/InputPermission_mac.mm src/CharacterPalette_mac.mm)
     target_link_libraries(Halftrack PRIVATE "-framework AVFoundation")
     # Movies are read and written through AVFoundation, and shown by JUCE's video component.
     target_sources(Halftrack PRIVATE src/VideoMedia_mac.mm)

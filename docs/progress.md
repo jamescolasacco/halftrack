@@ -10,6 +10,8 @@ Edit now gives Cocoa the reference’s backward-delete key for both deletion com
 
 The MIDI note editor and Edit menu share the currently selected tool and its settings. Options > Step Input Mode prepares a single selected MIDI clip for step recording and focuses its editor. [MIDI menu commands](research/midi-tools-contract.md#entering-notes-and-reapplying-tools-from-the-menu)
 
+The macOS Edit menu now delegates Emoji & Symbols to AppKit for focused text fields. The menu QA contributor owns its Apple-only adapter, build entry and focus-state test.
+
 The menu QA contributor owns the Edit, Create, Playback and Options menu commands and their native-key regression checks. Passive key and enabled-state measurements are recorded separately from the historical shortcut captures. [Native key measurements](research/frontend-parity.md#native-key-and-enabled-state-inspection)
 
 The interface QA contributor owns the three transport scale controls and their selection and undo tests. The coordinator owns control-bar geometry and appearance. The interface QA contributor also owns the measured musical scale table, chooser ordering and pitch-membership tests.
