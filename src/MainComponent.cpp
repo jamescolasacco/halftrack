@@ -1315,8 +1315,11 @@ public:
         { browseHistory (code == '[' ? -1 : 1); return true; }
         if (cmd)
         {
+            const auto keyboardModifiers = key.getModifiers().withoutMouseButtons().getRawFlags();
+            const bool commandOnly = keyboardModifiers == juce::ModifierKeys::commandModifier;
+            const bool commandShift = keyboardModifiers == (juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
             // The reference's grid commands, for the Arrangement.
-            if (! shift && code >= '1' && code <= '5') if (const auto place = focusedGrid()) { gridCommand (code - '0', *place); return true; }
+            if (commandOnly && code >= '1' && code <= '5') if (const auto place = focusedGrid()) { gridCommand (code - '0', *place); return true; }
             // The global launch quantization, as the reference's keys set it: Cmd+6 to 9 for 1/16, 1/8, 1/4
             // and 1 Bar, and Cmd+0 for None.
             if (! shift && ! key.getModifiers().isAltDown() && (code == '0' || (code >= '6' && code <= '9')))
@@ -1335,7 +1338,7 @@ public:
             if (code == 'Z' && ! key.getModifiers().isAltDown()) { if (shift) session.redo(); else session.undo(); refresh(); return true; }
             if (code == 'L' && (shift || key.getModifiers().isAltDown())) return runMenuShortcut (key);
             if (code == 'L' && timeSelection.active() && ! showSession && ! showPiano) { selectionCommand (79); return true; }
-            if (code == 'J' && ! shift && timeSelection.active() && ! showSession && ! showPiano) { selectionCommand (80); return true; }
+            if (code == 'J' && commandOnly && timeSelection.active() && ! showSession && ! showPiano) { selectionCommand (80); return true; }
             if (code == 'J' && shift && ! key.getModifiers().isAltDown() && ! showSession && ! showPiano) { runArrangementKey (arrangementCrop); return true; }
             if (code == 'L') { session.setLoop (! state.looping, state.loopStart, state.loopEnd); refresh(); return true; }
             // After a click on a header, Duplicate, Cut, Copy and Paste act on the selected tracks, as the reference's headers do.
@@ -1344,19 +1347,19 @@ public:
             if (code == 'D' && ! shift && ! key.getModifiers().isAltDown() && ! showSession && ! showPiano && takeSelection.laneId.isNotEmpty())
             { juce::String copy; report (session.duplicateTakeLane (takeSelection.laneId, copy)); refresh(); resized(); return true; }
             if ((code == 'C' || code == 'X' || code == 'V') && ! shift && ! key.getModifiers().isAltDown() && headerFocus) { trackClipboardCommand ((char) code); return true; }
-            if (! shift && ! showSession && ! showPiano && timeSelection.active() && (code == 'E' || code == 'D' || code == 'C' || code == 'X'))
+            if (commandOnly && ! showSession && ! showPiano && timeSelection.active() && (code == 'E' || code == 'D' || code == 'C' || code == 'X'))
             { selectionCommand (code == 'E' ? 76 : code == 'D' ? 77 : code == 'C' ? 81 : 82); return true; }
             // A copied time selection pastes at the insert marker from the selected track.
-            if (! shift && ! showSession && ! showPiano && code == 'V' && session.hasRangeClipboard()) { selectionCommand (83); return true; }
+            if (commandOnly && ! showSession && ! showPiano && code == 'V' && session.hasRangeClipboard()) { selectionCommand (83); return true; }
             // Cut, Paste and Duplicate Time, as in the reference.
-            if (shift && ! showSession && ! showPiano && (code == 'X' || code == 'V' || code == 'D')) { menuItemSelected (code == 'X' ? 89 : code == 'V' ? 101 : 102, 1); return true; }
+            if (commandShift && ! showSession && ! showPiano && (code == 'X' || code == 'V' || code == 'D')) { menuItemSelected (code == 'X' ? 89 : code == 'V' ? 101 : 102, 1); return true; }
             // Capture and Insert Scene, as in the reference.
             if (code == 'I' && shift) { menuItemSelected (68, 4); return true; }
             if (code == 'I' && ! showSession && ! key.getModifiers().isAltDown()) { menuItemSelected (74, 1); return true; }
             // In the Arrangement, Option+Cmd+I and Option+Cmd+R show and hide its In/Out and returns, as the reference's keys do.
             if ((code == 'I' || code == 'R') && ! shift && key.getModifiers().isAltDown() && ! showSession)
             { menuItemSelected (code == 'I' ? menuArrangementInOut : menuArrangementReturns, 4); return true; }
-            if ((code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey) && shift && ! showSession) { menuItemSelected (75, 1); return true; }
+            if ((code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey) && commandShift && ! showSession) { menuItemSelected (75, 1); return true; }
             // Cmd+Delete clears the envelope last clicked, as the reference's key does.
             if ((code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey) && ! shift && ! key.getModifiers().isAltDown() && automationMode && ! showSession && ! showPiano
                 && selectedEnvelopeKey.isNotEmpty())
@@ -1386,7 +1389,7 @@ public:
             }
             if ((code == juce::KeyPress::upKey || code == juce::KeyPress::downKey) && ! shift && ! key.getModifiers().isAltDown() && ! showSession && ! showPiano && takeSelection.laneId.isNotEmpty())
             { moveSelectedTakeLane (code == juce::KeyPress::upKey ? -1 : 1); return true; }
-            if (! shift && ! showSession && ! showPiano && selectedClipIds.size() > 1 && (code == 'D' || code == 'C' || code == 'X')) { clipGroupCommand ((char) code); return true; }
+            if (commandOnly && ! showSession && ! showPiano && selectedClipIds.size() > 1 && (code == 'D' || code == 'C' || code == 'X')) { clipGroupCommand ((char) code); return true; }
             if (! shift && ! key.getModifiers().isAltDown() && ! showSession && ! showPiano && (code == 'E' || code == 'D' || code == 'C' || code == 'X' || code == 'V'))
             {
                 for (auto* focused = juce::Component::getCurrentlyFocusedComponent(); focused != nullptr; focused = focused->getParentComponent())
@@ -23456,6 +23459,19 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                "the selection's clip is copied after it and the selection moves onto the copy");
         check (handleKey (juce::KeyPress (juce::KeyPress::deleteKey)), "Delete is handled"); refresh();
         check (starts() == before, "Delete removes the material in the selection");
+        // Alternate view and note-fitting shortcuts must leave arrangement media intact.
+        const int alternate = juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier;
+        timeSelection.start = 1.25; timeSelection.end = 1.75;
+        handleKey (juce::KeyPress ('J', alternate, 0)); refresh();
+        check (starts() == before, "Cmd/Ctrl+Alt+J preserves clips in an Arrangement time selection");
+        {
+            const juce::ScopedValueSetter<bool> restorePiano (showPiano, showPiano);
+            const juce::ScopedValueSetter<bool> restoreDetail (showDetail, showDetail);
+            const juce::ScopedValueSetter<bool> restoreExpansion (fullSizeClipView, fullSizeClipView);
+            handleKey (juce::KeyPress ('E', alternate, 0)); refresh();
+            check (starts() == before, "expanding Clip View does not split a selected clip at either edge");
+        }
+        resized();
         timeSelection.start = .5; timeSelection.end = 2.5;
         check (handleKey (juce::KeyPress ('J', juce::ModifierKeys::commandModifier, 0)), "Cmd/Ctrl+J is handled"); refresh();
         check (state.tracks[(size_t) t].clips.size() == 1 && std::abs (state.tracks[(size_t) t].clips[0].start - .5) < 1e-6

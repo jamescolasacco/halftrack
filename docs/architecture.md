@@ -968,3 +968,7 @@ Amp 1 in Timed mode advances one finite exponential sustain segment per sounding
 ## Poly Synth first-filter model
 
 When the selected type is Low pass 24, the Filter 1 model cascades two two-state sections per channel. Separate cutoff and Q controls store hertz and physical resonance. Unmodulated real-time playback reuses the coefficients while the controls are steady. The existing Halftrack envelope, key, velocity and LFO inputs can modulate cutoff at the filter's control-block boundaries. Each block is partitioned into roughly one-millisecond control intervals. State updates reproduce the distinct rounding of the full eight-frame group and final partial group. Track and rack instruments share the same implementation. Projects and saved automation keep their existing filter selection and range. [Filter measurements](research/analog-paired-sine.md)
+
+## Arrangement range shortcuts
+
+The main editor matches the full keyboard modifiers before committing time-range edits. Command on macOS and Control on Windows/Linux perform ordinary edits, with Shift added for time edits. Alternate view commands pass to the menu shortcut handler. A drag-selection regression sends the fit and expand shortcuts across the middle of a MIDI clip, verifies its position and count, then verifies that plain Consolidate still works.
