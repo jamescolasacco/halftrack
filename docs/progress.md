@@ -2,6 +2,8 @@
 
 ## November 28, 2026 · Continuing reconstruction
 
+The engine contributor owns the pulse oscillator, width editor, corresponding project migration and offline comparisons. Three single-note Session exports at independent width settings matched the original sustained fundamental within 0.00029 dB and relative harmonics 2–16 within 0.0000064 dB. Measured onset differs by up to 25 frames. Sub-oscillator, sync and width modulation remain open. [Measurements](research/analog-pulse.md)
+
 The packaged Mac build at `57a102b` passed all 121 native acceptance suites in 1,457.71 seconds. The separate Mac build at `d81b656` exported the eight-second stereo steps through Session with 16 Utility configurations. Fifteen WAV audio payloads matched the original byte for byte, totaling 11,520,000 channel samples. At 200% width, 672,000 of 768,000 samples matched and the maximum difference was 2⁻²⁶. The remaining instrument automation timing error measured 246 frames on the rise and 137 on the fall at 48 kHz. [Stereo measurements](research/channel-utility-contract.md) · [Automation timing](research/analog-amplifier-motion.md)
 
 The coordinator owns the Arrangement range shortcut routing change, the piano-roll Fit to Time Range menu command, and their UI regressions. The installed macOS reference exposed separate Edit menu bindings for Consolidate and Fit to Time Range and a View binding for Expand Clip View.

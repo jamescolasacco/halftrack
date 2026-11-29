@@ -214,7 +214,7 @@ public:
             spectrumPeak.setJustificationType (juce::Justification::topRight); spectrumPeak.setInterceptsMouseClicks (false, false);
             addAndMakeVisible (spectrumPeak);
         }
-        const auto rows = static_cast<int> ((specs.size() + columns() - 1) / static_cast<size_t> (columns()));
+        const auto rows = static_cast<int> ((gridSize() + columns() - 1) / static_cast<size_t> (columns()));
         session.addChangeListener (this);
         if (compact) { setSize (8 + compactColumns() * compactCellWidth + displayWidth(), compactHeight); error.setVisible (false); }
         else setSize (kind == Session::EffectKind::equalizer ? 1000 : dense() ? 48 + columns() * 120 : 660,
@@ -300,7 +300,8 @@ public:
             // Column-major grid of three rows, the density of an inline device.
             for (size_t i = 0; i < specs.size(); ++i)
             {
-                auto area = juce::Rectangle<int> (4 + static_cast<int> (i / 3) * compactCellWidth, 2 + static_cast<int> (i % 3) * compactRowHeight, compactCellWidth - 2, compactRowHeight - 2);
+                const auto cell = gridCell (i);
+                auto area = juce::Rectangle<int> (4 + static_cast<int> (cell / 3) * compactCellWidth, 2 + static_cast<int> (cell % 3) * compactRowHeight, compactCellWidth - 2, compactRowHeight - 2);
                 labels[i].setBounds (area.removeFromTop (13));
                 if (specs[i].choices) choices[i].setBounds (area.withSizeKeepingCentre (area.getWidth(), 20));
                 else sliders[i].setBounds (area);
@@ -309,13 +310,14 @@ public:
         }
         for (size_t i = 0; i < specs.size(); ++i)
         {
+            const auto cell = gridCell (i);
             juce::Rectangle<int> area;
             if (kind == Session::EffectKind::equalizer && i < 32)
                 area = { 24+static_cast<int>(i/4)*120, 224+static_cast<int>(i%4)*84, 112, 82 };
             else if (kind == Session::EffectKind::equalizer)
                 area = { 24+static_cast<int>(i-32)*160, 560, 148, 62 };
             else if (dense())
-                area = { 24 + static_cast<int> (i % 8) * 120, 62 + static_cast<int> (i / 8) * 112, 112, 106 };
+                area = { 24 + static_cast<int> (cell % 8) * 120, 62 + static_cast<int> (cell / 8) * 112, 112, 106 };
             else area = { 24+static_cast<int>(i%4)*156, 66+static_cast<int>(i/4)*145, 144, 136 };
             labels[i].setBounds (area.removeFromTop (20));
             if (specs[i].choices) choices[i].setBounds (area.withHeight (28));
@@ -367,6 +369,17 @@ public:
                 else sliders[i].setColour (id, themes::colour (lanes[i]->enabled ? 0xffed5249 : 0xff969696));
             }
             if (value) { sliders[i].setValue (value->values[i], juce::dontSendNotification); choices[i].setSelectedId ((int)value->values[i]+1, juce::dontSendNotification); }
+        }
+        if (value && kind == Session::EffectKind::polySynth)
+        {
+            using namespace instruments::poly;
+            const bool analog = value->values[pulseModel] != 0;
+            for (auto i : { osc1Width, osc2Width, osc1PulsePosition, osc2PulsePosition })
+            {
+                const bool visible = analog == (i == osc1PulsePosition || i == osc2PulsePosition);
+                sliders[i].setVisible (visible);
+                labels[i].setVisible (visible);
+            }
         }
         if (value && kind == Session::EffectKind::equalizer)
             for (size_t band = 0; band < 8; ++band)
@@ -638,7 +651,16 @@ private:
     // Instruments and other large devices use a compact eight-column grid.
     bool dense() const noexcept { return effectParameters (kind).size() > 16; }
     static constexpr int compactCellWidth = 60, compactRowHeight = 62, compactHeight = 3 * compactRowHeight + 4;
-    int compactColumns() const noexcept { return static_cast<int> ((effectParameters (kind).size() + 2) / 3); }
+    size_t gridSize() const noexcept { return effectParameters (kind).size() - (kind == Session::EffectKind::polySynth ? 2u : 0u); }
+    size_t gridCell (size_t i) const noexcept
+    {
+        if (kind != Session::EffectKind::polySynth) return i;
+        using namespace instruments::poly;
+        if (i == osc1PulsePosition) return osc1Width;
+        if (i == osc2PulsePosition) return osc2Width;
+        return i > osc2PulsePosition ? i - 2 : i;
+    }
+    int compactColumns() const noexcept { return static_cast<int> ((gridSize() + 2) / 3); }
     int columns() const noexcept { return dense() ? 8 : 4; }
     std::optional<Session::EffectSettings> settings() const
     {

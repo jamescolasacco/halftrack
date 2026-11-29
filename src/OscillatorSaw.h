@@ -25,46 +25,32 @@ inline const SawImpulseTable& sawImpulseTable()
     return table;
 }
 
-// A free-running saw with the sub oscillator and sync disabled.
-class SawSource
+class OscillatorEdges
 {
 public:
-    void select (float currentPeriod) noexcept
+    void add (float delay, float sign) noexcept
     {
-        impulses = {};
-        newest = 0;
-        position = 0.5f;
-        slope = -1.0f / currentPeriod;
-        integral = 0.0f;
+        newest = (newest + 1u) % impulses.size();
+        auto& impulse = impulses[newest];
+        const float subframe = (delay >= 1.0f ? 0.99f : delay) * 32.0f;
+        impulse.index = static_cast<int> (subframe);
+        impulse.fraction = subframe - static_cast<float> (impulse.index);
+        impulse.sign = sign;
+        impulse.active = true;
     }
 
-    float next (float period, const SawImpulseTable& table) noexcept
+    float advance (float slope, const SawImpulseTable& table) noexcept
     {
-        if (slope == 0.0f) slope = -1.0f / period;
-        const float edge = position / slope + 13.0f;
-        if (edge >= 0.0f)
-        {
-            newest = (newest + 1u) % impulses.size();
-            auto& impulse = impulses[newest];
-            const float subframe = (edge >= 1.0f ? 0.99f : edge) * 32.0f;
-            impulse.index = static_cast<int> (subframe);
-            impulse.fraction = subframe - static_cast<float> (impulse.index);
-            impulse.active = true;
-            position += 1.0f;
-        }
-        slope = -1.0f / period;
         float excitation = impulses[newest].advance (table) + slope;
         auto older = (newest + impulses.size() - 1) % impulses.size();
-        // A traversal ages every visited impulse by one kernel sample. Even
-        // above Nyquist each of the sixteen entries expires after 27 visits.
+        // Each visit advances a finite 27-sample impulse, including when
+        // all sixteen slots are occupied at very short oscillator periods.
         while (impulses[older].active)
         {
             excitation += impulses[older].advance (table);
             older = (older + impulses.size() - 1) % impulses.size();
         }
-        position += slope;
-        integral = std::fma (integral, 0.9995f, excitation);
-        return -integral;
+        return excitation;
     }
 
 private:
@@ -72,6 +58,7 @@ private:
     {
         int index = 0;
         float fraction = 0.0f;
+        float sign = 1.0f;
         bool active = false;
 
         float advance (const SawImpulseTable& table) noexcept
@@ -81,12 +68,43 @@ private:
             const auto i = static_cast<size_t> (index);
             const float sample = std::fma (table[i + 1] - table[i], fraction, table[i]);
             index += 32;
-            return sample;
+            return sign * sample;
         }
     };
 
     std::array<Impulse, 16> impulses {};
     size_t newest = 0;
+};
+
+// A free-running saw with the sub oscillator and sync disabled.
+class SawSource
+{
+public:
+    void select (float currentPeriod, OscillatorEdges& edges) noexcept
+    {
+        edges = {};
+        position = 0.5f;
+        slope = -1.0f / currentPeriod;
+        integral = 0.0f;
+    }
+
+    float next (float period, OscillatorEdges& edges, const SawImpulseTable& table) noexcept
+    {
+        if (slope == 0.0f) slope = -1.0f / period;
+        const float edge = position / slope + 13.0f;
+        if (edge >= 0.0f)
+        {
+            edges.add (edge, 1.0f);
+            position += 1.0f;
+        }
+        slope = -1.0f / period;
+        const float excitation = edges.advance (slope, table);
+        position += slope;
+        integral = std::fma (integral, 0.9995f, excitation);
+        return -integral;
+    }
+
+private:
     float position = 0.5f, slope = 0.0f, integral = 0.0f;
 };
 }

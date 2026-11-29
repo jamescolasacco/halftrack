@@ -978,3 +978,8 @@ The Edit menu also exposes Fit to Time Range when the piano roll has both select
 ## Poly Synth saw oscillator
 
 A Poly Synth instance prepares a shared 833-sample impulse table and holds its address through rendering. Each physical oscillator has a fixed-size impulse ring, a leaky accumulator and the same running period clock as the sine source. Saw model selects the new generator without changing waveform choice indices. Existing projects lacking the property load Classic, including their original default second shape. Fresh instruments use Analog on both oscillators. [Component and compatibility measurements](research/analog-saw.md)
+
+
+## Poly Synth pulse oscillator
+
+Pulse model selects Classic or Analog for both physical oscillators. Classic reads the existing oscillator width parameters. Analog reads the two normalized width positions, maps each to duty, and updates it on the oscillator’s period clock. The two models share the editor cells. Their parameters and automation lanes retain independent identities. Missing model fields load Classic. Each physical oscillator reuses one preallocated edge ring for its saw or pulse and shares a prepared impulse table across all voices. [Pulse measurements](research/analog-pulse.md)
