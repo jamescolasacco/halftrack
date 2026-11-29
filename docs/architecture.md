@@ -991,3 +991,7 @@ New Project, track insertion, mapping and capture also require their registered 
 ## Poly Synth first-amplifier contour
 
 Amp 1 offers exponential or linear attack, decay, timed sustain and release. Its attack, decay and release times are stored in seconds. The gain is dimensionless. A held note runs to the specified sustain level and then follows its sustain-time segment. Non-legato retriggers above 0.0001 amplitude first ramp to zero over one millisecond. The envelope exposes each frame before advancing, including the boundary sample between stages. Each sounding voice owns fixed-size state. The Standard setting uses the previous amplifier shape, and missing settings in saved projects, presets and A/B snapshots select Standard. The new contour uses the existing MIDI gate and voice allocation.
+
+## Transport scale editing
+
+The control bar reads clip scale metadata from the existing Session snapshot. A multi-clip change goes through one edit gesture and modifies just the chosen field on each clip. With an empty selection, the existing current-scale state supplies defaults for new MIDI clips. The full control and persistence behavior is in the [scale contract](research/scales-contract.md).

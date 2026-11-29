@@ -37,6 +37,14 @@ As the reference's manual describes, the clip in the foreground gives newly crea
 - MIDI clips drawn in the Arrangement or a slot, captured, and recorded (Arrangement and Session takes) take it. Pasted, duplicated and imported clips keep their own.
 - It is kept with the project (`halftrackCurrentScale`, `halftrackCurrentScaleRoot`, `halftrackCurrentScaleMode` on the Edit), outside the undo history. A new project starts without one, and invalid values reject a load, keeping the open project.
 
+## Control bar
+
+The transport includes a scale switch, root chooser and scale name chooser. With a MIDI clip selected, these show its settings even when the device panel is open. A field change applies to every selected MIDI clip in the Arrangement or Session in one undo step. Unrelated settings on each clip are preserved. With different roots or modes in a selection, the corresponding chooser shows an asterisk until the user chooses a shared value. With different enabled states, the Halftrack button marks the mixed state with an asterisk. With no selection, a change supplies the default for newly created MIDI clips. Selection-follow updates the in-memory creation default, outside the edit undo history.
+
+The three control roles and names were observed in the local 12.2.1 control bar. The selection rules are described in [Live Concepts, section 3.13](https://www.ableton.com/en/manual/live-concepts/#scale-awareness), the [Keys and Scales FAQ](https://help.ableton.com/hc/en-us/articles/11425083250972-Keys-and-Scales-in-Live-12-FAQ) and the [Live 12 release notes](https://www.ableton.com/en/release-notes/live-12/).
+
+At this revision, selecting an audio clip disables all three controls for that selection. Audio-clip scale storage, playback-driven scale focus, full scale vocabulary, and the reference's partial fill for a mixed enabled state require further work. The project continues to read the existing scale properties. Projects without them use the existing C Major defaults with Scale Mode off.
+
 ## Folding
 
 View's Fold to Notes (F) and Fold to Scale (G), after the reference's, apply to every MIDI clip; the reference's menu builder puts them after Fold Selected Track, between separators (see the [menu bar contract](main-menu-contract.md)).
