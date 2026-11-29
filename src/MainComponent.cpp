@@ -26749,7 +26749,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         check (history[0] == "Undo Add MIDI track" && history[1] == "Can't Redo", "Edit names the step Undo takes back (" + history.joinIntoString (", ") + ")");
         expect ("Edit", { history[0], history[1], "-", "Cut", "Copy", "Paste", "Duplicate", "Delete", "-", "Deactivate Clip", "-", "Select All", "Invert Selection", "Select Loop", loop, "Clip Markers >", "-", "Group Tracks", "Ungroup Tracks", "-",
                           "Cut Time (Loop Range)", "Paste Time", "Duplicate Time (Loop Range)", "Delete Time (Loop Range)", "-", "Rename", "Edit Info Text", "-", "Solo", "Arm", "-",
-                          "Freeze Track", "Bounce Track in Place", "Bounce to New Track", "-", "Split", "Consolidate", "-", "Quantize", "Quantize Settings...", "Extract Groove", "Record Quantization >" });
+                          "Freeze Track", "Bounce Track in Place", "Bounce to New Track", "-", "Split", "Consolidate", "Fit to Time Range", "-", "Quantize", "Quantize Settings...", "Extract Groove", "Record Quantization >" });
         expect ("Create", { "Insert Audio Track", "Insert MIDI Track", "Insert Return Track", "Insert Take Lane", "-", "Insert Silence (Loop Range)", "Capture and Insert Scene",
                             "Consolidate Time to New Scene", "-", "Insert MIDI Clip", "Capture MIDI", "-", "Create Fade", "-", "Slice to New MIDI Track >", "Convert Harmony to New MIDI Track",
                             "Convert Melody to New MIDI Track", "Convert Drums to New MIDI Track", "-", "Add Locator",
