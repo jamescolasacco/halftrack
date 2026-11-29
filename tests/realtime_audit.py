@@ -35,7 +35,8 @@ ROOTS = {
         "InstrumentDSP::setPadSample",
         "InstrumentDSP::chokeAll",
     ),
-    "src/OscillatorSaw.h": ("next", "select", "advance"),
+    "src/OscillatorSaw.h": ("next", "select", "advance", "add"),
+    "src/OscillatorPulse.h": ("next", "select", "setDuty", "resetControls", "pulseDuty"),
     "src/MidiEffects.cpp": (
         "Processor::process",
         "Processor::allNotesOff",

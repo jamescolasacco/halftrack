@@ -426,7 +426,10 @@ constexpr EffectParameter polySynthFields[] {
     { "amp1Attack", "Amp 1 attack", .005f, 15, .005f, 0, " s" },
     { "amp1Decay", "Amp 1 decay", .005f, 15, .6254525781f, 0, " s" },
     { "amp1Sustain", "Amp 1 sustain", 0, 1, .5f, 0, "%" },
-    { "amp1Release", "Amp 1 release", .005f, 15, .4999542534f, 0, " s" } };
+    { "amp1Release", "Amp 1 release", .005f, 15, .4999542534f, 0, " s" },
+    { "pulseModel", "Pulse model", 0, 1, 1, 0, "", "Classic|Analog" },
+    { "osc1PulsePosition", "Osc 1 width position", 0, 1, .5f, 0, "%" },
+    { "osc2PulsePosition", "Osc 2 width position", 0, 1, .5f, 0, "%" } };
 #define OPERATOR(N, L, D, S) { "op" N "Coarse", "Op " N " coarse", 0, 48, 1, 0, "", nullptr, true }, { "op" N "Fine", "Op " N " fine", 0, 1, 0, 0, "" }, \
     { "op" N "Level", "Op " N " level", 0, 1, L, 0, "%" }, { "op" N "Attack", "Op " N " attack", 0, 10000, 1, 100, " ms" }, \
     { "op" N "Decay", "Op " N " decay", 1, 10000, D, 300, " ms" }, { "op" N "Sustain", "Op " N " sustain", 0, 1, S, 0, "%" }, \
@@ -1144,6 +1147,7 @@ Settings NativeEffectPlugin::readSettings() const
         s.values[instruments::poly::noiseColorHz] = noise::maximumColorHz;
     if (kind == Kind::polySynth && ! state.hasProperty ("ampContour")) s.values[instruments::poly::ampContour] = 0;
     if (kind == Kind::polySynth && ! state.hasProperty ("filter24Model")) s.values[instruments::poly::filter24Model] = 0;
+    if (kind == Kind::polySynth && ! state.hasProperty ("pulseModel")) s.values[instruments::poly::pulseModel] = 0;
     if (kind == Kind::polySynth && ! state.hasProperty ("sawModel"))
     {
         s.values[instruments::poly::sawModel] = 0;

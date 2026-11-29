@@ -1008,12 +1008,13 @@ void capturedSaw()
         {
             SourcePitchClock clock;
             clock.reset (base);
+            OscillatorEdges edges;
             SawSource saw;
-            saw.select (base);
+            saw.select (base, edges);
             for (int i = 0; i < 2048; ++i)
             {
                 const float target = std::max (4.0f, period (base, ratio (i < 777 ? first : second)));
-                words.push_back (std::bit_cast<std::uint32_t> (saw.next (clock.advance (target), table)));
+                words.push_back (std::bit_cast<std::uint32_t> (saw.next (clock.advance (target), edges, table)));
             }
         }
         check (juce::SHA256 (words.data(), words.size() * sizeof (words.front())).toHexString() == capture.expected,
@@ -1030,6 +1031,141 @@ void capturedSaw()
                && juce::SHA256 (signal.getReadPointer (1), 2048 * sizeof (float)).toHexString() == expected,
                "normal MIDI playback reaches the measured saw on oscillator " + juce::String (source + 1));
     }
+}
+
+void capturedPulse()
+{
+    using namespace instruments::vco;
+    std::vector<std::uint32_t> words;
+    const auto digest = [&] { return juce::SHA256 (words.data(), words.size() * sizeof (words.front())).toHexString(); };
+    for (int i = 0; i <= 1024; ++i) words.push_back (std::bit_cast<std::uint32_t> (pulseDuty (i / 1024.0f)));
+    for (int delta : { -2, -1, 1, 2 })
+        words.push_back (std::bit_cast<std::uint32_t> (pulseDuty (std::bit_cast<float> (0x3f000000u + delta))));
+    check (digest() == "c63e9843323b5effe943bac8113b77b7a09fdf59e7c9989e6adeb5dc7a019e99",
+           "1,029 native pulse width positions match the measured duty factors");
+    struct Sequence { float startWidth, endWidth, startKey, endKey; };
+    constexpr Sequence sequences[] {
+        { .25f, .25f, .75f, .75f }, { .5f, .5f, .75f, .75f }, { .75f, .75f, .75f, .75f },
+        { 0, 0, 0, 0 }, { 1, 1, -3, -3 }, { .27f, .27f, 3, -1 }, { .15f, .83f, .75f, .75f },
+        { .91f, .04f, 1, 4.75f }, { .03f, 1, 6.5f, 7.5f }
+    };
+    struct Capture { std::uint32_t base; const char* hash; };
+    constexpr Capture cases[] {
+        { 0x42f4b617u, "7332fc927cbe670bb2d71d13d579668374795964dfaac6fa1c670b70c7418d7a" },
+        { 0x43289e45u, "35a964ed2be8d5fe2fb72c23520bd1bee06661bb10bd2d200ec32f76f3e0e371" },
+        { 0x43379244u, "9ca6932b938a62791f5b0c412b78473e44dc1fe05fc85c58b9fc7599382c0785" },
+        { 0x43b79244u, "c7be3d01edf05cd79f472459d3024eaef515b4ecbc27ae1e9ebc906d3dddf50f" }
+    };
+    const auto& table = sawImpulseTable();
+    for (auto capture : cases)
+    {
+        words.clear();
+        const auto base = std::bit_cast<float> (capture.base);
+        for (const auto& sequence : sequences)
+        {
+            SourcePitchClock pitch;
+            OscillatorEdges edges;
+            PulseSource source;
+            pitch.reset (base);
+            source.select (base, pulseDuty (sequence.startWidth), edges);
+            for (int frame = 0; frame < 2048; ++frame)
+            {
+                if (frame == 777) source.setDuty (pulseDuty (sequence.endWidth));
+                const float key = frame < 777 ? sequence.startKey : sequence.endKey;
+                const float target = std::max (4.0f, period (base, ratio (key)));
+                const bool due = pitch.controlDue();
+                words.push_back (std::bit_cast<std::uint32_t> (source.next (pitch.advance (target), target, due, edges, table)));
+            }
+        }
+        check (digest() == capture.hash, "pulse edges, control latching, high pitch limiting and width glides match original samples");
+    }
+    {
+        words.clear();
+        const auto base = std::bit_cast<float> (0x43379244u);
+        SourcePitchClock pitch;
+        OscillatorEdges edges;
+        PulseSource source;
+        pitch.reset (base);
+        source.select (base, pulseDuty (.1f), edges);
+        const auto target = period (base, ratio (.75f));
+        for (int frame = 0; frame < 9660; ++frame)
+        {
+            if (frame == 41 || frame == 174) source.setDuty (pulseDuty (.9f));
+            if (frame == 900) source.setDuty (pulseDuty (.03f));
+            if (frame == 5500) source.setDuty (pulseDuty (1.0f));
+            const bool due = pitch.controlDue();
+            words.push_back (std::bit_cast<std::uint32_t> (source.next (pitch.advance (target), target, due, edges, table)));
+        }
+        check (digest() == "58758f2485baef874ede4341cb25b2c4ae2cd309552c7902c3ff9b613d09c3a7",
+               "pulse width notifications can repeat, reverse mid-ramp and reach both final targets");
+    }
+    for (int oscillator = 0; oscillator < 2; ++oscillator)
+    {
+        const auto patch = with (Kind::polySynth, { { "pulseModel", 1 }, { "osc1Shape", 1 }, { "osc2Shape", 1 },
+            { "osc1PulsePosition", .25f }, { "osc2PulsePosition", .75f }, { "osc2Detune", 0 },
+            { "osc1Level", oscillator == 0 ? 1.f : 0.f }, { "osc2Level", oscillator == 1 ? 1.f : 0.f },
+            { "filterType", 0 }, { "ampAttack", 0 }, { "ampSustain", 1 }, { "velocityAmp", 0 } });
+        const auto signal = play (patch, { { 0, 0, 69, 127 } }, 2048, 113);
+        const char* expected = oscillator == 0 ? "9bf00598b83d800c2f286c71a783f9218cd97be72e9a45f44b1a9f1f8adcbe7e"
+                                               : "2ed75cb7eb9cf4593df6f1d58a41de0bf110ac7293be1246fa02892782d47bc6";
+        check (juce::SHA256 (signal.getReadPointer (0), 2048 * sizeof (float)).toHexString() == expected
+               && juce::SHA256 (signal.getReadPointer (1), 2048 * sizeof (float)).toHexString() == expected,
+               "both MIDI oscillator slots play independent measured pulse widths");
+    }
+}
+
+void pulseProject (const juce::File& directory)
+{
+    namespace poly = instruments::poly;
+    Session session (false);
+    ok (session.addMidiTrack ("Pulse"), "add pulse track");
+    const auto track = session.snapshot().tracks.back().id;
+    ok (session.setTrackInstrument (track, Kind::polySynth), "create pulse model");
+    const auto info = [&] { return session.snapshot().tracks.back().instrument; };
+    auto patch = info().effect;
+    check (patch.values[poly::pulseModel] == 1 && patch.values[poly::osc1PulsePosition] == .5f
+           && patch.values[poly::osc2PulsePosition] == .5f, "fresh pulse controls select the measured position law");
+    patch.values[poly::osc1Shape] = 1;
+    patch.values[poly::osc1Width] = .24f;
+    patch.values[poly::osc1PulsePosition] = .76f;
+    ok (session.setNativeEffectSettings (info().id, patch), "change historic and native pulse widths independently");
+    ok (session.setDeviceAutomation (info().id, poly::osc1Width, { false, { { 0, .12f }, { 1, .82f } } }),
+        "store a classic width automation lane");
+    ok (session.setDeviceAutomation (info().id, poly::osc1PulsePosition, { false, { { 0, .76f }, { 1, .31f } } }),
+        "store a position automation lane");
+    const auto file = directory.getChildFile ("pulse.halftrack");
+    ok (session.saveProject (file), "save pulse model");
+    ok (session.loadProject (file), "reopen pulse model");
+    check (info().effect.values == patch.values && info().automation.size() == 2, "both widths and lanes survived reopening");
+    const auto editorWidths = [&] (bool measured) {
+        for (bool compact : { false, true })
+        {
+            auto editor = makeNativeEffectEditor (session, info().id, compact);
+            for (auto [legacy, native] : { std::pair { "osc1Width", "osc1PulsePosition" }, { "osc2Width", "osc2PulsePosition" } })
+            {
+                juce::Slider* a = nullptr;
+                juce::Slider* b = nullptr;
+                for (auto* child : editor->getChildren())
+                {
+                    if (child->getName() == legacy) a = dynamic_cast<juce::Slider*> (child);
+                    if (child->getName() == native) b = dynamic_cast<juce::Slider*> (child);
+                }
+                check (a && b && a->isVisible() != measured && b->isVisible() == measured && a->getBounds() == b->getBounds(),
+                       "only the active width control occupies each oscillator's editor cell");
+            }
+        }
+    };
+    editorWidths (true);
+    const auto old = directory.getChildFile ("legacy-pulse.halftrack");
+    writeProjectWithoutControl (file, old, "pulseModel");
+    ok (session.loadProject (old), "reopen pulse without a source model");
+    const auto legacy = info();
+    check (legacy.effect.values[poly::pulseModel] == 0 && legacy.effect.values[poly::osc1Width] == .24f
+           && legacy.automation.size() == 2 && legacy.automation[0].parameter == poly::osc1Width
+           && std::abs (legacy.automation[0].lane.points[0].value - .12f) < 1e-5f
+           && std::abs (legacy.automation[0].lane.points[1].value - .82f) < 1e-5f,
+           "legacy pulse reopens with the classic waveform, original width and unchanged lane");
+    editorWidths (false);
 }
 
 void sawProject (const juce::File& directory)
@@ -1868,16 +2004,17 @@ void engineTests (const juce::File& root)
     check (! drums.snapshot().tracks.back().instrument.isNativeEffect, "built-in synth is restored");
 }
 }
-int renderPolyOscillatorFixture (const juce::File& directory, bool pitchSweep, bool saw)
+int renderPolyOscillatorFixture (const juce::File& directory, bool pitchSweep, int shape)
 {
+    const bool saw = shape == 0;
     try
     {
         check (std::filesystem::create_directory (std::filesystem::u8path (directory.getFullPathName().toRawUTF8())),
-               "create a new output directory for the sine fixture");
+               "create a new output directory for the oscillator fixture");
         Session session (false);
         session.setTempo (120);
         ok (session.setTimeSignature (4, 4), "set four beats per bar");
-        ok (session.addMidiTrack (saw ? "Saw" : "Sine"), "add fixture track");
+        ok (session.addMidiTrack (shape == 1 ? "Pulse" : saw ? "Saw" : "Sine"), "add fixture track");
         const auto tracks = session.snapshot().tracks;
         const auto id = tracks.back().id;
         const auto index = static_cast<int> (tracks.size() - 1);
@@ -1894,7 +2031,7 @@ int renderPolyOscillatorFixture (const juce::File& directory, bool pitchSweep, b
                 { "ampPathMode", 1 }, { "ampPathLevel", .474311769f }, { "ampPathPan", .5f },
                 { "osc1Enabled", 1 }, { "osc2Enabled", 0 }, { "osc1SourceLevel", .8062000275f },
                 { "osc2SourceLevel", .8062000275f }, { "sourceMasterLevel", .7047889829f } });
-        if (saw) synth.values[instruments::poly::osc1Shape] = 0;
+        synth.values[instruments::poly::osc1Shape] = static_cast<float> (shape);
         ok (session.setNativeEffectSettings (session.snapshot().tracks.back().instrument.id, synth), "configure single oscillator and low-pass filter");
         ok (session.addMidiClip (id, 0, 16), "add four-bar clip");
         const auto clip = session.snapshot().tracks.back().clips.at (0).id;
@@ -1907,6 +2044,26 @@ int renderPolyOscillatorFixture (const juce::File& directory, bool pitchSweep, b
         Session::AudioExportSettings settings;
         settings.bitDepth = 24;
         settings.timeRange = juce::Range<double> (0., 8.);
+        if (shape == 1)
+        {
+            using namespace instruments::poly;
+            synth.values[pulseModel] = 1;
+            synth.values[filter24Model] = 1;
+            synth.values[filter1CutoffHz] = 22000;
+            synth.values[filter1Q] = .1f;
+            settings.sampleRate = 48000;
+            for (auto [name, position] : { std::pair { "Quarter", .25f }, { "Center", .5f }, { "ThreeQuarter", .75f } })
+            {
+                synth.values[osc1PulsePosition] = position;
+                ok (session.setNativeEffectSettings (session.snapshot().tracks.back().instrument.id, synth), "set pulse width");
+                const auto file = directory.getChildFile ("Wave-Pulse-" + juce::String (name) + "-A4-halftrack.wav");
+                ok (session.exportAudio (file, settings), "export eight-second pulse-width recording");
+                const auto signal = read (file);
+                check (signal.getNumSamples() == 8 * settings.sampleRate && signal.getMagnitude (0, 96000, 24000) > .001f,
+                       "pulse width recording has the expected length and contains sustained signal");
+            }
+            return 0;
+        }
         for (int sampleRate : { 48000, 44100 })
         {
             if (! pitchSweep && sampleRate != 48000) continue;
@@ -2007,7 +2164,7 @@ int runInstrumentsTests (const juce::File& artifacts)
     try
     {
         const auto root = artifacts.getChildFile ("instruments-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
-        capturedSaw(); sawProject (root);
+        capturedSaw(); sawProject (root); capturedPulse(); pulseProject (root);
         tests::amplifierClockSamples (check); tests::amplifierClockPlayback (check);
         check (testdata::hostedOutputMatchesCapture(), "stereo output gain, knee, gate and scalar tail match native captures");
         capturedOscillatorPeriods(); capturedSineWaves(); capturedVoiceAmplifier(); measuredOscillatorNotes(); polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();

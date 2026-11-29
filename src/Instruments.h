@@ -5,7 +5,7 @@
 #include "OscillatorPitch.h"
 #include "OscillatorSine.h"
 #include "PolyFilter24.h"
-#include "OscillatorSaw.h"
+#include "OscillatorPulse.h"
 #include "Session.h"
 #include "SmartVoicing.h"
 #include "VoiceEnvelope.h"
@@ -28,7 +28,8 @@ enum : size_t { osc1Shape, osc1Octave, osc1Semitone, osc1Detune, osc1Level, osc1
     ampAttack, ampDecay, ampSustain, ampRelease, lfoShape, lfoRate, lfoPitch, lfoCutoff, lfoAmp,
     glide, voiceMode, unison, unisonDetune, velocityAmp, velocityCutoff, bendRange, volume, noiseColorHz, keyPriority,
     ampPathMode, ampPathLevel, ampPathPan, osc1Enabled, osc2Enabled, osc1SourceLevel, osc2SourceLevel, sourceMasterLevel, ampSustainTimed, ampSustainSeconds, filter24Model, filter1CutoffHz, filter1Q, sawModel,
-    ampContour, amp1Attack, amp1Decay, amp1Sustain, amp1Release, count };
+    ampContour, amp1Attack, amp1Decay, amp1Sustain, amp1Release,
+    pulseModel, osc1PulsePosition, osc2PulsePosition, count };
 enum class AmpPathMode { legacyMix, on, off };
 constexpr float stockAmpLevel = 0.474311769f;
 constexpr float stockOscillatorLevel = 0.8062000275f;
@@ -171,7 +172,9 @@ private:
     struct OscillatorSlot
     {
         vco::SineSource sine;
+        vco::OscillatorEdges edges;
         vco::SawSource saw;
+        vco::PulseSource pulse;
         vco::SourcePitchClock pitch;
         std::uint64_t lastFrame = 0;
         float sample = 0.0f;

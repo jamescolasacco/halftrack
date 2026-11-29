@@ -11,6 +11,7 @@ namespace halftrack::instruments::vco
 // intervening frames interpolate the period in samples, not the frequency.
 struct SourcePitchClock
 {
+    bool controlDue() const noexcept { return countdown == 0; }
     float currentPeriod() const noexcept { return current; }
     void reset (float basePeriod) noexcept
     {
