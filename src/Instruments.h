@@ -5,6 +5,7 @@
 #include "OscillatorSine.h"
 #include "Session.h"
 #include "SmartVoicing.h"
+#include "SustainSegment.h"
 #include "UnisonVoicing.h"
 #include "VoiceAmplifierClock.h"
 #include <array>
@@ -23,7 +24,7 @@ enum : size_t { osc1Shape, osc1Octave, osc1Semitone, osc1Detune, osc1Level, osc1
     filterType, cutoff, resonance, filterEnvelope, keyTracking, filterAttack, filterDecay, filterSustain, filterRelease,
     ampAttack, ampDecay, ampSustain, ampRelease, lfoShape, lfoRate, lfoPitch, lfoCutoff, lfoAmp,
     glide, voiceMode, unison, unisonDetune, velocityAmp, velocityCutoff, bendRange, volume, noiseColorHz, keyPriority,
-    ampPathMode, ampPathLevel, ampPathPan, osc1Enabled, osc2Enabled, osc1SourceLevel, osc2SourceLevel, sourceMasterLevel, count };
+    ampPathMode, ampPathLevel, ampPathPan, osc1Enabled, osc2Enabled, osc1SourceLevel, osc2SourceLevel, sourceMasterLevel, ampSustainTimed, ampSustainSeconds, count };
 enum class AmpPathMode { legacyMix, on, off };
 constexpr float stockAmpLevel = 0.474311769f;
 constexpr float stockOscillatorLevel = 0.8062000275f;
@@ -118,6 +119,7 @@ private:
         double velocity = 0, pitch = 60, targetPitch = 60;
         Envelope amp, filter;
         amplifier::ControlClock ampControls;
+        SustainSegment polySustain;
         std::array<Envelope, 4> operators;
         std::array<double, 8> phases {};
         std::array<double, 4> feedback {};

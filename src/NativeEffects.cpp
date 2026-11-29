@@ -415,7 +415,9 @@ constexpr EffectParameter polySynthFields[] {
     { "osc1Enabled", "Osc 1", 0, 1, 1, 0, "", "Off|On" }, { "osc2Enabled", "Osc 2", 0, 1, 1, 0, "", "Off|On" },
     { "osc1SourceLevel", "Osc 1 level", 0, 1, instruments::poly::stockOscillatorLevel, 0, "%" },
     { "osc2SourceLevel", "Osc 2 level", 0, 1, instruments::poly::stockOscillatorLevel, 0, "%" },
-    { "sourceMasterLevel", "Synth master", 0, 1, instruments::poly::stockMasterLevel, 0, "%" } };
+    { "sourceMasterLevel", "Synth master", 0, 1, instruments::poly::stockMasterLevel, 0, "%" },
+    { "ampSustainTimed", "Amp sustain mode", 0, 1, 1, 0, "", "Hold|Timed" },
+    { "ampSustainSeconds", "Amp sustain time", .1f, 1000, 1000, 0, " s" } };
 #define OPERATOR(N, L, D, S) { "op" N "Coarse", "Op " N " coarse", 0, 48, 1, 0, "", nullptr, true }, { "op" N "Fine", "Op " N " fine", 0, 1, 0, 0, "" }, \
     { "op" N "Level", "Op " N " level", 0, 1, L, 0, "%" }, { "op" N "Attack", "Op " N " attack", 0, 10000, 1, 100, " ms" }, \
     { "op" N "Decay", "Op " N " decay", 1, 10000, D, 300, " ms" }, { "op" N "Sustain", "Op " N " sustain", 0, 1, S, 0, "%" }, \
@@ -585,6 +587,8 @@ double effectTailSeconds (Kind kind, double rate) noexcept
 }
 float effectValueToProportion (Kind kind, int parameter, float value) noexcept
 {
+    if (kind == Kind::polySynth && parameter == instruments::poly::ampSustainSeconds)
+        return instruments::amplifier::positionFromSustainSeconds (value);
     if (kind == Kind::polySynth && parameter == instruments::poly::noiseColorHz)
         return noise::positionFromColor (value);
     const auto fields = effectParameters (kind);
@@ -596,6 +600,8 @@ float effectValueToProportion (Kind kind, int parameter, float value) noexcept
 }
 float effectProportionToValue (Kind kind, int parameter, float proportion) noexcept
 {
+    if (kind == Kind::polySynth && parameter == instruments::poly::ampSustainSeconds)
+        return instruments::amplifier::sustainSecondsFromPosition (proportion);
     if (kind == Kind::polySynth && parameter == instruments::poly::noiseColorHz)
         return std::min (noise::maximumColorHz, noise::colorFromPosition (proportion));
     const auto fields = effectParameters (kind);
@@ -1095,6 +1101,7 @@ Settings NativeEffectPlugin::readSettings() const
     for (size_t i = 0; i < fields.size(); ++i) s.values[i] = state.getProperty (fields[i].key, fields[i].initial);
     if (kind == Kind::polySynth && ! state.hasProperty ("noiseColorHz"))
         s.values[instruments::poly::noiseColorHz] = noise::maximumColorHz;
+    if (kind == Kind::polySynth && ! state.hasProperty ("ampSustainTimed")) s.values[instruments::poly::ampSustainTimed] = 0;
     if (kind == Kind::polySynth && ! state.hasProperty ("ampPathMode"))
     {
         s.values[instruments::poly::ampPathMode] = static_cast<float> (instruments::poly::AmpPathMode::legacyMix);

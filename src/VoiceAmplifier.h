@@ -43,6 +43,22 @@ inline float levelFromNormalized (float position) noexcept
     return detail::exponentialLevel (position, log200, 200.0f, 1.99f);
 }
 
+inline float sustainSecondsFromPosition (float position) noexcept
+{
+    constexpr auto logRange = std::bit_cast<float> (std::uint32_t { 0x41135d8e });
+    const float scalar = detail::controlScalar (position) * (1.0f / 127.0f);
+    const float fraction = (std::exp (scalar * logRange) - 1.0f) / 9999.0f;
+    return std::min (1000.0f, std::fma (999.9f, fraction, 0.1f));
+}
+
+inline float positionFromSustainSeconds (float seconds) noexcept
+{
+    if (seconds <= 0.1f) return 0.0f;
+    if (seconds >= 1000.0f) return 1.0f;
+    const double scalar = 127.0 * std::log (static_cast<double> (seconds) * 10.0) / std::log (10000.0);
+    return static_cast<float> (scalar <= 64.0 ? scalar / 128.0 : (scalar - 1.0) / 126.0);
+}
+
 // The stereo output gain follows voice summing. Its middle controller step
 // holds exactly half gain throughout the interval [64, 65).
 inline float masterLevelFromNormalized (float position) noexcept

@@ -960,3 +960,7 @@ The snapshot reports it with the own name. `Impl::refreshFirstClipNames` keeps e
 ## Poly Synth amplifier automation
 
 Each sounding Poly Synth voice owns a preallocated amplifier clock. While the first amplifier is enabled, level and pan move in forty steps at a rate-dependent control interval. Stereo gain changes interpolate over the intervening audio samples. An edit received during a ramp starts from its current physical level or pan. Disabling the amplifier freezes its clock. A new Halftrack voice starts with the selected level and pan already settled. The original host’s control delivery clock and the lifetime of an unheard voice are separate from the measured amplifier algorithm.
+
+## Poly Synth amplifier sustain
+
+Amp 1 in Timed mode advances one finite exponential sustain segment per sounding note. The segment begins when the existing amplitude envelope finishes its decay. A duration edit subtracts elapsed sustain time, and a key release continues from the current envelope level. The stored duration is in seconds and spans 0.1 to 1,000. The editor and automation use the same controller curve. Newly inserted instruments select Timed. Project, rack, preset and A/B state created before that setting retain Hold. [Sustain measurements](research/analog-paired-sine.md)

@@ -3081,3 +3081,9 @@ Engine and UI areas. As the reference's manual describes (section 17.4), audio t
 Engine owns the isolated amplifier-control timing change and the matching offline sample regressions. QA continues to own the release tests for the fixed gain settings.
 
 A sounding note now interpolates changes to the first amplifier’s level and pan. Four sample rates and two block layouts reproduce all 81,336 reference stereo frames. In the original application, two automated A4 sets measured both directions of each change. Once the two control arrival times were aligned, the predicted transitions differed by at most 2.15 counts in 24-bit exports. The settled initial gain for newly started Halftrack voices is preserved. The original host’s exact delivery offsets and idle-voice scheduling are still unverified.
+
+## Poly Synth amplifier sustain
+
+The sustain-time work on this branch spans the instrument engine, control editor, project/preset readers and instrument tests. The engine and integration owners have been notified.
+
+Poly Synth exposes first-amplifier sustain time in seconds. Its exponential segment matched all 1,548 original level and countdown checkpoints, including duration edits on held notes. Shortening only the original sustain time changed the long A4 recording at constant filter settings. The instrument has separate regressions for these complete recordings, project and preset compatibility. Remaining differences include attack and decay timing, oscillator start phase and filter response. [Measurement details](research/analog-paired-sine.md)
