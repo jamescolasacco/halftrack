@@ -626,7 +626,7 @@ public:
        #endif
         for (auto* child : std::initializer_list<juce::Component*> {
                  &playButton, &stopButton, &recordButton, &overdubButton, &sessionRecordButton, &automationArmButton, &reEnableButton, &captureButton, &punchInButton, &punchOutButton, &followButton, &tempo, &nudgeDown, &nudgeUp, &meterLabel, &extButton, &tapButton, &loopButton, &clickButton, &clickSettingsButton, &positionLabel, &loopStartLabel, &loopLengthLabel, &quantisation, &backToArrangement, &followActionsButton,
-                 &audioButton, &addTrackButton, &addMidiButton, &newMidiClipButton, &sessionTab, &arrangementTab, &pianoTab, &importButton, &filesButton, &pluginsButton,
+                 &audioButton, &audioOfflineNotice, &addTrackButton, &addMidiButton, &newMidiClipButton, &sessionTab, &arrangementTab, &pianoTab, &importButton, &filesButton, &pluginsButton,
                  &folderButton, &upButton, &browserSearch, &browserList, &browserSidebar, &browseBack, &browseForward, &hotSwapLabel, &hotSwapClose, &info, &overview, &ruler, &timeRuler, &viewport,
                  &horizontalScroll, &gridReadout, &zoomIn, &zoomOut, &fitButton, &launcher, &arrangementMixer, &pianoRoll, &audioClipView, &midiLaunch, &clipLoop, &clipGroove, &clipTitle, &deviceChain, &sceneView,
                  &mixerViewButton, &mixerViewOptions, &clipViewSelector, &deviceViewSelector })
@@ -904,6 +904,10 @@ public:
             f->setColour (juce::Label::textColourId, themes::colour (0xffb5b5b5));
             f->setFont (font (11.f)); f->setBorderSize ({});
         }
+        audioOfflineNotice.setButtonText ("Audio is off. Click to choose an output in Audio Settings.");
+        audioOfflineNotice.setName ("Audio engine off");
+        audioOfflineNotice.setTooltip ("Choose an audio device in Audio Settings.");
+        audioOfflineNotice.onClick = [this] { showAudioSettings(); };
         audioButton.setName ("Audio settings");
         audioButton.onClick = [this] { showAudioSettings(); };
         audioButton.setTooltip ("Audio devices, input/output channels, sample rate and buffer size");
@@ -1035,7 +1039,7 @@ public:
         g.setColour (line);
 
         g.drawVerticalLine (browserBounds.getRight(), (float) browserBounds.getY(), (float) browserBounds.getBottom());
-        g.setColour (themes::colour (0xff121212)); g.fillRect (dividerBounds);
+        g.setColour (themes::colour (0xff2a2a2a)); g.fillRect (dividerBounds);
         // Control bar: tempo/meter on the left, transport and loop in the centre, status on the right.
         g.setFont (font (11.0f));
         const bool engineOn = session.audioDeviceManager().getCurrentAudioDevice() != nullptr;
@@ -1088,11 +1092,17 @@ public:
             : showPiano && drawMode ? "Draw Mode: drag to draw notes    Alt: one pitch    Click a note: delete    B: leave Draw Mode"
             : showPiano ? "Double-click: add or delete a note    Drag: select    Shift: add to the selection    Ruler: insertion point    B: Draw Mode" : "Space: play / pause     Click ruler: seek     Shift-drag ruler: loop     Double-click MIDI clip: edit notes";
         if (status.isEmpty() && showSession && ! showPiano) message = "Click triangle: launch     Double-click MIDI slot: edit     Enter: launch slot     Shift+Enter: Follow Actions on or off     Tab: switch view";
-        g.drawText (message, 13, getHeight() - statusHeight, getWidth() - 420, statusHeight, juce::Justification::centredLeft, true);
+        if (audioOfflineNotice.isVisible())
+        {
+            const auto icon = juce::Rectangle<float> (11.0f, (float) audioOfflineNotice.getY() + 2, 15, 15);
+            g.setColour (themes::colour (0xffffad56)); g.fillEllipse (icon);
+            g.setColour (themes::colour (0xff191919)); g.drawText ("i", icon.toNearestInt(), juce::Justification::centred);
+        }
+        else g.drawText (message, 13, getHeight() - statusHeight, getWidth() - 420, statusHeight, juce::Justification::centredLeft, true);
         auto* device = session.audioDeviceManager().getCurrentAudioDevice();
         const auto deviceText = device != nullptr
             ? juce::String (device->getCurrentSampleRate() / 1000.0, 1) + " kHz  /  " + juce::String (device->getCurrentBufferSizeSamples()) + " smp"
-            : "Audio device offline";
+            : juce::String();
         g.drawText (deviceText, juce::jmax (0, clipViewSelector.getX() - 258), // Left of the corner's controls.
                     getHeight() - statusHeight, 252, statusHeight, juce::Justification::centredRight);
     }
@@ -1172,13 +1182,14 @@ public:
         // Creation and zoom live in menus, keys and context menus, as in the reference workflow.
         for (auto* hidden : std::initializer_list<juce::Component*> { &importButton, &newMidiClipButton, &addTrackButton, &addMidiButton, &zoomIn, &zoomOut, &fitButton })
             hidden->setVisible (false);
-        area.removeFromBottom (statusHeight);
+        area.removeFromBottom (statusHeight + 6);
         area.removeFromTop (5);
         area = area.reduced (9, 0);
         mixerViewOptions.setBounds (getWidth() - 24, getHeight() - statusHeight + 3, 18, statusHeight - 6);
         mixerViewButton.setBounds (mixerViewOptions.getX() - 30, mixerViewOptions.getY(), 30, mixerViewOptions.getHeight());
         deviceViewSelector.setBounds (mixerViewButton.getX() - 46, mixerViewOptions.getY(), 40, mixerViewOptions.getHeight());
         clipViewSelector.setBounds (deviceViewSelector.getX() - 42, mixerViewOptions.getY(), 40, mixerViewOptions.getHeight());
+        audioOfflineNotice.setBounds (42, getHeight() - 27, juce::jmax (1, clipViewSelector.getX() - 285), 19);
         mapModeChooser.setBounds (juce::jmax (0, clipViewSelector.getX() - 258) - 186, getHeight() - statusHeight + 2, 180, statusHeight - 4);
         const bool mainClip = secondOpen ? mainClipWhenSplit : showPiano;
         clipViewSelector.setToggleState (showDetail && mainClip, juce::dontSendNotification); clipViewSelector.setEnabled (secondOpen || canShowClipView());
@@ -1210,14 +1221,20 @@ public:
         // The Info View sits under the browser, as in the reference, and without it keeps the corner
         // beside the detail view.
         info.setVisible (showInfo);
-        if (showInfo && browserShown) info.setBounds (browserBounds.removeFromBottom (infoHeight).reduced (6, 4));
+        if (showInfo && browserShown && (! browserAbove || ! showDetail))
+            info.setBounds (browserBounds.removeFromBottom (infoHeight));
         // MIDI Map Mode covers the working area and shows the mappings in place of the browser.
         mapOverlay.setVisible (mapping()); mappingList.setVisible (mapping());
         if (mapping()) { mapOverlay.setBounds (work.withTrimmedLeft (browserBounds.getWidth() + 9)); mappingList.setBounds (browserBounds.reduced (6)); mapOverlay.toFront (false); }
         if (! browserAbove) detail = area.removeFromBottom (detailHeight);
-        // Without the browser, the Info View keeps its corner beside the detail view, or below the view without either.
-        if (showInfo && ! browserShown) info.setBounds ((showDetail ? detail : area.removeFromBottom (infoHeight)).removeFromLeft (infoCornerWidth).removeFromBottom (infoHeight).reduced (6, 4));
         dividerBounds = showDetail && ! fullSizeClip ? detail.removeFromTop (dividerHeight) : juce::Rectangle<int>();
+        if (showInfo && showDetail && (browserAbove || ! browserShown))
+        {
+            info.setBounds (detail.removeFromLeft (infoCornerWidth));
+            detail.removeFromLeft (9);
+        }
+        else if (showInfo && ! browserShown && ! showDetail)
+            info.setBounds (area.removeFromBottom (infoHeight).removeFromLeft (infoCornerWidth));
         // The clip view's place, and the device view's: the whole detail view, or under the clip view while stacked.
         const auto devicesBelow = stacked ? detail.removeFromBottom (juce::jmin (deviceHeight, detail.getHeight() / 2)) : juce::Rectangle<int>();
         if (stacked) detail.removeFromBottom (2);
@@ -2802,7 +2819,7 @@ private:
         report (session.ungroupTracks (selectedChain)); selectedChain.clear();
         refresh();
     }
-    static constexpr int minimumClipViewHeight = 340, dividerHeight = 5;
+    static constexpr int minimumClipViewHeight = 340, dividerHeight = 8;
     double clipViewFraction = .58;
     juce::Rectangle<int> dividerBounds;
     static constexpr float automationMagnet = 6; // How near a grid line, in pixels, a breakpoint snaps to it.
@@ -13908,6 +13925,20 @@ private:
                      punchOutButton { "Punch-Out", BarIcon::punchOut }, followButton { "Follow", BarIcon::follow },
                      clickButton { "Metronome", BarIcon::metronome }, clickSettingsButton { "Metronome settings", BarIcon::arrowDown },
                      sessionTab { "Session", BarIcon::session }, arrangementTab { "Arrangement", BarIcon::arrangement };
+    class AudioOfflineNotice final : public juce::TextButton
+    {
+        void paintButton (juce::Graphics& g, bool highlighted, bool down) override
+        {
+            const auto area = getLocalBounds();
+            const auto colour = themes::colour (0xffe76943);
+            g.setColour (down ? colour.darker (.1f) : highlighted ? colour.brighter (.08f) : colour);
+            g.fillRoundedRectangle (area.toFloat(), 3.0f);
+            g.setColour (themes::colour (0xff070707)); g.setFont (font (11.0f, true));
+            g.drawText (getButtonText(), area.reduced (6, 0), juce::Justification::centredLeft, true);
+            if (hasKeyboardFocus (true)) g.drawRoundedRectangle (area.toFloat().reduced (1), 2.0f, 1.0f);
+        }
+    };
+    AudioOfflineNotice audioOfflineNotice;
     juce::TextButton extButton { "EXT" }, tapButton { "Tap" }, audioButton { "Audio" }, addTrackButton { "+ Audio" },
                      addMidiButton { "+ MIDI" }, newMidiClipButton { "+ MIDI Clip" }, pianoTab { "Clip" }, importButton { "Import Audio" },
                      filesButton { "Files" }, pluginsButton { "Plug-ins" }, folderButton { "Choose Folder..." }, upButton { "Up" }, previewButton { "Preview" },
@@ -17409,6 +17440,7 @@ private:
         if (! meterLabel.isBeingEdited()) meterLabel.setText (juce::String (state.timeSignature.numerator) + " / " + juce::String (state.timeSignature.denominator), juce::dontSendNotification);
         meterLabel.setAutomated (meterLaneShown());
         auto* audioDevice = session.audioDeviceManager().getCurrentAudioDevice();
+        audioOfflineNotice.setVisible (audioDevice == nullptr && status.isEmpty() && ! mapping());
         const auto rate = audioDevice != nullptr ? audioDevice->getCurrentSampleRate() : session.audioDeviceManager().getAudioDeviceSetup().sampleRate;
         const auto rateText = rate > 0 ? juce::String (rate / 1000.0, std::fmod (rate, 1000.0) == 0.0 ? 0 : 1) : juce::String();
         audioButton.setButtonText (rateText.isEmpty() ? "Audio" : rateText + (audioButton.getWidth() < 40 ? "" : " kHz"));
@@ -20332,9 +20364,8 @@ private:
         }
         void paint (juce::Graphics& g) override
         {
-            g.setColour (themes::colour (0xff1e1e1e)); g.fillRect (getLocalBounds());
-            g.setColour (line); g.drawRect (getLocalBounds());
-            auto area = getLocalBounds().reduced (8, 6);
+            g.fillAll (themes::colour (0xff363636));
+            auto area = getLocalBounds().reduced (5, 3);
             g.setColour (ink); g.setFont (font (11.0f, true));
             g.drawText (title, area.removeFromTop (16), juce::Justification::centredLeft, true);
             g.setColour (muted); g.setFont (font (10.5f));
@@ -20349,7 +20380,7 @@ private:
     };
     InfoView info;
     bool showInfo = true, showBrowser = true, showDetail = true;
-    static constexpr int infoCornerWidth = 200;
+    static constexpr int infoCornerWidth = 224;
     static constexpr int infoHeight = 110;
     // Preferences, after the reference's Record, Warp & Launch settings.
     // Preferences' Display & Input page: the display zoom, Follow Behavior, and in Mouse and Pen Input,
@@ -22239,6 +22270,11 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                    && browserSidebar.getWidth() == 100 && browserBounds.getWidth() == 301,
                    "measured browser header and sidebar keep their positions across resize");
         }
+        if (showDetail && ! showPiano && showInfo && ! session.preferences().fullHeightBrowser)
+            check (deviceChain.getX() == 242 && deviceChain.getY() == 646 && deviceChain.getHeight() == 190
+                   && info.getBounds() == juce::Rectangle<int> (9, deviceChain.getY(), 224, 190)
+                   && browserBounds.getBottom() + 8 == deviceChain.getY(),
+                   "the Info View shares the lower row with the 190-point device area");
         check (globalScaleButton.isVisible() && globalScaleMode.getRight() < followButton.getX(),
                "the scale controls remain available before transport");
         browserToggle.onClick();
@@ -31751,6 +31787,12 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         // Audio Engine On, from the Options menu.
         menuItemSelected (13, 1);
         check (! session.isAudioEngineEnabled() && status.contains ("Audio engine off"), "Options > Audio Engine On turns the engine off");
+        status.clear(); refresh();
+        check (audioOfflineNotice.isVisible() && getComponentAt (audioOfflineNotice.getBounds().getCentre()) == &audioOfflineNotice,
+               "the offline status notice receives pointer input");
+        audioOfflineNotice.onClick();
+        check (preferencesWindow != nullptr && preferencesWindow->isVisible(), "the offline status notice opens audio settings");
+        if (preferencesWindow != nullptr) preferencesWindow->closeButtonPressed();
         menuItemSelected (13, 1);
         check (session.isAudioEngineEnabled() && session.audioDeviceManager().getCurrentAudioDevice() != nullptr, "and on again");
         {

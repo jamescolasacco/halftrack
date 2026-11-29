@@ -23,3 +23,5 @@ Six paired native windows used widths 1100, 1280, 1320, 1440, 1600 and 1710 at a
 - Draw, Computer MIDI Keyboard, Key Map and MIDI Map.
 
 The source-level regression also exercises nine widths and clicks the browser switch. These checks cover geometry at 100% zoom. Fonts, glyph pixels, visual states, other themes, external sync and the rest of the workspace still require paired checks. The reference project had two returns and its Arrangement mixer visible. The first candidate fixture had one audio track and its Arrangement mixer hidden. Whole-window screenshot similarity would mix those differences with rendering errors.
+
+Across all six widths, Detail began at native content (242, 646), with a 190-point height. The 224-point Info View occupies the same bottom row. Browser bottom to device top measured eight points. In the observed audio-off state the status action uses a (231, 105, 67) background. It opens the audio device settings. The measurement came from an existing generated work set with Info and Device visible and Full Height Browser disabled.

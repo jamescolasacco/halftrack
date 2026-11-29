@@ -1011,3 +1011,5 @@ Audio and MIDI clips carry the same root, scale identity and enabled state. New 
 ## Transport scale editing
 
 The control bar, piano roll and Fit to Scale chooser use the same 35 scale names and semitone definitions. Session keeps the original project IDs and provides a separate presentation order. The control bar reads clip scale metadata from the existing Session snapshot. A multi-clip change goes through one edit gesture and modifies just the chosen field on each clip. With an empty selection, the current-scale state supplies defaults for new audio and MIDI clips. The full control and persistence behavior is in the [scale contract](research/scales-contract.md).
+
+The main editor reserves a lower-left Info View beside Device or Clip when the browser ends above Detail. Full Height Browser keeps Info below the sidebar. The audio-off status control observes the current output device and opens the existing Audio Settings page. Temporary project and error messages take priority over the notice.
