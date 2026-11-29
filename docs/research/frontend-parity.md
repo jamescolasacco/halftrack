@@ -87,3 +87,20 @@ Across two original factory windows the 892,240 physical pixels in the 1174 × 1
 In the 1710-point factory window the adjacent empty Info panel begins at x = 9. The face spans 231 points. Its 17-point title strip sampled RGB 70 and its empty body RGB 54. Both are inset one point vertically. The reference factory screenshot has no instructional placeholder while the pointer is away.
 
 The reference lesson index had eight dark 260 × 40-point links on a 61-point pitch. Inside the 276-point dock they start at (4, 123) and end with a link at (4, 550). Halftrack uses the measured row placement for eight locally written lessons on available features, and scrolls the list in shorter windows. The wording and lesson topics differ.
+
+## Comparing the factory screenshot
+
+Two separately launched factory sets were captured at a window size of 1710 × 1055 points at 2×. The app-content region excludes the macOS title bar. It contains 7,024,680 physical pixels. Both captures used Display P3. There is no resizing, shifting, tolerance or masking of the lesson text. The percentage describes this screenshot only; interaction and audio require separate tests.
+
+| Compared area | Exact pixels at a686ec2 | Exact pixels at a71c097 | Compared pixels |
+| --- | ---: | ---: | ---: |
+| Window content | 1,708,136 | 5,198,113 | 7,024,680 |
+| Session including mixer | 423,000 | 3,021,252 | 3,334,880 |
+| Empty Device View | 76 | 888,825 | 892,240 |
+
+To repeat on a Mac using your own paired images, build the comparator and pass regions as x, y, width and height in physical pixels from the top-left of the window capture.
+
+```sh
+swiftc -O scripts/compare_ui_captures.swift -o /tmp/halftrack-compare-ui
+/tmp/halftrack-compare-ui original.png candidate.png content 0 56 3420 2054 session 638 122 2194 1520 devices 484 1658 2348 380
+```

@@ -3260,3 +3260,5 @@ Poly Synth’s sine, Analog saw and Analog pulse now have a measured octave-belo
 The integration contributor owns the Info panel’s initial and hovered rendering. The measured device-panel origin stays at the same coordinate when Info is visible.
 
 The integration contributor owns the lesson index and its scrollable reading viewport. Lesson text in Halftrack is independently written for its working features.
+
+The integrated factory window improved from 24.316% to 73.998% exact pixels between a686ec2 and a71c097 in the fixed 2× capture. The comparison has a local reproducible command and synthetic tests for coordinates and differing image sizes. [Factory window comparison](research/frontend-parity.md#comparing-the-factory-screenshot)
