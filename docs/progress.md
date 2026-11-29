@@ -3270,3 +3270,5 @@ The integrated factory window improved from 24.316% to 73.998% exact pixels betw
 The Session UI contributor owns the separate All-browser result presentation and regression tests. A fixed Name header, 19-point result rows and spoken item names replace the All category headings. The browser index, content-tag logic and category-specific lists keep their existing actions. Tests exercise a sorted search result through drag and keyboard activation. The Name column toggles the sort direction, including through the macOS accessibility interface. The complete macOS interface suite passed 2,994 checks with one focus-dependent shortcut skip. [Factory results](research/browser-places-contract.md#all-results-in-the-factory-browser)
 
 The integration contributor owns the measured Play and Session Record glyphs and the tests that exercise their native paint methods.
+
+The README and feature ledger now describe the current target for the entire desktop interface. The opening-window measurements cover the factory Session state at a fixed size and display scale.

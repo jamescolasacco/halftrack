@@ -1,10 +1,10 @@
 # Halftrack
 
-An open-source desktop music studio with an original dark interface and an analog identity.
+An editable desktop music studio that aims to reproduce the installed macOS 12.2.1 reference down to its appearance, interactions, and audio. The intended visible difference is the Halftrack name.
 
 Halftrack is inspired by Ableton Live and is unaffiliated with Ableton.
 
-**Status: native preview in development and verification. This is not a complete DAW.**
+**Status:** The native application builds and runs. Its opening screen, device editors, and audio still have measured differences. [Window comparisons](docs/research/frontend-parity.md) · [Sound comparisons](docs/research/analog-sub-oscillator.md)
 
 C++20, JUCE 8, and Tracktion Engine share one model and interface across macOS, Windows, and Linux. Original code and SVG assets are AGPL-3.0-only. Dependencies retain their own licenses.
 
