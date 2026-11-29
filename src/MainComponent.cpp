@@ -3035,7 +3035,9 @@ private:
     juce::Rectangle<int> dividerBounds;
     static constexpr float automationMagnet = 6; // How near a grid line, in pixels, a breakpoint snaps to it.
     static constexpr int minimumArrangementHeight = 160; // What the Arrangement's mixer leaves the tracks, rulers and scroll bar.
-    static constexpr int categoryWidth = 100, trackWidth = 291, trackHeight = 72, rulerHeight = 60,
+    static constexpr int categoryWidth = 100, trackWidth = 291, trackHeight = 72,
+                         numberBandHeight = 17, braceBandHeight = 11, scrubBandHeight = 13,
+                         rulerHeight = numberBandHeight + braceBandHeight + scrubBandHeight,
                          deviceHeight = 198, statusHeight = 30;
     // found: a search result from the index; depth: how far inside the listed folder's open folders it is.
     // A browser file row; an unfolded project's track rows name the track (see openProjects).
@@ -6011,11 +6013,12 @@ private:
                 [] (double time,const Session::LocatorInfo& item) {return time<item.position;});
             if (nextMarker!=owner.state.locators.end())
                 width=juce::jmin (width,(float)((nextMarker->position-marker.position)*owner.pixelsPerSecond)-3);
-            return {x,(float) scrubTop()+1,juce::jmax (12.0f,width),20};
+            return {x,(float) scrubTop()+1,juce::jmax (12.0f,width),(float) scrubBandHeight - 3};
         }
         // Where the locators' scrub area starts: under the bar numbers, and the time signature lane while it shows.
-        int scrubTop() const { return 35 + (owner.meterLaneShown() ? meterLaneHeight : 0); }
-        bool onBarNumbers (juce::Point<float> point) const { return point.y >= 14 && point.y < 35 && point.x >= 0 && point.x < owner.canvas.timelineWidth(); }
+        static constexpr int meterTop = numberBandHeight + braceBandHeight;
+        int scrubTop() const { return meterTop + (owner.meterLaneShown() ? meterLaneHeight : 0); }
+        bool onBarNumbers (juce::Point<float> point) const { return point.y >= 0 && point.y < numberBandHeight && point.x >= 0 && point.x < owner.canvas.timelineWidth(); }
         void startScrub (double seconds)
         {
             selected.clear();scrubbing=true;owner.report (owner.session.scrub (seconds));
@@ -6028,11 +6031,11 @@ private:
             const auto x = (float) ((owner.secondsAt (markers[(size_t) index].beat) - owner.viewStart) * owner.pixelsPerSecond);
             float width = 40;
             if (index + 1 < (int) markers.size()) width = juce::jmin (width, (float) ((owner.secondsAt (markers[(size_t) index + 1].beat) - owner.viewStart) * owner.pixelsPerSecond) - x - 2);
-            return { x, 35, juce::jmax (8.0f, width), (float) meterLaneHeight };
+            return { x, (float) meterTop, juce::jmax (8.0f, width), (float) meterLaneHeight };
         }
         int hitMeter (juce::Point<float> point) const
         {
-            if (! owner.meterLaneShown() || point.y < 35 || point.y >= 35 + meterLaneHeight || point.x < 0 || point.x >= owner.canvas.timelineWidth()) return -1;
+            if (! owner.meterLaneShown() || point.y < meterTop || point.y >= meterTop + meterLaneHeight || point.x < 0 || point.x >= owner.canvas.timelineWidth()) return -1;
             for (int i = (int) owner.state.timeSignatures.size(); --i >= 0;) if (meterBounds (i).contains (point)) return i;
             return -1;
         }
@@ -6060,7 +6063,7 @@ private:
         enum class BracePart { none, start, end, bar };
         BracePart bracePart (juce::Point<float> point) const
         {
-            if (point.y >= 14 || point.x < 0 || point.x >= owner.canvas.timelineWidth()) return BracePart::none;
+            if (point.y < numberBandHeight || point.y >= meterTop || point.x < 0 || point.x >= owner.canvas.timelineWidth()) return BracePart::none;
             const auto x1 = (float) ((owner.state.loopStart - owner.viewStart) * owner.pixelsPerSecond);
             const auto x2 = (float) ((owner.state.loopEnd - owner.viewStart) * owner.pixelsPerSecond);
             if (std::abs (point.x - x1) <= 4) return BracePart::start;
@@ -6083,14 +6086,24 @@ private:
         }
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (themes::colour (0xff393939));
-            const auto width=owner.canvas.timelineWidth();
-            g.saveState();g.reduceClipRegion (0,0,width,getHeight());
-            const auto x1=(float)((owner.state.loopStart-owner.viewStart)*owner.pixelsPerSecond);
-            const auto x2=(float)((owner.state.loopEnd-owner.viewStart)*owner.pixelsPerSecond);
-            g.setColour (owner.state.looping?orange:muted.withAlpha (.55f));
-            g.fillRect (x1,3.0f,juce::jmax (1.0f,x2-x1),3.0f);g.fillRect (x1,3.0f,2.0f,9.0f);g.fillRect (x2-2,3.0f,2.0f,9.0f);
-            if (braceSelected) { g.setColour (ink);g.drawRect (juce::Rectangle<float> (x1-1,2.0f,juce::jmax (3.0f,x2-x1+2),11.0f),1.0f); }
+            g.fillAll (themes::colour (0xff363636));
+            const auto width = owner.canvas.timelineWidth();
+            g.saveState(); g.reduceClipRegion (0, 0, width, getHeight());
+            owner.canvas.paintBeatGrid (g, { 0, numberBandHeight, width, getHeight() - numberBandHeight });
+            const int x1 = juce::roundToInt ((owner.state.loopStart - owner.viewStart) * owner.pixelsPerSecond);
+            const int x2 = juce::roundToInt ((owner.state.loopEnd - owner.viewStart) * owner.pixelsPerSecond);
+            const auto brace = juce::Rectangle<int> (x1, numberBandHeight, juce::jmax (1, x2 - x1 + 1), braceBandHeight);
+            g.setColour (themes::colour (0xff363636)); g.fillRect (brace);
+            g.setColour (braceSelected ? ink.get() : owner.state.looping ? orange.get() : themes::colour (0xff919191)); g.drawRect (brace);
+            const float chevron = juce::jmin (7.0f, (float) brace.getWidth() / 2);
+            for (int side : { 1, -1 })
+            {
+                const float edge = (float) (side == 1 ? x1 : x2) + 0.5f;
+                juce::Path handle; handle.startNewSubPath (edge, (float) brace.getY() + 0.5f);
+                handle.lineTo (edge + (float) side * chevron, (float) brace.getCentreY() + 0.5f);
+                handle.lineTo (edge, (float) brace.getBottom() - 0.5f);
+                g.strokePath (handle, juce::PathStrokeType (1.0f));
+            }
             // Bar numbers at the bars' starts through the time signature markers and the tempo map, spaced
             // at least 48 pixels apart at the playhead's tempo.
             const auto& markers=owner.state.timeSignatures;
@@ -6099,14 +6112,18 @@ private:
             const auto stepBars=juce::jmax (1,(int)std::pow (2.0,std::ceil (std::log2 (48.0/juce::jmax (1.0e-6,barWidth)))));
             const auto end=owner.viewStart+width/owner.pixelsPerSecond;
             const auto xAt=[this] (double beat) { return (int)std::round ((owner.secondsAt (beat)-owner.viewStart)*owner.pixelsPerSecond); };
-            g.setFont (font (10.5f));
+            g.setFont (font (11.0f));
             for (int bar=(int)std::floor ((double)firstBar.number/stepBars)*stepBars;;bar+=stepBars)
             {
                 const auto start=Session::barStart (markers,bar);
                 if (owner.secondsAt (start)>end) break;
                 const int x=xAt (start);
-                g.setColour (muted);g.drawText (juce::String (bar+1),x+5,15,55,19,juce::Justification::centredLeft);
-                g.setColour (themes::colour (0xff5d5d5d));g.drawVerticalLine (x,14.0f,34.0f);
+                g.setColour (themes::colour (0xff919191));
+                g.drawText (juce::String (bar + 1), x + 4, 5, 55, numberBandHeight - 5, juce::Justification::centredLeft);
+                g.setColour (themes::colour (0xff646464));
+                g.drawVerticalLine (x, (float) numberBandHeight - 2, (float) numberBandHeight);
+                if (stepBars > 1)
+                    g.drawVerticalLine (xAt (Session::barStart (markers, bar + stepBars / 2)), (float) numberBandHeight - 1, (float) numberBandHeight);
             }
             // A bar a marker cuts short is crosshatched, as the reference's fragmentary bars are.
             for (size_t i=1;i<markers.size();++i)
@@ -6114,22 +6131,21 @@ private:
                 {
                     const int x1=xAt (cut.start),x2=xAt (markers[i].beat);
                     if (x2<0 || x1>width) continue;
-                    g.saveState();g.reduceClipRegion (juce::Rectangle<int> (x1,14,juce::jmax (1,x2-x1),21));
+                    g.saveState();g.reduceClipRegion (juce::Rectangle<int> (x1,0,juce::jmax (1,x2-x1),numberBandHeight));
                     g.setColour (themes::colour (0xff5d5d5d));
-                    for (int k=x1-20;k<x2;k+=5) g.drawLine ((float)k,35.0f,(float)k+20,14.0f);
+                    for (int k=x1-20;k<x2;k+=5) g.drawLine ((float)k,(float) numberBandHeight,(float)k + numberBandHeight,0.0f);
                     g.restoreState();
                 }
-            g.setColour (background);g.fillRect (0,35,width,getHeight()-35);
             // The time signature markers' lane, while the meter changes.
             if (owner.meterLaneShown())
             {
-                g.setColour (themes::colour (0xff2f2f2f));g.fillRect (0,35,width,meterLaneHeight);
+                g.setColour (themes::colour (0xff2f2f2f));g.fillRect (0,meterTop,width,meterLaneHeight);
                 for (int i=0;i<(int)markers.size();++i)
                 {
                     const auto bounds=meterBounds (i);
                     if (bounds.getRight()<0 || bounds.getX()>=width) continue;
                     g.setColour (i==selectedMeter?orange:themes::colour (0xffb2b2b2));
-                    g.drawVerticalLine ((int)bounds.getX(),35.0f,35.0f+meterLaneHeight);
+                    g.drawVerticalLine ((int)bounds.getX(),(float) meterTop,(float) meterTop + meterLaneHeight);
                     g.setFont (font (10.0f,i==selectedMeter));
                     g.drawText (Impl::meterText (markers[(size_t)i].meter),bounds.withTrimmedLeft (3),juce::Justification::centredLeft,false);
                 }
@@ -6148,25 +6164,25 @@ private:
             {
                 const auto sx=(float)((*start-owner.viewStart)*owner.pixelsPerSecond);
                 const auto top=(float)scrubTop();
-                juce::Path play;play.addTriangle (sx+2,top+12,sx+2,top+20,sx+8,top+16);
+                juce::Path play;play.addTriangle (sx+2,top+2,sx+2,top+10,sx+8,top+6);
                 g.setColour (ink);g.fillPath (play);
             }
             const auto px=(float)((owner.state.position-owner.viewStart)*owner.pixelsPerSecond);
-            juce::Path needle;needle.addTriangle (px-5,15,px+5,15,px,23);
-            g.setColour (owner.state.recording?red:ink);g.fillPath (needle);g.restoreState();
-            g.setColour (raised);g.fillRect (width,0,getWidth()-width,getHeight());
-            g.setColour (line);g.drawHorizontalLine (getHeight()-1,0.0f,(float)getWidth());
+            juce::Path needle;needle.addTriangle (px-4,(float) scrubTop()+7,px+4,(float) scrubTop()+7,px,(float) scrubTop()+11);
+            g.setColour (owner.state.recording ? red.get() : themes::colour (0xff03c3d5)); g.fillPath (needle);g.restoreState();
+
+            g.setColour (themes::colour (0xff242424)); g.fillRect (0, getHeight() - 2, getWidth(), 2);
         }
         void mouseDown (const juce::MouseEvent& event) override
         {
-            if (event.x>=owner.canvas.timelineWidth() || owner.session.isExporting()) return;
+            if (event.x < 0 || event.x >= owner.canvas.timelineWidth() || event.y < 0 || event.y >= getHeight() || owner.session.isExporting()) return;
             grabKeyboardFocus(); dragId.clear();
             anchor=juce::jmax (0.0,owner.viewStart+event.x/owner.pixelsPerSecond);
             const auto hit=hitLocator (event.position);
             const auto meter=hitMeter (event.position);
             if (event.mods.isPopupMenu()) { if (meter>=0) selectMeter (meter); showMenu (hit,anchor,meter);return; }
             // A time signature marker: clicking selects it, and dragging moves it, but not the first.
-            if (owner.meterLaneShown() && event.y>=35 && event.y<35+meterLaneHeight)
+            if (owner.meterLaneShown() && event.y>=meterTop && event.y<meterTop+meterLaneHeight)
             {
                 selectMeter (meter);meterDrag=meter>0?meter:-1;downX=event.x;
                 if (meter>0) originalMeter=owner.state.timeSignatures[(size_t)meter].beat;
@@ -6176,7 +6192,7 @@ private:
             // Without Permanent Scrub Areas, Shift scrubs from the bar numbers or the scrub area, as the reference's
             // manual says (section 6.3); with them, it draws a loop.
             const bool permanent=owner.session.preferences().permanentScrubAreas;
-            if (! permanent && event.mods.isShiftDown() && hit.isEmpty() && bracePart (event.position)==BracePart::none) { startScrub (anchor);return; }
+            if (! permanent && event.mods.isShiftDown() && hit.isEmpty() && (onBarNumbers (event.position) || event.y >= scrubTop())) { startScrub (anchor);return; }
             definingLoop=event.mods.isShiftDown();
             braceDrag=definingLoop?BracePart::none:bracePart (event.position);
             braceSelected=braceDrag!=BracePart::none;
@@ -6201,7 +6217,7 @@ private:
                 owner.report (owner.session.seekLocator (hit));
             }
             // A click in the scrub area scrubs: playback starts or jumps there, and holding loops (Session::scrub).
-            else if (permanent) { startScrub (anchor);return; }
+            else if (permanent && event.y >= scrubTop()) { startScrub (anchor);return; }
             else {selected.clear();owner.session.seek (anchor);}
             owner.resumeFollow(); // A click in the scrub area resumes Follow.
             owner.refresh();
@@ -6402,7 +6418,7 @@ private:
     {
     public:
         explicit Overview (Impl& o) : owner (o) { setName ("Arrangement overview"); }
-        static constexpr int height = 20;
+        static constexpr int height = 18;
         // What it spans: the clips, the loop and what the Arrangement shows.
         double span() const
         {
@@ -6425,8 +6441,8 @@ private:
         void paint (juce::Graphics& g) override
         {
             const auto total = span();
-            const auto strip = getLocalBounds().withWidth (stripWidth());
-            g.setColour (themes::colour (0xff181818)); g.fillRect (strip);
+            const auto strip = getLocalBounds().withWidth (stripWidth()).withTrimmedBottom (4);
+            g.fillAll (themes::colour (0xff363636));
             int rows = 0; for (const auto& track : owner.state.tracks) rows += track.isReturn ? 0 : 1;
             const auto rowHeight = (float) (strip.getHeight() - 2) / (float) juce::jmax (1, rows);
             int row = 0;
@@ -6434,6 +6450,11 @@ private:
             {
                 if (track.isReturn) continue;
                 const auto y = 1.0f + (float) row++ * rowHeight;
+                if (rowHeight >= 2 && row > 1)
+                {
+                    g.setColour (themes::colour (0xff242424));
+                    g.drawHorizontalLine (juce::roundToInt (y) - 1, 0.0f, (float) getWidth());
+                }
                 for (const auto& clip : track.clips)
                 {
                     const auto x = xOf (clip.start, total);
@@ -6443,8 +6464,9 @@ private:
             }
             // The time the Arrangement shows.
             const auto from = xOf (owner.viewStart, total);
-            g.setColour (ink); g.drawRect (juce::Rectangle<float> (from, 0.5f, juce::jmax (3.0f, xOf (owner.viewStart + visible(), total) - from), (float) getHeight() - 1.0f), 1.0f);
-            g.setColour (line); g.drawHorizontalLine (getHeight() - 1, (float) strip.getRight(), (float) getWidth());
+            g.setColour (themes::colour (0xff757575));
+            g.drawRoundedRectangle (juce::Rectangle<float> (from + 0.5f, -1.0f, juce::jmax (3.0f, xOf (owner.viewStart + visible(), total) - from - 1.0f),
+                                                             (float) strip.getHeight()), 2.0f, 1.0f);
         }
         void mouseDown (const juce::MouseEvent& e) override
         {
@@ -23503,9 +23525,9 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             {
                 const int x = juce::roundToInt (secondsAt (double (i) * tickBeat) * pixelsPerSecond);
                 ticksMatch = ticksMatch && std::abs (x - measured[i]) <= 1 && std::abs (x - factory[i]) <= 1
-                             && rulerImage.getPixelAt (x, 14) == themes::colour (0xff5d5d5d);
+                             && rulerImage.getPixelAt (x, 15) == themes::colour (0xff646464);
             }
-            check (ticksMatch && rulerImage.getPixelAt (tickX + 1, 14) != themes::colour (0xff5d5d5d),
+            check (ticksMatch && rulerImage.getPixelAt (tickX + 1, 15) != themes::colour (0xff646464),
                    "the labeled ruler ticks land within one logical pixel of the reference");
         }
         setBounds (originalBounds);
@@ -25678,7 +25700,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             canvas.mouseDown (mouse (canvas, from, from, false)); canvas.mouseDrag (mouse (canvas, to, from, true)); canvas.mouseUp (mouse (canvas, to, from, true)); refresh();
             check (state.tracks[(size_t) followTrack].clips[0].start > clipStart && followPause == FollowPause::untilResumed, "moving a clip by dragging pauses Follow until it resumes");
             // A press on the bar numbers pauses it too, and a click in the scrub area resumes it.
-            const juce::Point<float> scrub (100.0f, (float) ruler.scrubTop() + 10.0f), bars (100.0f, 24.0f);
+            const juce::Point<float> scrub (100.0f, (float) ruler.scrubTop() + 10.0f), bars (100.0f, 8.0f);
             ruler.mouseDown (mouse (ruler, scrub, scrub, false)); ruler.mouseUp (mouse (ruler, scrub, scrub, false)); refresh();
             check (followPause == FollowPause::none, "a click in the scrub area resumes it");
             ruler.mouseDown (mouse (ruler, bars, bars, false)); ruler.mouseUp (mouse (ruler, bars, bars, false)); refresh();
@@ -25708,7 +25730,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         const auto mouse = [&] (juce::Point<float> at, int modifiers)
         { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | modifiers), 1.0f, 0, 0, 0, 0, &ruler, &ruler, now, at, now, 1, false); };
         const auto barSeconds = state.timeSignature.beatsPerBar() * 60.0 / state.tempo;
-        const juce::Point<float> scrub ((float) (1.5 * barSeconds * pixelsPerSecond), (float) ruler.scrubTop() + 10.0f), onBars (scrub.x, 24.0f);
+        const juce::Point<float> scrub ((float) (1.5 * barSeconds * pixelsPerSecond), (float) ruler.scrubTop() + 10.0f), onBars (scrub.x, 8.0f);
         const auto loopBefore = std::tuple { state.looping, state.loopStart, state.loopEnd };
         ruler.mouseDown (mouse (scrub, 0)); refresh();
         check (ruler.hitLocator (scrub).isEmpty() && state.playing && std::abs (state.insertMarker - barSeconds) < 1e-6, "a click in the scrub area starts playback from the bar it is in");
@@ -29790,6 +29812,12 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             menuItemSelected (menuTimeFormat, 5);
         }
         // The Arrangement's overview: shown at first, as in the reference's default Set, and hidden and shown from View.
+        check (overview.getHeight() == 18 && overview.getBottom() == ruler.getY()
+                   && ruler.getHeight() == 41 && ruler.getBottom() == viewport.getY(),
+               "the factory Overview and ruler place track tops 59 points below the Arrangement workspace");
+        check (ruler.onBarNumbers ({ 4, 0 }) && ruler.onBarNumbers ({ 4, 16 }) && ! ruler.onBarNumbers ({ 4, 17 })
+                   && ruler.scrubTop() == 28 && ruler.getHeight() - ruler.scrubTop() == 13,
+               "the 17-point bar-number lane precedes the 11-point loop brace and 13-point scrub lane");
         check (overview.isVisible() && overview.getHeight() == Overview::height && entry ("View", menuOverview)->isTicked, "the Arrangement shows its overview at first");
         check (handleKey (juce::KeyPress ('o', juce::ModifierKeys (cmd | alt), 0)) && ! overview.isVisible() && ! state.arrangementOverview, "Option+Cmd+O hides it");
         menuItemSelected (menuOverview, 4);
@@ -29822,7 +29850,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             const auto onRuler = [&] (juce::Component& target, juce::Point<float> at, juce::Point<float> down, bool dragged, int clicks = 1)
             { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 1.0f, 0, 0, 0, 0, &target, &target, now, down, now, clicks, dragged); };
             const auto positionBefore = state.position;
-            const juce::Point<float> bar (200.0f, 24.0f), left = bar - juce::Point<float> (50.0f, 0.0f), lower = left + juce::Point<float> (0.0f, 40.0f);
+            const juce::Point<float> bar (200.0f, 8.0f), left = bar - juce::Point<float> (50.0f, 0.0f), lower = left + juce::Point<float> (0.0f, 40.0f);
             ruler.mouseDown (onRuler (ruler, bar, bar, false)); ruler.mouseDrag (onRuler (ruler, left, bar, true)); refresh();
             check (std::abs (viewStart - 10.5) < 1e-6 && std::abs (pixelsPerSecond - 100) < 1e-9 && state.position == positionBefore,
                    "dragging the bar numbers left takes the pressed time along with the pointer, without locating");
@@ -31708,7 +31736,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
     juce::String replacementLocator;check(session.addLocator(1,"Replacement",replacementLocator).wasOk(),"replace locator at same position");refresh();
     ruler.mouseDrag(locatorEvent(locatorPoint+juce::Point<float>(50,0),locatorPoint,true));ruler.mouseUp(locatorEvent(locatorPoint+juce::Point<float>(50,0),locatorPoint,true));
     check(markerById(replacementLocator).position==1,"stale locator drag cannot move replacement");
-    const auto loopFrom=juce::Point<float>(50,20),loopTo=juce::Point<float>(240,20);
+    const auto loopFrom=juce::Point<float>(50,8),loopTo=juce::Point<float>(240,8);
     ruler.mouseDown(locatorEvent(loopFrom,loopFrom,false,shiftModifier));ruler.mouseDrag(locatorEvent(loopTo,loopFrom,true,shiftModifier));ruler.mouseUp(locatorEvent(loopTo,loopFrom,true,shiftModifier));
     check(state.looping&&state.loopStart==.5&&state.loopEnd==2.5,"Shift-drag loop editing remains available above locators");
     if(const auto path=juce::SystemStats::getEnvironmentVariable("HALFTRACK_UI_SNAPSHOT",{});path.isNotEmpty())
@@ -32020,7 +32048,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         const auto now = juce::Time::getCurrentTime();
         const auto rulerEvent = [&] (juce::Point<float> at, juce::Point<float> down, bool dragged)
         { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 1.0f, 0, 0, 0, 0, &ruler, &ruler, now, down, now, 1, dragged); };
-        const juce::Point<float> onMarker ((float) ((secondsAt (6) - viewStart) * pixelsPerSecond) + 4, 35 + 8);
+        const juce::Point<float> onMarker ((float) ((secondsAt (6) - viewStart) * pixelsPerSecond) + 4, (float) Ruler::meterTop + 8);
         ruler.mouseDown (rulerEvent (onMarker, onMarker, false));
         check (ruler.selectedMeter == 1, "clicking the marker in its lane selects it");
         const auto later = onMarker.translated ((float) ((secondsAt (8) - secondsAt (6)) * pixelsPerSecond), 0);
@@ -34496,14 +34524,20 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         const auto mouse = [&] (float x, juce::Point<float> down, bool dragged)
         {
             const auto now = juce::Time::getCurrentTime();
-            return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), { x, 6.0f }, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 1.0f,
+            return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), { x, 22.0f }, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 1.0f,
                                      0, 0, 0, 0, &ruler, &ruler, now, down, now, 1, dragged);
         };
         const auto drag = [&] (double fromSeconds, double toSeconds)
         {
-            const juce::Point<float> down { xAt (fromSeconds), 6.0f };
+            const juce::Point<float> down { xAt (fromSeconds), 22.0f };
             ruler.mouseDown (mouse (down.x, down, false)); ruler.mouseDrag (mouse (xAt (toSeconds), down, true)); ruler.mouseUp (mouse (xAt (toSeconds), down, true)); refresh();
         };
+        const float handleX = xAt (state.loopStart);
+        check (ruler.bracePart ({ handleX, 16 }) == Ruler::BracePart::none
+                   && ruler.bracePart ({ handleX, 17 }) == Ruler::BracePart::start
+                   && ruler.bracePart ({ handleX, 27 }) == Ruler::BracePart::start
+                   && ruler.bracePart ({ handleX, 28 }) == Ruler::BracePart::none,
+               "the loop handle accepts both measured edges and excludes the bar and scrub lanes");
         const auto loopIs = [&] (double start, double end) { return std::abs (state.loopStart - start) < 1e-6 && std::abs (state.loopEnd - end) < 1e-6 && ! state.looping; };
         drag (3, 4.1);
         check (loopIs (3, 5), "dragging the brace's bar 1.1 s later moves the loop two beats, on the grid");
@@ -34512,7 +34546,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         drag (5, 6.2);
         check (loopIs (3.5, 6), "dragging its end handle moves its end");
         {
-            const juce::Point<float> down { xAt (4.5), 6.0f };
+            const juce::Point<float> down { xAt (4.5), 22.0f };
             ruler.mouseDown (mouse (down.x, down, false)); ruler.mouseUp (mouse (down.x, down, false)); refresh();
         }
         check (std::abs (timeSelection.start - 3.5) < 1e-6 && std::abs (timeSelection.end - 6) < 1e-6 && timeSelection.trackIds.size() == (int) state.tracks.size(),

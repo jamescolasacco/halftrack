@@ -72,3 +72,9 @@ The UI suite checks:
 - Vertical track-height zoom and Optimize Height/Width.
 - Follow in the Session view.
 - Any comparison with reference behaviour.
+
+## Native Arrangement ruler bands
+
+With a 1710 × 1055 point window and the factory Session switched to Arrangement, the Overview began at y100 and occupied 18 points. The numbered beat-time ruler used y118–134. The loop brace used y135–145. The locator/scrub lane followed at y146–158, including its bottom divider, and the first track began at y159. The Set Locator button was at y121 and navigation buttons at y139. Without the optional meter lane, these areas share a 41-point ruler. When there are time-signature changes, Halftrack inserts a separate 16-point marker lane between the brace and the locator lane.
+
+The factory readout’s labeled ticks occupied the last two points of the bar-number lane; the halfway ticks used its final point. The inactive loop brace had an eleven-point high outline, with outlined end handles. The Overview's miniature ended four points above the numbered band. Its horizontal visible-range frame and the bottom time/scroll area still differ. The reference’s time labels appeared at y843–850. The existing separate Halftrack control for dragging the time readout and its horizontal scrollbar retain their hit areas, leaving the candidate track viewport ending seven points earlier.

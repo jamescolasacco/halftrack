@@ -1116,3 +1116,5 @@ On a device-free MIDI track, `Session::readTrackMixerMidiVelocity` reads the rea
 The native Session clip-drag acceptance test sends Option for copy on macOS and Ctrl on Windows and Linux. The three-platform CI matrix compiles this same test with each target’s JUCE platform definitions.
 
 Editor split/cycle comparisons treat endpoints separated only by floating-point roundoff as the same clip edge. The comp command and its split validation use the same predicate to avoid selecting an adjacent take or attempting to split off a microscopic fragment.
+
+The Arrangement ruler allocates 17 points to bar numbers, 11 to the loop brace and 13 to scrub and locators. These boundaries drive painting, hit testing and the Arrangement track origin. Time-signature markers add their own 16-point lane. [Native ruler bands](research/timeline-navigation-contract.md#native-arrangement-ruler-bands)
