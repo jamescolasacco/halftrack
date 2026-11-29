@@ -1070,3 +1070,5 @@ A drag from a filled launcher slot resolves three destinations through the Sessi
 Session track and Main headers have a 17-point face. The first scene begins 19 points below the Session area’s top. Painted cells, pointer targeting, scene drag destinations and vertical scrolling share the same 18-point row pitch.
 
 Device View derives its empty MIDI drop surface from the selected track’s instrument and ordered device chain. A file or Browser sample dropped there uses the engine’s single sample-load transaction on that track. Undo restores the empty chain and its drop surface.
+
+In All, the browser matches its text query against device and preset rows and against a background index of sample files, validated MIDI clip files and projects. Content filters use the existing device and clip actions. Per-window navigation history keeps the chosen content types and restores a selected result by its stable identity. The Filter View toggle and group visibility change the layout independently of the results. [Content filtering](research/browser-places-contract.md#content-filtering-in-all)

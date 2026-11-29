@@ -3226,3 +3226,9 @@ The Session editor contributor owns mouse targeting, drop feedback and interacti
 The integration contributor owns Session header and scene-row sizing and the native pointer and rendering checks. This change uses the grid contributor’s column placement and the original factory scene rectangles.
 
 The integration contributor owns the empty MIDI Device View and its native external-file and Browser drop behavior. The two original factory views were compared independently.
+
+## Browser filter view
+
+The browser contributor owns the search-header controls, Content filtering in All, index classification, native measurements, and UI tests for results and history. MIDI clip classification uses the existing stateless clip-file inspection on the browser’s worker thread.
+
+All opens with two measured controls after its search field. Show Filter View and the group menu act on the Content panel. A normal click chooses a type. Command/Ctrl-click adds or removes a type. Back and Forward retain the selected result and tag combination. Tests cover real saved MIDI clips, projects, presets, devices and samples, result selection, navigation and loading a filtered MIDI clip. The full macOS interface suite passed 2,938 checks with one focus-dependent skip. Raw MIDI files, audio-only clip files, custom tagging, non-Content groups and saved filter labels are still outside this browser implementation. All currently indexes the active browser folder for project, clip and sample files.
