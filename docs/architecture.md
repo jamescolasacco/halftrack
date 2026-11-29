@@ -975,6 +975,12 @@ The main editor matches the full keyboard modifiers before committing time-range
 
 The Edit menu also exposes Fit to Time Range when the piano roll has both selected notes and a time range. The menu and keyboard share the existing note-scaling operation and undo transaction.
 
+## Poly Synth saw oscillator
+
+A Poly Synth instance prepares a shared 833-sample impulse table and holds its address through rendering. Each physical oscillator has a fixed-size impulse ring, a leaky accumulator and the same running period clock as the sine source. Saw model selects the new generator without changing waveform choice indices. Existing projects lacking the property load Classic, including their original default second shape. Fresh instruments use Analog on both oscillators. [Component and compatibility measurements](research/analog-saw.md)
+
+Serialized native device settings and presets are parsed as finite numbers. Discrete choices must be integral before conversion. Continuous bounds are evaluated at the float precision used by the device, so a decimal representation of the minimum resonance survives a save and reopen.
+
 ## Poly Synth first-amplifier contour
 
 Amp 1 offers exponential or linear attack, decay, timed sustain and release. Its attack, decay and release times are stored in seconds. The gain is dimensionless. A held note runs to the specified sustain level and then follows its sustain-time segment. Non-legato retriggers above 0.0001 amplitude first ramp to zero over one millisecond. The envelope exposes each frame before advancing, including the boundary sample between stages. Each sounding voice owns fixed-size state. The Standard setting uses the previous amplifier shape, and missing settings in saved projects, presets and A/B snapshots select Standard. The new contour uses the existing MIDI gate and voice allocation.

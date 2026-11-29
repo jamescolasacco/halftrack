@@ -2,6 +2,10 @@
 
 ## November 28, 2026 · Continuing reconstruction
 
+The coordinator owns native project, preset and comparison-state number validation following a failure to reopen a newly saved filter at its minimum resonance.
+
+The packaged Mac build at `57a102b` passed all 121 native acceptance suites in 1,457.71 seconds. The separate Mac build at `d81b656` exported the eight-second stereo steps through Session with 16 Utility configurations. Fifteen WAV audio payloads matched the original byte for byte, totaling 11,520,000 channel samples. At 200% width, 672,000 of 768,000 samples matched and the maximum difference was 2⁻²⁶. The remaining instrument automation timing error measured 246 frames on the rise and 137 on the fall at 48 kHz. [Stereo measurements](research/channel-utility-contract.md) · [Automation timing](research/analog-amplifier-motion.md)
+
 The coordinator owns the Arrangement range shortcut routing change, the piano-roll Fit to Time Range menu command, and their UI regressions. The installed macOS reference exposed separate Edit menu bindings for Consolidate and Fit to Time Range and a View binding for Expand Clip View.
 
 The coordinator owns the independent bass audition switch and its editor and render regressions, and maintains the real-time source checks for the reconstructed crossover, amplifier clock and timed sustain.
@@ -3093,6 +3097,14 @@ The sustain-time work on this branch spans the instrument engine, control editor
 Poly Synth exposes first-amplifier sustain time in seconds. Its exponential segment matched all 1,548 original level and countdown checkpoints, including duration edits on held notes. Shortening only the original sustain time changed the long A4 recording at constant filter settings. The instrument has separate regressions for these complete recordings, project and preset compatibility. Remaining differences include attack and decay timing, oscillator start phase and filter response. [Measurement details](research/analog-paired-sine.md)
 
 The dedicated Poly Synth 24 dB low-pass work spans the instrument engine, native controls and audio tests. The engine and integration owners have been notified.
+
+Poly Synth can now select Filter 1 under Low pass 24 and set cutoff from 30 to 22,000 Hz and Q from 0.1 to 120. New instruments select the source-verified four-pole model with a 22,000 Hz base cutoff and Q 0.1. Previously saved instruments retain their historical Low pass 24 response. The new model matched 39,096 original output samples on Apple Silicon and has portable numeric regression coverage. Four paired exports per application measured the change against filter bypass. At A4, all three filter settings agreed within 0.000000042 dB and 0.0000011°. The complete filtered note remained 0.000284 dB lower and 92.41973° behind the original. [Filter comparison](research/analog-paired-sine.md)
+
+## Poly Synth saw oscillator
+
+Engine owns the saw source, its model selector, its project migration checks and the test-build render command. The original sine fixture and all existing waveform ordinals remain available. The original ARM component generated the saw kernels and sample targets for comparison.
+
+All 131,072 source samples and the generated impulse table matched the native reference. Both oscillators passed a first-use MIDI render, and project reopen tests covered fresh and older saved sounds. In six normal Session exports the fundamental level difference stayed below 0.0017 dB; the highest measured harmonic differed by 0.791 dB on A5. The long note began 26 frames later and ended 158 frames earlier. [Saw measurements](research/analog-saw.md)
 
 Poly Synth can now select Filter 1 under Low pass 24 and set cutoff from 30 to 22,000 Hz and Q from 0.1 to 120. New instruments select the source-verified four-pole model with a 22,000 Hz base cutoff and Q 0.1. Previously saved instruments retain their historical Low pass 24 response. The new model matched 39,096 original output samples on Apple Silicon and has portable numeric regression coverage. Three complete original host recordings confirm the open and resonant responses away from a single operating point. [Filter comparison](research/analog-paired-sine.md)
 

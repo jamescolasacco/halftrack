@@ -270,6 +270,13 @@ void nativeEffectsRealtimeTests()
         if (kit) for (int pad = 0; pad < Session::drumPadCount; ++pad) instrument.setPadSample (pad, pad % 2 ? &shortSample : &longSample);
         const auto calls = allocationAudit::measure ([&]
         {
+            if (settings.kind == Session::EffectKind::polySynth)
+            {
+                instrument.configure (settings);
+                instrument.noteOn (1, 69, 1);
+                instrument.render (left.data(), right.data(), 64);
+                instrument.reset();
+            }
             for (int pass = 0; pass < 24; ++pass)
             {
                 for (size_t i = 0; i < fields.size(); ++i) settings.values[i] = pass % 2 ? fields[i].minimum : fields[i].maximum;

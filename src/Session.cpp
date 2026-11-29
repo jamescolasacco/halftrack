@@ -8997,6 +8997,11 @@ Result Session::readDevicePreset (const File& file, DevicePreset& preset)
             result.effect.values[instruments::poly::ampContour] = 0;
         if (result.effect.kind == EffectKind::polySynth && ! values->hasAttribute ("filter24Model"))
             result.effect.values[instruments::poly::filter24Model] = 0;
+        if (result.effect.kind == EffectKind::polySynth && ! values->hasAttribute ("sawModel"))
+        {
+            result.effect.values[instruments::poly::sawModel] = 0;
+            if (! values->hasAttribute ("osc2Shape")) result.effect.values[instruments::poly::osc2Shape] = 1;
+        }
         if (result.effect.kind == EffectKind::polySynth && ! values->hasAttribute ("ampSustainTimed"))
             result.effect.values[instruments::poly::ampSustainTimed] = 0;
         if (result.effect.kind == EffectKind::polySynth && ! values->hasAttribute ("ampPathMode"))
@@ -9008,8 +9013,8 @@ Result Session::readDevicePreset (const File& file, DevicePreset& preset)
             if (values->hasAttribute (fields[i].key))
             {
                 double v = 0;
-                if (! parseNumber (values->getStringAttribute (fields[i].key), v)) return fail();
-                result.effect.values[i] = (float) v;
+                if (! parseNumber (values->getStringAttribute (fields[i].key), v) || ! validEffectParameterValue (fields[i], v)) return fail();
+                result.effect.values[i] = static_cast<float> (v);
             }
         if (! validEffectSettings (result.effect)) return fail();
     }
@@ -12719,6 +12724,7 @@ Result Session::setTrackInstrument (const String& trackId, std::optional<EffectK
             state.setProperty ("ampPathMode", static_cast<int> (instruments::poly::AmpPathMode::on), nullptr);
             state.setProperty ("ampSustainTimed", 1, nullptr);
             state.setProperty ("filter24Model", 1, nullptr);
+            state.setProperty ("sawModel", 1, nullptr);
             state.setProperty ("ampContour", 1, nullptr);
         }
     }
@@ -18499,6 +18505,11 @@ static Session::EffectSettings otherCompareState (const NativeEffectPlugin& devi
         other.values[instruments::poly::ampContour] = 0;
     if (stored.isValid() && shown.kind == Session::EffectKind::polySynth && ! stored.hasProperty ("filter24Model"))
         other.values[instruments::poly::filter24Model] = 0;
+    if (stored.isValid() && shown.kind == Session::EffectKind::polySynth && ! stored.hasProperty ("sawModel"))
+    {
+        other.values[instruments::poly::sawModel] = 0;
+        if (! stored.hasProperty ("osc2Shape")) other.values[instruments::poly::osc2Shape] = 1;
+    }
     if (stored.isValid() && shown.kind == Session::EffectKind::polySynth && ! stored.hasProperty ("ampSustainTimed"))
         other.values[instruments::poly::ampSustainTimed] = 0;
     if (stored.isValid() && shown.kind == Session::EffectKind::polySynth && ! stored.hasProperty ("ampPathMode"))
@@ -18612,6 +18623,7 @@ juce::ValueTree newDeviceState (te::Edit& edit, Session::EffectKind kind)
         state.setProperty ("ampPathMode", static_cast<int> (instruments::poly::AmpPathMode::on), nullptr);
         state.setProperty ("ampSustainTimed", 1, nullptr);
         state.setProperty ("filter24Model", 1, nullptr);
+        state.setProperty ("sawModel", 1, nullptr);
         state.setProperty ("ampContour", 1, nullptr);
     }
     edit.createNewItemID().writeID (state, nullptr);

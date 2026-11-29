@@ -393,7 +393,7 @@ constexpr EffectParameter polySynthFields[] {
     { "osc1Shape", "Osc 1 shape", 0, 3, 0, 0, "", OSC_SHAPES }, { "osc1Octave", "Osc 1 octave", -3, 3, 0, 0, " oct", nullptr, true },
     { "osc1Semitone", "Osc 1 semitone", -12, 12, 0, 0, " st", nullptr, true }, { "osc1Detune", "Osc 1 detune", -50, 50, 0, 0, " ct" },
     { "osc1Level", "Osc 1 trim", 0, 1, 1, 0, "%" }, { "osc1Width", "Osc 1 pulse width", .05f, .95f, .5f, 0, "%" },
-    { "osc2Shape", "Osc 2 shape", 0, 3, 1, 0, "", OSC_SHAPES }, { "osc2Octave", "Osc 2 octave", -3, 3, 0, 0, " oct", nullptr, true },
+    { "osc2Shape", "Osc 2 shape", 0, 3, 0, 0, "", OSC_SHAPES }, { "osc2Octave", "Osc 2 octave", -3, 3, 0, 0, " oct", nullptr, true },
     { "osc2Semitone", "Osc 2 semitone", -12, 12, 0, 0, " st", nullptr, true }, { "osc2Detune", "Osc 2 detune", -50, 50, 7, 0, " ct" },
     { "osc2Level", "Osc 2 trim", 0, 1, 1, 0, "%" }, { "osc2Width", "Osc 2 pulse width", .05f, .95f, .5f, 0, "%" },
     { "noiseLevel", "Noise", 0, 1, 0, 0, "%" },
@@ -421,6 +421,7 @@ constexpr EffectParameter polySynthFields[] {
     { "filter24Model", "Low-pass 24 model", 0, 1, 1, 0, "", "Standard|Filter 1" },
     { "filter1CutoffHz", "Filter 1 cutoff", 30, 22000, 22000, 0, " Hz" },
     { "filter1Q", "Filter 1 Q", .1f, 120, .1f, 0, "" },
+    { "sawModel", "Saw model", 0, 1, 1, 0, "", "Classic|Analog" },
     { "ampContour", "Amp envelope", 0, 2, 1, 0, "", "Standard|Exponential|Linear" },
     { "amp1Attack", "Amp 1 attack", .005f, 15, .005f, 0, " s" },
     { "amp1Decay", "Amp 1 decay", .005f, 15, .6254525781f, 0, " s" },
@@ -656,6 +657,15 @@ Settings defaultEffectSettings (Kind kind) noexcept
     for (size_t i = 0; i < fields.size(); ++i) s.values[i] = fields[i].initial;
     return s;
 }
+bool validEffectParameterValue (const EffectParameter& field, double value) noexcept
+{
+    if (! std::isfinite (value) || std::abs (value) > std::numeric_limits<float>::max()) return false;
+    if ((field.choices || field.integer) && std::floor (value) != value) return false;
+    // Decimal project attributes can lie on either side of the exact binary
+    // endpoint. Compare at the precision the knob actually stores and renders.
+    const float physicalValue = static_cast<float> (value);
+    return physicalValue >= field.minimum && physicalValue <= field.maximum;
+}
 bool validEffectSettings (const Settings& s) noexcept
 {
     const auto fields = effectParameters (s.kind);
@@ -665,7 +675,7 @@ bool validEffectSettings (const Settings& s) noexcept
         const auto v = s.values[i];
         if (! std::isfinite (v)) return false;
         if (i >= fields.size()) { if (v != 0) return false; continue; }
-        if (v < fields[i].minimum || v > fields[i].maximum || ((fields[i].choices || fields[i].integer) && std::floor (v) != v)) return false;
+        if (! validEffectParameterValue (fields[i], v)) return false;
     }
     return true;
 }
@@ -1013,6 +1023,7 @@ NativeEffectPlugin::NativeEffectPlugin (tracktion::PluginCreationInfo info)
 {
     // Shared tables are built here on the message thread, never during graph preparation.
     if (kind == Kind::wavetableSynth) instruments::prepareWavetables();
+    if (kind == Kind::polySynth) (void) instruments::vco::sawImpulseTable();
     for (int slot = 0; slot < sampleSlotCount (kind); ++slot) loadSample (slot);
     for (const auto& field : effectParameters (kind)) controls.push_back (addParam (field.key, field.label, { 0.0f, 1.0f }));
     if (effectIsAnalysis (kind)) analysis = std::make_unique<std::array<std::array<std::atomic<float>, analysisCapacity>, 2>>();
@@ -1133,6 +1144,11 @@ Settings NativeEffectPlugin::readSettings() const
         s.values[instruments::poly::noiseColorHz] = noise::maximumColorHz;
     if (kind == Kind::polySynth && ! state.hasProperty ("ampContour")) s.values[instruments::poly::ampContour] = 0;
     if (kind == Kind::polySynth && ! state.hasProperty ("filter24Model")) s.values[instruments::poly::filter24Model] = 0;
+    if (kind == Kind::polySynth && ! state.hasProperty ("sawModel"))
+    {
+        s.values[instruments::poly::sawModel] = 0;
+        if (! state.hasProperty ("osc2Shape")) s.values[instruments::poly::osc2Shape] = 1;
+    }
     if (kind == Kind::polySynth && ! state.hasProperty ("ampSustainTimed")) s.values[instruments::poly::ampSustainTimed] = 0;
     if (kind == Kind::polySynth && ! state.hasProperty ("ampPathMode"))
     {
@@ -1166,7 +1182,7 @@ juce::Result NativeEffectPlugin::validateState (const juce::ValueTree& tree)
         for (const auto& f : effectParameters (static_cast<Kind> (static_cast<int> (type))))
         {
             double v = 0;
-            if (! parse (f.key, f.initial, v) || v < f.minimum || v > f.maximum || ((f.choices || f.integer) && std::floor (v) != v))
+            if (! parse (f.key, f.initial, v) || ! validEffectParameterValue (f, v))
                 return juce::Result::fail ("The project contains invalid native effect settings.");
         }
         // A/B comparison: B shown or not, and the state not shown within its controls' ranges.
@@ -1178,7 +1194,7 @@ juce::Result NativeEffectPlugin::validateState (const juce::ValueTree& tree)
                 if (! other.hasProperty (f.key)) continue;
                 const auto text = other[f.key].toString().trim().toStdString(); char* end = nullptr;
                 const auto v = std::strtod (text.c_str(), &end);
-                if (text.empty() || end != text.c_str() + text.size() || ! std::isfinite (v) || v < f.minimum || v > f.maximum || ((f.choices || f.integer) && std::floor (v) != v))
+                if (text.empty() || end != text.c_str() + text.size() || ! validEffectParameterValue (f, v))
                     return juce::Result::fail ("The project contains an invalid device comparison.");
             }
         // Control automation: a known control, at most 4096 ordered points of knob positions.
