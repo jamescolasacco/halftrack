@@ -1051,3 +1051,5 @@ The starter Set records its primary Session workspace and first MIDI track in an
 The primary Help View takes space from the editing area below the transport. Its sidebar visibility is an application preference loaded during normal launch. Its navigation history is local to the panel and leaves the session edit history untouched.
 
 The Session grid lays out each track and group using its saved mixer-strip width. The default is 93 points. A two-point gutter separates each body from the following column. Painting, slot hit testing, mixer placement and control-map targets use the same column edges. The Session Main strip is 103 points wide. [Factory Session columns](research/mixer-sections-contract.md#factory-session-columns)
+
+The Session grid partitions the column list into horizontally scrollable tracks and right-docked returns. Both mixer panes clip their child controls to their own bounds. Main stays fixed as the track list scrolls. Routing files and devices into the blank between the two panes uses the same geometry as the grid’s pointer targets. [Session columns](research/mixer-sections-contract.md#factory-session-columns)
