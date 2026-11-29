@@ -11452,7 +11452,7 @@ Result Session::addMidiClipToSlot (const String& trackId, int sceneIndex, double
     if (! std::isfinite (length) || length <= 0 || length > 1000000) return Result::fail ("Enter a positive clip length in beats.");
     impl->transaction ("Add session MIDI clip");
     const te::BeatRange beats { te::BeatPosition::fromBeats (0), te::BeatPosition::fromBeats (length) };
-    auto clip = te::insertMIDIClip (*slot, "MIDI clip", impl->edit->tempoSequence.toTime (beats));
+    auto clip = te::insertMIDIClip (*slot, {}, impl->edit->tempoSequence.toTime (beats));
     if (! clip) return Result::fail ("Could not create the MIDI clip.");
     clip->setSyncType (te::Clip::syncBarsBeats); clip->setLoopRangeBeats (beats);
     impl->applyLaunchDefaults (*clip);

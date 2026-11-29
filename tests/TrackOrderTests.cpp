@@ -388,6 +388,30 @@ int runTrackOrderTests (const juce::File& artifacts)
             check (names() == saved && ! s.snapshot().dirty, "the names reopen as they were, unchanged");
         }
         {
+            Session s (false);
+            ok (s.newBuiltInDefaultProject(), "open a factory Session for untitled clips");
+            const auto track = s.snapshot().tracks.front().id;
+            ok (s.addMidiClipToSlot (track, 0, 4), "create a clip in the first empty MIDI slot");
+            auto first = s.snapshot().tracks.front();
+            const auto id = first.slots.front().clip.id;
+            check (first.slots.front().hasClip && id.isNotEmpty() && first.slots.front().clip.name.isEmpty()
+                   && first.name == "1-MIDI", "a new untitled slot clip preserves the factory track name");
+            s.undo();
+            check (! s.snapshot().tracks.front().slots.front().hasClip, "undo removes the untitled clip");
+            s.redo();
+            first = s.snapshot().tracks.front();
+            check (first.slots.front().clip.id == id && first.slots.front().clip.name.isEmpty(), "redo restores the same untitled clip");
+            const auto file = root.getChildFile ("Untitled clip").getChildFile ("Untitled clip.halftrack");
+            ok (s.saveProject (file), "save the untitled clip");
+            ok (s.loadProject (file), "reopen the untitled clip");
+            first = s.snapshot().tracks.front();
+            check (first.name == "1-MIDI" && first.slots.front().clip.name.isEmpty()
+                   && first.slots.front().clip.id == id, "the clip reopens untitled on its original track");
+            ok (s.renameClip (id, "Arp"), "give the clip its first name");
+            first = s.snapshot().tracks.front();
+            check (first.name == "1-Arp" && first.slots.front().clip.name == "Arp", "an explicitly named first clip can still name its track");
+        }
+        {
             // The built-in default project, like the reference's built-in default Set.
             Session s (false);
             ok (s.newBuiltInDefaultProject(), "a new project from the built-in default set");

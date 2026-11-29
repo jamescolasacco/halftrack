@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## Opening an empty Session MIDI slot
+
+Integration owns the new-clip default in the engine, the Clip editor title and the track-name regression in coordination with the Session grid contributors. In an isolated macOS factory set, double-clicking the first slot created a stopped untitled clip on track 1-MIDI. The clip cell had no name and the editor heading read Clip. The same gesture in Halftrack previously named the clip “MIDI clip” and changed the track header to “1-MIDI clip.”
+
 ## All browser text position
 
 The interface contributor adjusted the All result-label paint and covered its row boundaries and vertical ink position. Raising the labels by one point brought the median top-edge difference to zero across thirteen shared factory device names and eight independently tested template names on macOS. Before and after captures retained the same row rectangles. The glyph shapes still differ. [Measured result labels](research/browser-places-contract.md#all-result-text-position)

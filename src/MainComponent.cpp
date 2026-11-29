@@ -9363,7 +9363,7 @@ private:
             const auto* clip = owner.shownClip();
             activator.setToggleState (clip != nullptr && clip->active, juce::dontSendNotification);
             activator.setEnabled (clip != nullptr && ! owner.session.isExporting());
-            const auto title = clip != nullptr ? clip->name : juce::String();
+            const auto title = clip != nullptr && clip->name.isNotEmpty() ? clip->name : juce::String ("Clip");
             if (title != getProperties()[infoTitleProperty].toString()) getProperties().set (infoTitleProperty, title);
             repaint();
         }
@@ -9376,7 +9376,7 @@ private:
             const auto colour = clip != nullptr ? clip->colour : muted;
             g.setColour (clip == nullptr || clip->active ? colour : colour.withMultipliedSaturation (0.25f).darker (0.2f)); g.fillRect (getLocalBounds());
             g.setColour (themes::colour (0xff141414)); g.setFont (font (11.0f, true));
-            const auto name = clip != nullptr ? clip->name : juce::String();
+            const auto name = getProperties()[infoTitleProperty].toString();
             if (! vertical()) { g.drawText (name, getLocalBounds().withTrimmedLeft (24).reduced (4, 0), juce::Justification::centredLeft, true); return; }
             g.saveState();
             g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi, 0.0f, 0.0f).translated (0.0f, (float) getHeight()));
