@@ -3033,6 +3033,19 @@ namespace
 {
 bool canSplitMidiAt (const te::MidiClip&, te::TimePosition);
 te::MidiClip* splitMidiClipAt (te::MidiClip&, te::TimePosition, juce::UndoManager*);
+// A stored clip end and a selection edge can differ by a few double-precision
+// roundings after separate start + length and beat/second conversions.
+bool precedesEditEdge (double a, double b)
+{
+    const double roundoff = 8.0 * std::numeric_limits<double>::epsilon() * std::max ({ 1.0, std::abs (a), std::abs (b) });
+    return b - a > roundoff;
+}
+bool crossesEditEdge (const te::Clip& clip, te::TimePosition at)
+{
+    const auto range = clip.getPosition();
+    return precedesEditEdge (range.getStart().inSeconds(), at.inSeconds())
+        && precedesEditEdge (at.inSeconds(), range.getEnd().inSeconds());
+}
 Result splittableAt (te::AudioTrack&, te::TimePosition);
 void splitTrackAt (te::AudioTrack&, te::TimePosition, juce::UndoManager*);
 }
@@ -6412,7 +6425,10 @@ struct Session::Impl
     static bool laneHasMaterial (const juce::ValueTree& lane, double startSeconds, double endSeconds)
     {
         for (auto clip : lane)
-            if (static_cast<double> (clip[te::IDs::start]) < endSeconds && static_cast<double> (clip[te::IDs::start]) + static_cast<double> (clip[te::IDs::length]) > startSeconds) return true;
+        {
+            const double start = clip[te::IDs::start];
+            if (precedesEditEdge (start, endSeconds) && precedesEditEdge (startSeconds, start + static_cast<double> (clip[te::IDs::length]))) return true;
+        }
         return false;
     }
     juce::ValueTree newTakeLane (te::AudioTrack& t)
@@ -10829,16 +10845,14 @@ Result Session::cycleTake (const String& trackId, double startSeconds, double en
     std::vector<String> candidates;
     for (auto lane : impl->takeLanes (*track, false))
     {
-        bool has = false;
-        for (auto clip : lane)
-            has = has || (static_cast<double> (clip[te::IDs::start]) < endSeconds && static_cast<double> (clip[te::IDs::start]) + static_cast<double> (clip[te::IDs::length]) > startSeconds);
-        if (has) candidates.push_back (lane[te::IDs::id].toString());
+        if (Impl::laneHasMaterial (lane, startSeconds, endSeconds)) candidates.push_back (lane[te::IDs::id].toString());
     }
     if (candidates.empty()) return Result::fail ("No take lane holds material in this range.");
     // The lane the main lane's material in the range came from, if any.
     String current;
     for (auto* c : track->getClips())
-        if (c->getPosition().getStart().inSeconds() < endSeconds && c->getPosition().getEnd().inSeconds() > startSeconds)
+        if (precedesEditEdge (c->getPosition().getStart().inSeconds(), endSeconds)
+            && precedesEditEdge (startSeconds, c->getPosition().getEnd().inSeconds()))
             current = c->state[compSourceProperty].toString();
     auto at = std::find (candidates.begin(), candidates.end(), current);
     size_t index = at == candidates.end() ? (next ? 0 : candidates.size() - 1)
@@ -15144,8 +15158,7 @@ Result splittableAt (te::AudioTrack& track, te::TimePosition at)
 {
     for (auto* clip : track.getClips())
     {
-        const auto p = clip->getPosition();
-        if (p.getStart() >= at || p.getEnd() <= at) continue;
+        if (! crossesEditEdge (*clip, at)) continue;
         if (track.isFrozen (te::Track::anyFreeze)) return Result::fail ("Unfreeze \"" + shownName (track) + "\" before editing its clips.");
         if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip); wave != nullptr && canSplitAt (*wave, at.inSeconds())) continue;
         if (auto* midi = dynamic_cast<te::MidiClip*> (clip); midi != nullptr && canSplitMidiAt (*midi, at)) continue;
@@ -15158,8 +15171,7 @@ void splitTrackAt (te::AudioTrack& track, te::TimePosition at, juce::UndoManager
     const auto clips = track.getClips();
     for (auto* clip : clips)
     {
-        const auto p = clip->getPosition();
-        if (p.getStart() >= at || p.getEnd() <= at) continue;
+        if (! crossesEditEdge (*clip, at)) continue;
         if (auto* midi = dynamic_cast<te::MidiClip*> (clip)) splitMidiClipAt (*midi, at, undo);
         else resetSplitEdges (*clip, track.splitClip (*clip, at), undo);
     }

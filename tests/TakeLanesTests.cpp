@@ -87,6 +87,12 @@ int runTakeLanesTests (const juce::File& artifacts)
         s.undo();
         check (inRange (sorted (track().clips), .3).file == second.file, "one undo restores the main lane");
         s.redo();
+        const auto beforeEdgeCycle = track().clips.size();
+        ok (s.cycleTake (trackId, std::nextafter (.25, 0.0), std::nextafter (.5, 1.0), true),
+            "cycle a mouse range whose endpoints straddle the existing comp by one floating-point step");
+        check (inRange (sorted (track().clips), .3).file == second.file && track().clips.size() == beforeEdgeCycle,
+               "an adjoining take cannot win a sub-sample boundary overlap or make a tiny clip");
+        s.undo();
         ok (s.cycleTake (trackId, .25, .5, true), "cycle to the next take");
         check (inRange (sorted (track().clips), .3).file == second.file, "the range now plays Take 2");
         ok (s.cycleTake (trackId, .25, .5, true), "and again");

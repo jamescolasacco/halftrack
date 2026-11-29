@@ -3298,3 +3298,5 @@ The two failed builds in run 46253164538 stopped at an unguarded macOS-only plat
 The Arrangement UI contributor owns the timeline body paint, native screenshot comparisons and regressions for grid bands, return lanes and the empty track drop area.
 
 The Arrangement paints selected and unselected 16-bar bands, one-point editing-grid lines, two-point lane dividers and the centered track drop hint. A fixed 806 × 678-point comparison of the generated factory timeline body improved from 23 to 1,796,268 exact pixels out of 2,185,872 after the preceding track-height change. The full Arrangement workspace measured 56.53% on this checkout. [Timeline grid measurements](research/edit-grid-contract.md#arrangement-timeline-body)
+
+Changing the Arrangement width exposed a take-cycling defect at rounded clip edges. The UI and engine regression tests now exercise the same selected comp and endpoints one floating-point step outside it. The shared split preflight and edit use the same boundary comparison.
