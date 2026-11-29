@@ -3274,3 +3274,5 @@ The integration contributor owns the measured Play and Session Record glyphs and
 The README and feature ledger now describe the current target for the entire desktop interface. The opening-window measurements cover the factory Session state at a fixed size and display scale.
 
 The integration contributor owns the All browser's Standard MIDI File filter, index and import tests, coordinating the read-only Session validation used before creating tracks or scenes for a file.
+
+The workflow contributor owns the Automation Arm preference, its Session accessor and recording regressions. The reference started armed and an independent process read the changed state. Halftrack now preserves that choice across opening and creating Sets, leaves the document clean on toggle, and continues to reopen legacy Sets. The final native UI run passed 3,007 checks with one existing focus-dependent shortcut skip. The preferences, capture, Session Record, punch, plug-in automation and launcher suites passed 1,178 checks. [Automation Arm evidence](research/automation-capture-contract.md#automation-arm-lifetime)

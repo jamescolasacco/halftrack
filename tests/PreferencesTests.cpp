@@ -36,7 +36,7 @@ int runPreferencesTests (const juce::File& artifacts)
         chosen.exclusiveArm = false; chosen.defaultWarpMode = Session::WarpMode::beats; chosen.autoWarpLongSamples = true;
         chosen.defaultLaunchMode = Session::LaunchMode::gate; chosen.defaultLaunchQuantisation = Session::ClipQuantisation::bar;
         chosen.startRecordingOnSceneLaunch = true; chosen.startPlaybackWithRecord = false; chosen.sessionAutomationArmedOnly = false;
-        chosen.takeoverMode = Session::TakeoverMode::pickUp;
+        chosen.takeoverMode = Session::TakeoverMode::pickUp; chosen.automationArm = false;
         check (! Session::Preferences {}.startRecordingOnSceneLaunch, "Start Recording on Scene Launch is off by default, as in the reference");
         check (Session::Preferences {}.startPlaybackWithRecord, "Start Playback with Record is on by default");
         {
@@ -47,6 +47,27 @@ int runPreferencesTests (const juce::File& artifacts)
         {
             Session s (false);
             check (s.preferences() == Session::Preferences {} && s.preferencesProblem().isEmpty() && ! file.existsAsFile(), "with no file the defaults apply");
+            check (s.snapshot().automationArm, "the default transport is ready to record automation");
+            const auto song = root.getChildFile ("Arm study.halftrack");
+            ok (s.saveProject (song), "save a generated project with Automation Arm on");
+            auto archive = juce::XmlDocument::parse (song);
+            auto* edit = archive != nullptr ? archive->getChildByName ("EDIT") : nullptr;
+            check (edit != nullptr && ! edit->hasAttribute ("halftrackAutomationArm"), "new projects omit the application arm setting");
+            ok (s.setAutomationArm (false), "disarm from the transport");
+            check (! s.snapshot().dirty && ! s.canUndo() && ! s.snapshot().automationArm, "disarming leaves the saved project clean and creates no undo step");
+            edit->setAttribute ("halftrackAutomationArm", 1);
+            const auto old = root.getChildFile ("Older arm setting.halftrack");
+            check (archive->writeTo (old), "write an earlier project with its own explicit on value");
+            ok (s.loadProject (old), "open the earlier arm setting");
+            check (! s.snapshot().automationArm && ! s.snapshot().dirty, "the old project opens without changing the current arm preference");
+            const auto roundTrip = root.getChildFile ("Older project resaved.halftrack");
+            ok (s.saveProject (roundTrip), "save a portable copy of the older project while disarmed");
+            const auto saved = juce::XmlDocument::parse (roundTrip);
+            const auto* retained = saved != nullptr ? saved->getChildByName ("EDIT") : nullptr;
+            check (retained != nullptr && retained->getIntAttribute ("halftrackAutomationArm") == 1,
+                   "an older reader can still recover the original project-local value");
+            ok (s.newProject(), "create a new project while disarmed");
+            check (! s.snapshot().automationArm && ! s.canUndo(), "creating a new project preserves the transport preference");
             ok (s.setPreferences (chosen), "change them");
             auto xml = juce::XmlDocument::parse (file);
             check (xml != nullptr && xml->getIntAttribute ("version") == Session::preferencesVersion, "they are saved with their version");
@@ -55,7 +76,7 @@ int runPreferencesTests (const juce::File& artifacts)
         }
         {
             Session s (false);
-            check (s.preferences() == chosen, "the next Session reads them");
+            check (s.preferences() == chosen && ! s.snapshot().automationArm, "the next Session reads them, including the disarmed transport");
             // New Session clips take the warp mode and launch settings.
             ok (s.importAudioToSlot (shortTone, 0, 0), "import to a Session slot");
             const auto slot = s.snapshot().tracks[0].slots[0].clip;

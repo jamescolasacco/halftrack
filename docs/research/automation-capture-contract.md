@@ -25,7 +25,7 @@ Previously an automated fader was locked until its points were cleared. The Read
 
 ## Capture
 
-`setAutomationArm(true)` turns on Automation Arm. It is a transport setting saved with the project, outside the undo history. While it is on and the transport records, moving one of those controls writes its lane at the playhead instead of overriding it. Recording may run for automation alone, without an armed track.
+`setAutomationArm(true)` turns on Automation Arm. The transport reads the application’s Automation Arm preference, which defaults on. Changing it is outside the document and undo history. While it is on and the transport records, moving one of those controls writes its lane at the playhead instead of overriding it. Recording may run for automation alone, without an armed track.
 
 A move starts a pass on that lane. The pass replaces the lane from its first written beat:
 
@@ -40,6 +40,12 @@ How a pass ends depends on how the control was moved:
 - **Loop wrap.** A wrap ends a pass at the loop end and starts another at the loop start.
 
 The playhead is the transport position on the message thread.
+
+## Automation Arm lifetime
+
+The arm64 preference-registration site at `0x1024547d4` identifies `ASongPrefData::mpAutomationArm`, whose constructor default is on. On a Mac running 12.2.1, an isolated generated set opened with the Automation Arm accessibility value 1. Switching it off produced 0. A separately launched process then opened a different pre-existing generated set and reported 0. In the first process, both opening the second set and reopening the first kept it off. After restoring the switch to 1, the second set reopened on and a fresh process opening the first also reported 1. A generated audio track was inserted before each of three saves to force real writes. They contained two, three and four normal tracks respectively, and no AutomationArm element. The original working window was preserved. The active button’s dominant sampled fill was `#ffad56` in the factory dark theme. In a second normal Halftrack window macOS exposed the same 19 × 19 point checkbox at (831, 67); two accessibility presses produced 1 → 0 → 1. Both active buttons used the same orange fill. The glyph and edge raster still differed (1,082/1,444 physical pixels matched).
+
+Halftrack reads this control from its application preference file and shares it across Set changes and the two editing windows. Old preference files that lack the field start on. A previously saved Halftrack Set may contain an explicit `halftrackAutomationArm` value. Its setting stays readable by older versions and loading the Set preserves the current application's choice. Newly created Sets omit the field. Disarming finishes any active automation capture passes. The separate choice of recording Session automation on armed tracks or all tracks keeps its own setting.
 
 ## Session clips (2026-10-26)
 
@@ -66,7 +72,7 @@ As the reference's manual describes (its automation chapter, read 2026-10-26), A
 
 ## User interface
 
-- **Control bar.** Automation Arm (an envelope icon, red when on) and Re-Enable Automation (a returning arrow, orange when anything is overridden) sit after Record.
+- **Control bar.** Automation Arm (an envelope icon, orange when on) and Re-Enable Automation (a returning arrow, orange when anything is overridden) sit after Record.
 - **Faders.** Mixer and master faders stay live with automation. Their thumb is red while following a lane and grey while overridden, and the tooltip says which.
 - **Device controls.** A native device's knobs and sliders show their lanes the same way: red while following, grey while overridden, with the same tooltips. The effects suite checks a Channel EQ control through following, overridden and cleared.
 - **Control menus.** A control's context menu offers Delete Automation while it has automation, and Re-Enable Automation for that lane alone while it is overridden, as the reference's control menus do. This covers the track header's volume and pan and a native device's controls; the header's sliders show no menu when neither applies.

@@ -143,7 +143,10 @@ int runAutomationCaptureTests (const juce::File& artifacts)
             check (! s.snapshot().masterVolumeAutomation.enabled && std::abs (level (s, file) - baseline + 4) < .1, "the master lane is overridden and the render follows the fader");
             ok (s.reEnableAutomation(), "Re-Enable Automation for the master");
             check (std::abs (level (s, file) - baseline + 9) < .1, "the master follows its lane again");
-            check (s.snapshot().automationArm == false && s.record().failed(), "without Automation Arm or an armed track there is nothing to record");
+            check (s.snapshot().automationArm, "Automation Arm starts on in the transport");
+            ok (s.setAutomationArm (false), "turn off the global arm to exercise the recording guard");
+            check (! s.snapshot().automationArm && s.record().failed(), "without Automation Arm or an armed track there is nothing to record");
+            ok (s.setAutomationArm (true), "restore the default arm preference before recording");
         }
 
         // Capture while recording, through the synthetic device.
@@ -155,8 +158,7 @@ int runAutomationCaptureTests (const juce::File& artifacts)
         ok (live.addReturnTrack ("Echo"), "add a return, with the send Off");
         const auto echo = live.snapshot().tracks.back().id;
         const int midDb = effectParameterIndex (Session::EffectKind::channelEq, "midDb");
-        ok (live.setAutomationArm (true), "turn on Automation Arm");
-        check (live.snapshot().automationArm, "the snapshot reports Automation Arm");
+        check (live.snapshot().automationArm, "the fresh transport records automation from its restored on preference");
         pumpSyntheticTestDevice (live, 8);
         ok (live.record(), "record automation with no armed track");
         pumpSyntheticTestDevice (live, 375); // About four beats.

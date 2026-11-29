@@ -1098,3 +1098,5 @@ The All browser uses a fixed Name header and a flat list of catalog rows. With n
 The primary and secondary transport controls use the same button painter. The Play and Session Record marks scale around the centre of their 19-point interactive areas.
 
 The All browser indexes Standard MIDI Files separately from saved Halftrack clips. A MIDI file uses the existing Arrangement or Session import path when activated or dragged. Collections retain its path, while imported clips hold their own MIDI events.
+
+Automation Arm is a transport control backed by an application preference that starts on. Recording, the Session clip capture engine and both editing windows observe the same current setting. Changing it leaves the edit and its undo history untouched. Existing project-local arm values are accepted on load. [Reference measurement and upgrade behavior](research/automation-capture-contract.md#automation-arm-lifetime)

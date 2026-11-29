@@ -769,7 +769,7 @@ public:
         bool followActionsEnabled = true, followActionsInUse = false;
         std::vector<LocatorInfo> locators;
         std::vector<GrooveInfo> grooves; // The groove pool, in pool order.
-        bool automationArm = false, punchIn = false, punchOut = false;
+        bool automationArm = true, punchIn = false, punchOut = false;
         juce::File previewing; // The file the browser preview is playing, if any.
         std::vector<MidiMapping> midiMappings; // Those whose targets exist.
         juce::String midiLearnTarget;
@@ -1592,6 +1592,7 @@ public:
         bool computerMidiKeyboard = false, highlightScale = false;
         TakeoverMode takeoverMode = TakeoverMode::none;
         bool showHelpView = true;
+        bool automationArm = true; // Application-wide. The transport control writes this preference.
         bool operator== (const Preferences&) const = default;
     };
     // The audio device's latency as it reports it, with Driver Error Compensation. Recordings are placed
