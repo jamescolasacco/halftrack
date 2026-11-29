@@ -3272,6 +3272,12 @@ private:
                 gain.setSliderStyle (juce::Slider::LinearVertical); gain.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 54, 16);
                 pan.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag); pan.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 42, 15);
                 pan.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
+                if (sections == &Session::Snapshot::arrangementMixerSections)
+                {
+                    gain.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+                    pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+                    gain.setPopupDisplayEnabled (true, true, nullptr); pan.setPopupDisplayEnabled (true, true, nullptr);
+                }
                 name.setVisible (false); // The column title bar names the track.
             }
             else
@@ -3580,6 +3586,28 @@ private:
                     const auto lit = bar.withTop (bar.getBottom() - juce::roundToInt (bar.getHeight() * fraction));
                     g.setColour (level >= 1.0f ? red : green); g.fillRect (lit);
                 }
+                if (sections == &Session::Snapshot::arrangementMixerSections)
+                {
+                    const auto layout = owner.arrangementStripLayout();
+                    g.setColour (ink); g.setFont (font (9.5f));
+                    if (layout.routes > 0)
+                    {
+                        if (! returnTrack)
+                        {
+                            g.drawText (midi ? "MIDI From" : "Audio From", 4, 1, getWidth() - 8, 12, juce::Justification::centredLeft);
+                            g.drawText ("Monitor", 4, 43, getWidth() - 8, 12, juce::Justification::centredLeft);
+                        }
+                        g.drawText (midiTo ? "MIDI To" : "Audio To", 4, 69, getWidth() - 8, 12, juce::Justification::centredLeft);
+                    }
+                    if (layout.sends > 0) g.drawText ("Sends", getWidth() / 2, layout.routes + 4, getWidth() / 2 - 4, 12, juce::Justification::centredRight);
+                    if (layout.mixer > 0)
+                    {
+                        const auto peak = juce::jmax (peakL, peakR);
+                        g.drawText (peak > 0.00001f ? juce::String (juce::Decibels::gainToDecibels (peak), 1) : "-inf",
+                                    3, layout.mixTop() + 6, 37, 15, juce::Justification::centred);
+                    }
+                    return;
+                }
                 if (returnTrack && sendMode.isVisible()) { g.setColour (muted); g.setFont (font (9.0f)); g.drawText ("SEND INPUT", 6, 27, getWidth() - 12, 16, juce::Justification::centred); }
                 g.setColour (muted); g.setFont (font (9.0f, true));
                 for (size_t i = 0; i < sends.size() && sends[i]->isVisible(); ++i)
@@ -3611,6 +3639,31 @@ private:
         }
         void resized() override
         {
+            if (columnLayout && sections == &Session::Snapshot::arrangementMixerSections)
+            {
+                const auto layout = owner.arrangementStripLayout();
+                const int w = getWidth(), centre = w / 2, top = layout.mixTop();
+                const int bottom = getHeight() - layout.crossfade - layout.delay;
+                input.setBounds (3, 13, w - 6, 15); inputDetail.setBounds (3, 29, w - 6, 15);
+                monitor.setBounds (3, 55, w - 6, 15); output.setBounds (3, 81, w - 6, 15);
+                sendMode.setBounds (3, 13, w - 6, 15);
+                for (size_t i = 0; i < sends.size(); ++i)
+                    sends[i]->setBounds (centre - 30 + (int) (i % 2) * 33, layout.routes + 4 + (int) i * 17, 27, 32);
+                pan.setBounds (centre - 29, top + 23, 27, 33);
+                leftLabel.setBounds (2, top + 12, 12, 15); rightLabel.setBounds (2, top + 29, 12, 15);
+                leftSplit.setBounds (getWidth() >= 93 ? 15 : 3, top + 12, centre - 2, 15);
+                rightSplit.setBounds (leftSplit.getX(), top + 29, centre - 2, 15);
+                gain.setBounds (centre + 4, top + 5, 29, juce::jmax (15, bottom - top - 9));
+                mute.setBounds (centre - 28, bottom - 64, 25, 25); solo.setBounds (centre - 28, bottom - 37, 25, 15);
+                arm.setBounds (centre - 28, bottom - 20, 25, 15);
+                delay.setBounds (3, bottom, w - 34, 15); delayUnit.setBounds (w - 29, bottom, 26, 15);
+                if (sideA && sideB)
+                {
+                    const int y = getHeight() - layout.crossfade + 5;
+                    sideA->setBounds (3, y, centre - 4, 15); sideB->setBounds (centre + 1, y, w - centre - 4, 15);
+                }
+                return;
+            }
             if (columnLayout)
             {
                 // Top to bottom, each as its section is shown: input and output routing (In/Out),
@@ -3774,7 +3827,12 @@ private:
         std::vector<std::unique_ptr<ValueSlider>> sends;
         std::unique_ptr<juce::TextButton> sideA, sideB;
         Session::MixerSections laidOut;
-        juce::Rectangle<int> meterBounds() const { return { 66, gain.getY() + 4, 10, juce::jmax (10, gain.getBottom() - 20 - gain.getY()) }; }
+        juce::Rectangle<int> meterBounds() const
+        {
+            if (columnLayout && sections == &Session::Snapshot::arrangementMixerSections)
+                return { getWidth() - 13, gain.getY() + 2, 10, juce::jmax (4, gain.getHeight() - 4) };
+            return { 66, gain.getY() + 4, 10, juce::jmax (10, gain.getBottom() - 20 - gain.getY()) };
+        }
         ChildMouseEvents childMouse { *this };
     public:
         // The Session mixer's Audio To row, which every strip leaves room for so their faders line up.
@@ -6194,6 +6252,10 @@ private:
             cueVolume.onValueChange = [this] { owner.report (owner.session.setCueVolume ((float) cueVolume.getValue())); };
             cueVolume.setPopupDisplayEnabled (true, true, nullptr);
             addAndMakeVisible (cueVolume);
+            if (! horizontal && sections == &Session::Snapshot::arrangementMixerSections)
+            {
+                gain.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0); gain.setPopupDisplayEnabled (true, true, nullptr);
+            }
             if (horizontal)
             {
                 for (auto* slider : { &gain, &cueVolume })
@@ -6256,6 +6318,16 @@ private:
                 gain.setBounds (173, firstLine, 48, 15); cueVolume.setBounds (223, firstLine, 48, 15);
                 return;
             }
+            if (sections == &Session::Snapshot::arrangementMixerSections)
+            {
+                const auto layout = owner.arrangementStripLayout();
+                const int top = layout.mixTop(), w = getWidth(), bottom = getHeight() - layout.crossfade - layout.delay;
+                cueOutput.setBounds (3, 66, w - 6, 15); output.setBounds (3, 97, w - 6, 15);
+                gain.setBounds (w - 36, top + 5, 29, juce::jmax (15, bottom - top - 9));
+                soloCue.setBounds (15, bottom - 54, 27, 15); cueVolume.setBounds (15, bottom - 37, 27, 32);
+                crossfader.setBounds (3, getHeight() - layout.crossfade + 5, w - 6, 15);
+                return;
+            }
             // In line with the tracks' monitor and Audio To rows, and their pan knobs, as the
             // mixer's sections are shown.
             const auto& shown = owner.state.*sections;
@@ -6273,7 +6345,7 @@ private:
             {
                 g.fillAll (themes::colour (0xff242424));
                 const int top = owner.mainExpanded ? 0 : 2;
-                g.setColour (themes::colour (0xffeeeeee)); g.fillRect (1, top, 93, getHeight() - 2);
+                g.setColour (owner.state.mainColour.isOpaque() ? owner.state.mainColour : themes::colour (0xffeeeeee)); g.fillRect (1, top, 93, getHeight() - 2);
                 g.setColour (themes::colour (0xff242424)); g.setFont (font (11.5f, true));
                 g.drawText ("Main", 20, top + 2, 72, 13, juce::Justification::centredLeft);
                 g.setColour (themes::colour (0xff444444)); g.fillRect (95, top, getWidth() - 95, getHeight() - 2);
@@ -6346,6 +6418,19 @@ private:
     }
     // A mixer's strips' height from its sections shown, all of them making the tallest. The strips
     // grow by a row of send knobs for every three returns.
+    struct ArrangementStripLayout
+    {
+        int routes, sends, mixer, delay, crossfade;
+        int mixTop() const { return routes + sends; }
+        int height() const { return mixTop() + mixer + delay + crossfade; }
+    };
+    ArrangementStripLayout arrangementStripLayout() const
+    {
+        const auto& shown = state.arrangementMixerSections;
+        const auto returns = (int) std::count_if (state.tracks.begin(), state.tracks.end(), [] (const auto& track) { return track.isReturn; });
+        return { shown.inOut ? 116 : 0, shown.sends && returns > 0 ? 23 + 34 * ((returns + 1) / 2) : 0,
+                 shown.mixer ? 121 + shown.extraVolumeHeight : 0, shown.trackDelay ? 19 : 0, shown.crossfader ? 25 : 0 };
+    }
     int mixerStripHeight (const Session::MixerSections& shown) const
     {
         int returns = 0; for (const auto& track : state.tracks) returns += track.isReturn;
@@ -7259,20 +7344,28 @@ private:
     class ArrangementMixer final : public juce::Component, private juce::ScrollBar::Listener
     {
     public:
-        static constexpr int titleHeight = 22, columnWidth = LauncherGrid::columnWidth, mainWidth = LauncherGrid::sceneWidth, scrollSize = 10;
+        static constexpr int titleHeight = 19, columnWidth = 74, mainWidth = 84, scrollSize = 6;
         explicit ArrangementMixer (Impl& o) : owner (o)
         {
             setName ("Arrangement mixer"); setWantsKeyboardFocus (true);
-            for (auto* child : std::initializer_list<juce::Component*> { &strips, &horizontal, &masterStrip }) addAndMakeVisible (child);
-            strips.setInterceptsMouseClicks (false, true);
+            for (auto* child : std::initializer_list<juce::Component*> { &strips, &returns, &horizontal, &masterStrip }) addAndMakeVisible (child);
+            strips.setInterceptsMouseClicks (false, true); returns.setInterceptsMouseClicks (false, true);
             horizontal.addListener (this);
         }
         ~ArrangementMixer() override { horizontal.removeListener (this); }
         bool shown() const { return owner.state.arrangementMixerSections.shown; }
         void sync()
         {
-            if (! shown()) { rows.clear(); groupStrips.clear(); columns.clear(); return; }
+            if (! shown()) { rows.clear(); groupStrips.clear(); columns.clear(); lefts.clear(); firstReturn = 0; return; }
             columns = owner.mixerColumns (owner.state.arrangementControls.returns);
+            lefts.clear(); lefts.push_back (0); firstReturn = (int) columns.size();
+            for (int c = 0; c < (int) columns.size(); ++c)
+            {
+                const auto& column = columns[(size_t) c];
+                const int saved = column.group >= 0 ? owner.state.groups[(size_t) column.group].sessionWidth : owner.state.tracks[(size_t) column.track].sessionWidth;
+                lefts.push_back (lefts.back() + (saved > 0 ? saved : columnWidth) + 2);
+                if (column.track >= 0 && owner.state.tracks[(size_t) column.track].isReturn) firstReturn = juce::jmin (firstReturn, c);
+            }
             owner.syncTrackRows (strips, rows, true, &Session::Snapshot::arrangementMixerSections);
             bool same = groupStrips.size() == owner.state.groups.size();
             for (size_t i = 0; same && i < groupStrips.size(); ++i) same = groupStrips[i]->getId() == owner.state.groups[i].id;
@@ -7290,54 +7383,82 @@ private:
             resized(); repaint();
         }
         // The titles, the strips as its sections need them, and the scroll bar.
-        int preferredHeight() const { return titleHeight + owner.mixerStripHeight (owner.state.arrangementMixerSections) + scrollSize; }
+        int preferredHeight() const { return titleHeight + owner.arrangementStripLayout().height() + scrollSize; }
         int columnCount() const { return (int) columns.size(); }
         int columnOf (int track) const { for (size_t c = 0; c < columns.size(); ++c) if (columns[c].track == track) return (int) c; return -1; }
         int groupColumnOf (int group) const { for (size_t c = 0; c < columns.size(); ++c) if (columns[c].group == group) return (int) c; return -1; }
-        int columnX (int column) const { return column * columnWidth - (int) offsetX; }
+        int widthOf (int column) const
+        { return juce::isPositiveAndBelow (column + 1, (int) lefts.size()) ? lefts[(size_t) column + 1] - lefts[(size_t) column] - 2 : columnWidth; }
+        int mainX() const { return juce::jmax (0, getWidth() - mainWidth); }
+        int pinnedStart() const
+        {
+            if (lefts.empty()) return 0;
+            const int returnWidth = lefts.back() - lefts[(size_t) firstReturn];
+            return mainX() >= returnWidth + (firstReturn > 0 ? columnWidth : 0) ? firstReturn : columnCount();
+        }
+        int scrollWidth() const
+        {
+            const int fixed = lefts.empty() ? 0 : lefts.back() - lefts[(size_t) pinnedStart()];
+            return juce::jmax (0, mainX() - fixed);
+        }
+        int columnX (int c) const
+        {
+            if (! juce::isPositiveAndBelow (c, columnCount())) return 0;
+            return c < pinnedStart() ? lefts[(size_t) c] - (int) offsetX : scrollWidth() + lefts[(size_t) c] - lefts[(size_t) pinnedStart()];
+        }
         int columnAt (int x) const
         {
-            const int c = (int) std::floor ((x + offsetX) / columnWidth);
-            return x >= 0 && x < stripsWidth() && c >= 0 && c < (int) columns.size() ? c : -1;
+            if (x < 0 || x >= mainX() || lefts.empty()) return -1;
+            const int position = x < scrollWidth() ? x + (int) offsetX : x - scrollWidth() + lefts[(size_t) pinnedStart()];
+            const auto where = std::upper_bound (lefts.begin(), lefts.end(), position);
+            const int c = (int) std::distance (lefts.begin(), where) - 1;
+            return juce::isPositiveAndBelow (c, columnCount()) && (c < pinnedStart()) == (x < scrollWidth())
+                && position < lefts[(size_t) c + 1] - 2 ? c : -1;
         }
-        // The Main strip follows the last strip, or keeps the right edge once the strips scroll.
-        int mainX() const { return juce::jlimit (0, stripsWidth(), (int) columns.size() * columnWidth - (int) offsetX); }
         bool onMain (int x) const { return x >= mainX() && x < mainX() + mainWidth; }
         int trackOfColumn (int column) const { return column >= 0 && column < (int) columns.size() ? columns[(size_t) column].track : -1; }
-        juce::Point<float> titlePoint (int column) const { return { (float) columnX (column) + columnWidth / 2.0f, titleHeight / 2.0f }; }
+        juce::Point<float> titlePoint (int column) const { return { (float) columnX (column) + widthOf (column) / 2.0f, titleHeight / 2.0f }; }
         juce::Point<float> groupFoldPoint (int group) const { return { (float) columnX (groupColumnOf (group)) + 8.0f, titleHeight / 2.0f }; }
         void resized() override
         {
             const int height = juce::jmax (0, getHeight() - titleHeight - scrollSize);
-            strips.setBounds (0, titleHeight, stripsWidth(), height);
+            const int viewportWidth = scrollWidth(), fixedFrom = pinnedStart();
+            const int contentWidth = lefts.empty() ? 0 : lefts[(size_t) fixedFrom];
+            const auto totalWidth = juce::jmax (1.0, (double) juce::jmax (contentWidth, viewportWidth));
+            offsetX = juce::jlimit (0.0, totalWidth - viewportWidth, offsetX);
+            strips.setBounds (0, titleHeight, viewportWidth, height);
+            returns.setBounds (viewportWidth, titleHeight, mainX() - viewportWidth, height);
             for (int i = 0; i < (int) rows.size(); ++i)
             {
                 const int c = columnOf (i);
-                rows[(size_t) i]->setVisible (c >= 0); rows[(size_t) i]->setBounds (columnX (juce::jmax (0, c)), 0, columnWidth, height);
+                auto& pane = c >= fixedFrom ? returns : strips;
+                auto& row = *rows[(size_t) i];
+                if (row.getParentComponent() != &pane) pane.addChildComponent (row);
+                row.setVisible (c >= 0);
+                if (c >= 0) row.setBounds (columnX (c) - pane.getX(), 0, widthOf (c), height);
             }
             for (int g = 0; g < (int) groupStrips.size(); ++g)
             {
                 const int c = groupColumnOf (g);
-                groupStrips[(size_t) g]->setVisible (c >= 0); groupStrips[(size_t) g]->setBounds (columnX (juce::jmax (0, c)), 0, columnWidth, height);
+                groupStrips[(size_t) g]->setVisible (c >= 0); groupStrips[(size_t) g]->setBounds (columnX (c), 0, widthOf (c), height);
             }
             masterStrip.setBounds (mainX(), titleHeight, mainWidth, height);
-            horizontal.setBounds (0, getHeight() - scrollSize, stripsWidth(), scrollSize);
-            const auto totalWidth = juce::jmax ((double) stripsWidth(), (double) columns.size() * columnWidth);
-            offsetX = juce::jlimit (0.0, juce::jmax (0.0, totalWidth - stripsWidth()), offsetX);
-            horizontal.setRangeLimits (0, totalWidth, juce::dontSendNotification); horizontal.setCurrentRange (offsetX, stripsWidth(), juce::dontSendNotification);
+            horizontal.setBounds (0, getHeight() - scrollSize, viewportWidth, scrollSize);
+            horizontal.setRangeLimits (0, totalWidth, juce::dontSendNotification); horizontal.setCurrentRange (offsetX, viewportWidth, juce::dontSendNotification);
             horizontal.setSingleStepSize (columnWidth);
         }
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (themes::colour (0xff1a1a1a));
+            g.fillAll (themes::colour (0xff353535));
             const auto dark = themes::colour (0xff141414);
             // Title bars: the track's colour and name, lighter while it is selected; a group's folds it.
-            g.saveState(); g.reduceClipRegion (0, 0, stripsWidth(), titleHeight);
+            g.saveState(); g.reduceClipRegion (0, 0, mainX(), titleHeight);
             for (int c = 0; c < (int) columns.size(); ++c)
             {
                 const int x = columnX (c);
-                if (x + columnWidth <= 0 || x >= stripsWidth()) continue;
-                const auto title = juce::Rectangle<int> (x, 0, columnWidth, titleHeight).reduced (1, 0).withTrimmedBottom (1);
+                const auto right = c < pinnedStart() ? scrollWidth() : mainX();
+                if (x + widthOf (c) <= 0 || x >= right) continue;
+                const auto title = juce::Rectangle<int> (x, 0, juce::jmin (widthOf (c), right - x), titleHeight - 2);
                 if (const int index = columns[(size_t) c].group; index >= 0)
                 {
                     const auto& group = owner.state.groups[(size_t) index];
@@ -7357,7 +7478,7 @@ private:
                 g.drawText (track.name, title.reduced (6, 0), juce::Justification::centredLeft, true);
             }
             g.restoreState();
-            const auto main = juce::Rectangle<int> (mainX(), 0, mainWidth, titleHeight).reduced (1, 0).withTrimmedBottom (1);
+            const auto main = juce::Rectangle<int> (mainX(), 0, mainWidth, titleHeight - 2);
             owner.paintMainTitle (g, main);
         }
         // A title selects its track, Shift adding it to the selection, or its group, whose triangle
@@ -7414,22 +7535,23 @@ private:
         // Scrolls the column into view.
         void reveal (int column)
         {
-            if (column < 0) return;
-            const double left = column * (double) columnWidth;
+            if (column < 0 || column >= pinnedStart()) return;
+            const double left = lefts[(size_t) column];
             if (left < offsetX) offsetX = left;
-            else if (left + columnWidth > offsetX + stripsWidth()) offsetX = left + columnWidth - stripsWidth();
+            else if (left + widthOf (column) > offsetX + scrollWidth()) offsetX = left + widthOf (column) - scrollWidth();
             resized(); repaint();
         }
     private:
         Impl& owner;
-        juce::Component strips;
+        juce::Component strips, returns;
         std::vector<std::unique_ptr<TrackRow>> rows;
         std::vector<std::unique_ptr<GroupHeader>> groupStrips;
         std::vector<MixerColumn> columns;
         MasterStrip masterStrip { owner, &Session::Snapshot::arrangementMixerSections, "Arrangement" };
         juce::ScrollBar horizontal { false };
         double offsetX = 0;
-        int stripsWidth() const { return juce::jmax (1, getWidth() - mainWidth); }
+        std::vector<int> lefts;
+        int firstReturn = 0;
         void scrollBarMoved (juce::ScrollBar*, double start) override { offsetX = start; resized(); repaint(); }
     };
 
@@ -29777,6 +29899,52 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                         && png.writeImageToStream (createComponentSnapshot (area), *stream))
                         std::cout << "UI SNAPSHOT " << file.getFullPathName() << std::endl;
                 }
+        }
+        {
+            const auto prior = state.arrangementMixerSections;
+            auto shown = prior; shown.shown = shown.inOut = shown.sends = shown.mixer = shown.crossfader = true;
+            shown.trackDelay = false; shown.extraVolumeHeight = 0;
+            session.setArrangementMixerSections (shown); refresh();
+            check (arrangementMixer.preferredHeight() == 344,
+                   "the audio, two returns and Main occupy the measured 344-pixel open mixer height");
+            for (const int width : { 667, 1097 })
+            {
+                arrangementMixer.setSize (width, 344);
+                check (arrangementMixer.columnX (0) == 0 && arrangementMixer.columnX (1) == width - 236
+                       && arrangementMixer.columnX (2) == width - 160 && arrangementMixer.mainX() == width - 84
+                       && arrangementMixer.columnAt (83) == -1 && arrangementMixer.columnAt (width - 230) == 1,
+                       "the normal strip stays left, the returns stay beside Main and the middle gap selects no track");
+                auto* child = arrangementMixer.getComponentAt (9, 80);
+                while (child && ! dynamic_cast<TrackRow*> (child)) child = child->getParentComponent();
+                auto* mainStrip = findNamed (arrangementMixer, "Arrangement master strip");
+                check (child && mainStrip && child->getWidth() == 74 && mainStrip->getWidth() == 84,
+                       "the real track and Main mixer strips have the native widths");
+                const auto bounds = [&] (juce::Component& strip, const char* control, juce::Rectangle<int> expected)
+                { const auto* c = findNamed (strip, control); return c && c->getBounds() == expected; };
+                check (bounds (*child, "Track audio input", { 3, 13, 68, 15 }) && bounds (*child, "Track monitoring", { 3, 55, 68, 15 })
+                       && bounds (*child, "Track output", { 3, 81, 68, 15 }) && bounds (*child, "Send A", { 7, 120, 27, 32 })
+                       && bounds (*child, "Send B", { 40, 137, 27, 32 }), "routing and send controls match the measured channel strip");
+                check (bounds (*child, "Track pan", { 8, 196, 27, 33 }) && bounds (*child, "Track activator", { 9, 230, 25, 25 })
+                       && bounds (*child, "Track solo", { 9, 257, 25, 15 }) && bounds (*child, "Record arm", { 9, 274, 25, 15 })
+                       && bounds (*child, "Track volume", { 41, 178, 29, 112 }), "pan, fader and track buttons keep their relative positions");
+                check (bounds (*mainStrip, "Arrangement master volume", { 48, 178, 29, 112 }) && bounds (*mainStrip, "Cue Out", { 3, 66, 78, 15 })
+                       && bounds (*mainStrip, "Main Out", { 3, 97, 78, 15 }) && bounds (*mainStrip, "Crossfader", { 3, 299, 78, 15 }),
+                       "the Main output, cue, fader and crossfader use the installed mixer's geometry");
+                if (const auto* path = std::getenv ("HALFTRACK_TEST_UI_SNAPSHOT_DIRECTORY"))
+                    if (const juce::File dir (juce::String::fromUTF8 (path)); dir.createDirectory().wasOk())
+                    {
+                        const auto file = dir.getChildFile ("arrangement-console-" + juce::String (width) + ".png");
+                        juce::PNGImageFormat png;
+                        if (auto stream = file.createOutputStream(); stream && stream->setPosition (0) && stream->truncate().wasOk()
+                            && png.writeImageToStream (arrangementMixer.createComponentSnapshot (arrangementMixer.getLocalBounds()), *stream))
+                            std::cout << "UI SNAPSHOT " << file.getFullPathName() << std::endl;
+                    }
+            }
+            arrangementMixer.setSize (200, 344);
+            arrangementMixer.reveal (2);
+            check (arrangementMixer.columnAt (arrangementMixer.columnX (2) + 35) == 2 && arrangementMixer.mainX() == 116,
+                   "on a narrow console the returns join the scrollable tracks and Main stays accessible");
+            session.setArrangementMixerSections (prior); refresh(); resized();
         }
         masterGain->setValue (-11, juce::sendNotificationSync); refresh();
         check (std::abs (state.masterGainDb + 11) < .01f, "the compact Main volume changes the real master gain");

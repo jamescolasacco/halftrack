@@ -99,3 +99,11 @@ The UI suite checks:
 - that dragging the Session mixer's top edge up makes its strips and faders taller without an undo step, and dragging it far down returns them to their usual height; and that the Arrangement mixer's edge does the same for its own;
 - that a column's edge widens it, moving the columns after it and widening its strip, without an undo step, narrows it no further than 60 pixels, and returns to the usual width;
 - that a strip at its usual size shows no decibel scale, and widened and made taller shows one.
+
+## Installed Mac Arrangement mixer
+
+At window widths 1,280 and 1,710, the open mixer in the generated one-audio, two-return set measured 667 and 1,097 pixels wide respectively. At both widths it was 344 pixels high. Channel titles were 74 by 17 pixels, separated horizontally and vertically by two pixels. Main occupied the last 84 pixels. The returns began 236 and 160 pixels from the right edge. The single audio channel began at the left. The extra space was entirely between the audio channel and Return A.
+
+Within the 325-pixel strip below the title and divider, input, input channel, monitoring and output destination began at y=13, 29, 55 and 81. The two sends were 27 by 32 pixels at (7,120) and (40,137). Pan started at (8,196), the activator at (9,230), solo at (9,257) and arm at (9,274). The 29 by 112 pixel fader began at (41,178) on the ordinary track and (48,178) on Main. Main cue and output destinations began at (3,66) and (3,97), with the crossfader at (3,299). These measurements used In/Out, Sends, Mixer and Crossfader visible.
+
+Halftrack docks the returns beside Main when its width permits, leaves the ordinary tracks scrollable and retains saved column widths. On a narrow mixer the returns join the scrollable columns. Larger track counts, group-strip sizing, peak hold and exact fader artwork still need paired verification. The current route menu combines destination and channel selection.
