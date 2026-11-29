@@ -1051,3 +1051,5 @@ The starter Set records its primary Session workspace and first MIDI track in an
 The primary Help View takes space from the editing area below the transport. Its sidebar visibility is an application preference loaded during normal launch. Its navigation history is local to the panel and leaves the session edit history untouched.
 
 The Session grid lays out each track and group using its saved mixer-strip width. The default is 93 points. A two-point gutter separates each body from the following column. Painting, slot hit testing, mixer placement and control-map targets use the same column edges. The Session Main strip is 103 points wide. [Factory Session columns](research/mixer-sections-contract.md#factory-session-columns)
+
+The transport reads `Session::audioSampleRateForDisplay()` on the message thread. The open driver supplies its negotiated rate. Without a device, both windows use the last negotiated rate in machine settings. Older setups supply the previously stored device rate when available. Each window chooses units from its own field width. [Transport measurements](research/control-bar-geometry.md#sample-rate-readout)

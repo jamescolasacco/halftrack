@@ -1014,7 +1014,7 @@ public:
         clickSettingsButton.setTooltip("Count-in, accent, recording-only click and click level");
         clickButton.onClick=[this] { auto settings=session.snapshot().metronome;settings.enabled=clickButton.getToggleState();report(session.setMetronome(settings));refresh(); };
         clickSettingsButton.onClick=[this] { showMetronomeMenu(); };
-        for (auto* b : { &tapButton, &keyMapButton, &midiMapButton, &audioButton })
+        for (auto* b : std::initializer_list<juce::TextButton*> { &tapButton, &keyMapButton, &midiMapButton, &audioButton })
         {
             b->setColour (juce::TextButton::buttonColourId, themes::colour (0xff363636));
             b->setColour (juce::TextButton::textColourOffId, themes::colour (0xffb5b5b5));
@@ -14430,7 +14430,8 @@ private:
         }
     };
     AudioOfflineNotice audioOfflineNotice;
-    juce::TextButton extButton { "EXT" }, tapButton { "Tap" }, audioButton { "Audio" }, addTrackButton { "+ Audio" },
+    SampleRateButton audioButton;
+    juce::TextButton extButton { "EXT" }, tapButton { "Tap" }, addTrackButton { "+ Audio" },
                      addMidiButton { "+ MIDI" }, newMidiClipButton { "+ MIDI Clip" }, pianoTab { "Clip" }, importButton { "Import Audio" },
                      filesButton { "Files" }, pluginsButton { "Plug-ins" }, folderButton { "Choose Folder..." }, upButton { "Up" }, previewButton { "Preview" },
                      zoomIn { "+" }, zoomOut { "-" }, fitButton { "Fit" }, browseBack { "<" }, browseForward { ">" };
@@ -18038,9 +18039,7 @@ private:
         meterLabel.setAutomated (meterLaneShown());
         auto* audioDevice = session.audioDeviceManager().getCurrentAudioDevice();
         audioOfflineNotice.setVisible (audioDevice == nullptr && status.isEmpty() && ! mapping());
-        const auto rate = audioDevice != nullptr ? audioDevice->getCurrentSampleRate() : session.audioDeviceManager().getAudioDeviceSetup().sampleRate;
-        const auto rateText = rate > 0 ? juce::String (rate / 1000.0, std::fmod (rate, 1000.0) == 0.0 ? 0 : 1) : juce::String();
-        audioButton.setButtonText (rateText.isEmpty() ? "Audio" : rateText + (audioButton.getWidth() < 40 ? "" : " kHz"));
+        audioButton.setSampleRate (session.audioSampleRateForDisplay());
         const auto beatPosition = beatsAt (juce::jmax (0.0, state.position));
         positionLabel.setEditable (false, state.countInBeatsRemaining <= 0, false);
         if (! positionLabel.isBeingEdited())
@@ -20774,6 +20773,7 @@ private:
             input.setVisible (separate); inputLabel.setVisible (separate);
             inputLabel.setText ("Audio Input Device", juce::dontSendNotification); outputLabel.setText (separate ? "Audio Output Device" : "Audio Device", juce::dontSendNotification);
             auto* device = devices.getCurrentAudioDevice();
+            for (auto* c : std::initializer_list<juce::Component*> { &rateHeading, &rateLabel, &rate }) c->setVisible (device != nullptr);
             rate.clear (juce::dontSendNotification); buffer.clear (juce::dontSendNotification);
             if (device != nullptr)
             {
@@ -20800,8 +20800,11 @@ private:
             auto row = area.removeFromTop (24); configLabel.setBounds (row.removeFromLeft (170));
             inputConfig.setBounds (row.removeFromLeft (92)); row.removeFromLeft (6); outputConfig.setBounds (row.removeFromLeft (92));
             area.removeFromTop (5);
-            preferenceHeading (area, rateHeading);
-            preferenceRow (area, rateLabel, rate, 110);
+            if (rate.isVisible())
+            {
+                preferenceHeading (area, rateHeading);
+                preferenceRow (area, rateLabel, rate, 110);
+            }
             preferenceHeading (area, latencyHeading);
             preferenceRow (area, bufferLabel, buffer, 130);
             preferenceRow (area, inputLatencyLabel, inputLatency, 110); preferenceRow (area, outputLatencyLabel, outputLatency, 110);
@@ -28279,6 +28282,18 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                 if (c == nullptr) throw std::runtime_error ("missing secondary control");
                 return secondSurface.getLocalArea (c, c->getLocalBounds());
             };
+            auto* secondRate = dynamic_cast<SampleRateButton*> (secondSurface.transport.counterpart (audioButton));
+            const auto displayedHz = session.audioSampleRateForDisplay();
+            const auto rateDigits = juce::String (displayedHz / 1000.0, std::fmod (displayedHz, 1000.0) == 0.0 ? 0 : 1);
+            check (secondRate != nullptr && secondRate->getWidth() == 30 && secondRate->getButtonText() == rateDigits
+                       && secondRate->getTitle() == rateDigits && audioButton.getButtonText() == rateDigits + " kHz",
+                   "compact second window shows digits while the wide primary rate retains its units");
+            const auto oldPreferencesTab = session.preferences().preferencesTab;
+            secondRate->onClick();
+            check (preferencesWindow != nullptr && preferencesWindow->content().currentTab() == "audio",
+                   "pressing the secondary sample rate opens Audio Settings");
+            preferencesWindow->closeButtonPressed();
+            session.setPreferencesTab (oldPreferencesTab);
             struct MeasuredControl { juce::Component* primary; int x, y, w, h; };
             for (const auto& item : std::initializer_list<MeasuredControl> {
                 { &tapButton, 8, 0, 28, 19 }, { &tempo, 36, 0, 44, 19 }, { &nudgeDown, 80, 0, 19, 19 }, { &nudgeUp, 99, 0, 19, 19 },
@@ -28303,6 +28318,8 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                                           WiderBar { 1440, 269, 452, 575, 655, 853, 1123, 1199, 1279 } })
             {
                 secondWindow->setContentComponentSize (observed.width, 675);
+                check (secondRate->getButtonText() == rateDigits + " kHz" && secondRate->getTitle() == secondRate->getButtonText(),
+                       "the secondary sample rate shows units at its own wider size");
                 check (at (globalScaleButton).getX() == observed.scale && at (followButton).getX() == observed.follow
                            && at (playButton).getX() == observed.play && at (overdubButton).getX() == observed.overdub
                            && at (punchInButton).getX() == observed.punch && at (drawButton).getX() == observed.draw
@@ -32985,11 +33002,17 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         // Audio Engine On, from the Options menu.
         menuItemSelected (13, 1);
         check (! session.isAudioEngineEnabled() && status.contains ("Audio engine off"), "Options > Audio Engine On turns the engine off");
+        check (session.audioDeviceManager().getCurrentAudioDevice() == nullptr && audioButton.getSampleRate() > 0.0
+                   && audioButton.getSampleRate() == session.audioSampleRateForDisplay() && ! audioButton.getButtonText().contains ("Audio"),
+               "the transport retains a numerical sample rate without reopening the audio device");
         status.clear(); refresh();
         check (audioOfflineNotice.isVisible() && getComponentAt (audioOfflineNotice.getBounds().getCentre()) == &audioOfflineNotice,
                "the offline status notice receives pointer input");
         audioOfflineNotice.onClick();
         check (preferencesWindow != nullptr && preferencesWindow->isVisible(), "the offline status notice opens audio settings");
+        auto* offlineRate = findNamed (preferencesWindow->content(), "Sample rate");
+        check (offlineRate != nullptr && ! offlineRate->isVisible() && session.audioDeviceManager().getCurrentAudioDevice() == nullptr,
+               "Audio Settings leaves its rate selector hidden while there is no device");
         if (preferencesWindow != nullptr) preferencesWindow->closeButtonPressed();
         menuItemSelected (13, 1);
         check (session.isAudioEngineEnabled() && session.audioDeviceManager().getCurrentAudioDevice() != nullptr, "and on again");
@@ -33890,6 +33913,28 @@ int MainComponent::runInteractionTests()
             juce::AudioBuffer<float> audio (1, 4800);
             for (int i = 0; i < audio.getNumSamples(); ++i) audio.setSample (0, i, 0.1f * std::sin ((float) i * 0.031f));
             if (! writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples())) throw std::runtime_error ("Could not finish UI audio-drop fixture");
+        }
+        {
+            Session offline (false);
+            if (offline.audioDeviceManager().getCurrentAudioDevice() != nullptr || offline.audioSampleRateForDisplay() != 44100.0)
+                throw std::runtime_error ("a fresh no-device setup must read 44.1 kHz");
+        }
+        {
+            Session generated (false, makeSyntheticTestDeviceType());
+            auto& devices = generated.audioDeviceManager();
+            auto setup = devices.getAudioDeviceSetup();
+            setup.sampleRate = 96000.0;
+            if (devices.setAudioDeviceSetup (setup, true).isNotEmpty() || generated.audioSampleRateForDisplay() != 96000.0
+                || generated.setAudioEngineEnabled (false).failed() || devices.getCurrentAudioDevice() != nullptr
+                || generated.audioSampleRateForDisplay() != 96000.0)
+                throw std::runtime_error ("the generated device must retain its negotiated 96 kHz after shutdown");
+        }
+        {
+            Session reopened (false);
+            if (reopened.audioSampleRateForDisplay() != 96000.0 || reopened.audioDeviceManager().getCurrentAudioDevice() != nullptr
+                || reopened.snapshot().dirty)
+                throw std::runtime_error ("reopening with no device must retain 96 kHz without editing the project");
+            std::cout << "PASS UI a fresh no-device setup shows 44.1 kHz, and a negotiated 96 kHz survives shutdown and a new session" << std::endl;
         }
         // A virtual MIDI port of the suite's own, where the system can make one, for MIDI To.
         struct Ignore final : juce::MidiInputCallback { void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override {} } ignore;

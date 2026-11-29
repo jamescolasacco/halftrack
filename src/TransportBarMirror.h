@@ -23,7 +23,10 @@ public:
         entries.back().sync = [&primary, &other]
         {
             other.setToggleState (primary.getToggleState(), juce::dontSendNotification);
-            if (other.getButtonText() != primary.getButtonText()) other.setButtonText (primary.getButtonText());
+            if constexpr (requires { other.setSampleRate (primary.getSampleRate()); })
+                other.setSampleRate (primary.getSampleRate());
+            else if (other.getButtonText() != primary.getButtonText())
+                other.setButtonText (primary.getButtonText());
         };
         return other;
     }

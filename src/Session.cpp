@@ -3158,6 +3158,12 @@ struct Session::Impl
         levelscale::volume(); levelscale::send();
         te::setVolumeFaderLaw ({ &levelscale::volumeGain, &levelscale::volumePosition });
         te::setSendFaderLaw ({ &levelscale::sendGain, &levelscale::sendPosition });
+        // Older installations already have a device setup. Reading its rate never opens a device.
+        auto& storage = engine.getPropertyStorage();
+        const auto previousSetup = storage.getXmlProperty (te::SettingID::audio_device_setup);
+        const double previousRate = previousSetup != nullptr ? previousSetup->getDoubleAttribute ("audioDeviceRate", 44100.0) : 44100.0;
+        const double remembered = storage.getPropertyItem (te::SettingID::audiosettings, "halftrackLastSampleRate", previousRate);
+        lastDeviceSampleRate = std::isfinite (remembered) && remembered > 0.0 ? remembered : 44100.0;
         // A Session with audio devices asks the system about input permission; one without needs none.
         if (devices)
         {
@@ -8288,10 +8294,20 @@ struct Session::Impl
         auto* type = engine.getDeviceManager().deviceManager.getCurrentDeviceTypeObject();
         return type != nullptr && (type->getDeviceNames (false).contains (chosenDevice) || type->getDeviceNames (true).contains (chosenDevice));
     }
+    double lastDeviceSampleRate = 44100.0;
+    void rememberSampleRate (juce::AudioIODevice* device)
+    {
+        if (device == nullptr) return;
+        const double rate = device->getCurrentSampleRate();
+        if (! std::isfinite (rate) || rate <= 0.0 || rate == lastDeviceSampleRate) return;
+        lastDeviceSampleRate = rate;
+        engine.getPropertyStorage().setPropertyItem (te::SettingID::audiosettings, "halftrackLastSampleRate", rate);
+    }
     void deviceChanged()
     {
         auto& devices = engine.getDeviceManager().deviceManager;
         auto* current = devices.getCurrentAudioDevice();
+        rememberSampleRate (current);
         const auto name = current != nullptr ? current->getName() : String();
         if (chosenDevice.isEmpty() || (! chosenMissing && chosenAvailable()))
         {
@@ -18506,6 +18522,7 @@ Result Session::setAudioEngineEnabled (bool on)
     {
         // Takes end where the transport stops and are kept, as Stop keeps them.
         endEditGesture(); stop();
+        impl->rememberSampleRate (devices.getCurrentAudioDevice());
         devices.closeAudioDevice();
         impl->engineOff = true;
         sendChangeMessage(); return Result::ok();
@@ -18514,6 +18531,15 @@ Result Session::setAudioEngineEnabled (bool on)
     if (devices.getCurrentAudioDevice() == nullptr) return Result::fail ("The audio device could not be reopened. Choose one in Audio Settings.");
     impl->engineOff = false;
     sendChangeMessage(); return Result::ok();
+}
+double Session::audioSampleRateForDisplay() const
+{
+    if (auto* device = impl->engine.getDeviceManager().deviceManager.getCurrentAudioDevice())
+    {
+        const double rate = device->getCurrentSampleRate();
+        if (std::isfinite (rate) && rate > 0) return rate;
+    }
+    return impl->lastDeviceSampleRate;
 }
 bool Session::isAudioEngineEnabled() const
 {
