@@ -2,6 +2,8 @@
 
 ## November 28, 2026 · Continuing reconstruction
 
+The coordinator owns the independent bass audition switch and its editor and render regressions.
+
 The coordinator owns the Channel Utility bass crossover and DC filter work, its offline and Session export tests, and the corresponding build and architecture notes.
 
 The coordinator owns the engine patch and audio-routing tests for resampling arm changes, after Linux CI recorded the destination track in its own output. The old build reproduced the extra click on the Mac after first playing the disarmed track. With the patch, three fresh Mac sessions suppressed the click on arm, restored it on disarm, and recorded the four source clicks at their original sample positions.

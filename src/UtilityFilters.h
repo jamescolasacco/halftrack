@@ -68,11 +68,11 @@ public:
 
     float highSide (float input) noexcept { return process (side, input, true); }
 
-    float audition (float midInput, float sideInput) noexcept
+    struct LowBands { float mid, side; };
+
+    LowBands audition (float midInput, float sideInput) noexcept
     {
-        const float lowMid = process (mid, midInput, false);
-        process (side, sideInput, false);
-        return lowMid;
+        return { process (mid, midInput, false), process (side, sideInput, false) };
     }
 
 private:

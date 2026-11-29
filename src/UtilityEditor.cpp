@@ -77,7 +77,7 @@ public:
         sliders[2].setTooltip ("100% preserves stereo width. 0% sums to mono.");
         sliders[3].setTooltip ("M isolates the center; S isolates the difference between channels.");
         toggles[3].setTooltip ("Reduce stereo difference below the selected bass frequency.");
-        toggles[4].setTooltip ("Hear only the mono bass while Bass mono is enabled.");
+        toggles[4].setTooltip ("Listen below the crossover frequency. Bass mono centers the low frequencies.");
         session.addChangeListener (this); setSize (640, 390); synchronise(); startTimerHz (15);
     }
     ~UtilityEditor() override
@@ -128,7 +128,7 @@ public:
         stereoMode.setEnabled (enabled && stereo);
         sliders[2].setVisible (! v.midSideMode); sliders[3].setVisible (v.midSideMode);
         sliders[2].setEnabled (enabled && stereo); sliders[3].setEnabled (enabled && stereo);
-        toggles[4].setEnabled (enabled && v.bassMono); sliders[4].setEnabled (enabled && v.bassMono);
+        toggles[4].setEnabled (enabled && stereo); sliders[4].setEnabled (enabled && stereo && (v.bassMono || v.bassAudition));
     }
 private:
     std::optional<Session::UtilitySettings> settings() const
@@ -187,12 +187,12 @@ int runUtilityEditorTests (const juce::File& directory)
     channel->setSelectedId (1, juce::sendNotificationSync); mode->setSelectedId (2, juce::sendNotificationSync);
     midSide->setValue (1, juce::sendNotificationSync);
     check (midSide->isVisible() && ! width->isVisible() && value().midSide == 1 && value().width == 2.5f, "mid/side mode has its own retained value");
-    check (! audition->isEnabled(), "bass audition starts disabled"); bass->setToggleState (true, juce::dontSendNotification); bass->onClick();
+    check (audition->isEnabled(), "stereo bass audition is available before summing to mono"); bass->setToggleState (true, juce::dontSendNotification); bass->onClick();
     check (audition->isEnabled() && value().bassMono, "bass switch enables frequency and audition");
     const char* names[] { "Invert L", "Invert R", "Mono", "Audition bass", "Mute", "DC filter" };
     for (auto* name : names) { auto* button = dynamic_cast<juce::ToggleButton*> (child (name)); check (button != nullptr, "toggle exists"); button->setToggleState (true, juce::dontSendNotification); button->onClick(); }
     const auto state = value(); check (state.invertLeft && state.invertRight && state.mono && state.bassAudition && state.mute && state.dcFilter, "every utility toggle writes its real setting");
-    bass->setToggleState (false, juce::dontSendNotification); bass->onClick(); check (! audition->isEnabled() && value().bassAudition, "disabled bass audition retains its value");
+    bass->setToggleState (false, juce::dontSendNotification); bass->onClick(); check (audition->isEnabled() && value().bassAudition, "bass audition remains active in stereo after disabling bass mono");
     const auto image = editor->createComponentSnapshot (editor->getLocalBounds());
     auto output = directory.getChildFile ("utility-editor-640x390.png").createOutputStream();
     check (output && juce::PNGImageFormat().writeImageToStream (image, *output), "save the production utility editor snapshot");
