@@ -125,6 +125,11 @@ void dropOnNewTrackTests (const juce::File& root)
     const auto midi = s.snapshot().tracks[2].id;
     ok (s.addMidiClipToSlot (midi, 1, 4), "prepare the selected MIDI clip");
     const auto midiClip = s.snapshot().tracks[2].slots[1].clip.id;
+    const juce::Colour sourceColour (0xff643848), clipColour (0xff27889a);
+    ok (s.setTrackColours ({ midi }, sourceColour), "give the MIDI track its own color");
+    ok (s.setClipColours ({ midiClip }, clipColour), "give the dragged clip a different color");
+    ok (s.setClipColours ({ s.snapshot().tracks[0].slots[1].clip.id }, clipColour), "give the selected audio clip on the anchor row that color");
+    ok (s.setTrackGain (2, -7.25f), "give the custom-named source a non-unity mixer gain");
     ok (s.addMidiNote (midiClip, 67, .5, 1, .75), "prepare its note");
     ok (s.addNativeEffect (0, Session::EffectKind::audioEffectRack), "prepare the source rack");
     const auto rack = s.snapshot().tracks[0].plugins[0].id;
@@ -158,6 +163,11 @@ void dropOnNewTrackTests (const juce::File& root)
                && after.tracks[3].slots[3].hasClip && ! after.tracks[3].isMidi && after.tracks[4].isMidi && after.tracks[4].hasInstrument
                && after.tracks[4].id == anchorId && after.tracks[5].id == before.tracks[3].id,
                "new tracks keep source order, relative scenes and their instruments before the return");
+        check (after.tracks[4].userName == before.tracks[2].userName && after.tracks[4].gainDb == before.tracks[2].gainDb
+               && after.tracks[4].colour == clipColour && after.tracks[2].colour == sourceColour
+               && after.tracks[3].colour == clipColour && after.tracks[3].slots[2].clip.colour == before.tracks[0].slots[0].clip.colour
+               && after.nextTrackColour == before.nextTrackColour,
+               "the new track takes the dragged color, keeps the source name and gain and leaves the automatic palette untouched");
         const auto& audio = after.tracks[3].slots[2].clip;
         const auto& notes = after.tracks[4].slots[3].clip;
         check (after.tracks[0].slots[0].hasClip == copy && after.tracks[2].slots[1].hasClip == copy
