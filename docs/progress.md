@@ -3285,4 +3285,18 @@ The Arrangement viewport now uses the full available width when its tracks fit. 
 
 The workflow contributor owns the Automation Arm preference, its Session accessor and recording regressions. The reference started armed and an independent process read the changed state. Halftrack now preserves that choice across opening and creating Sets, leaves the document clean on toggle, and continues to reopen legacy Sets. The final native UI run passed 3,007 checks with one existing focus-dependent shortcut skip. The preferences, capture, Session Record, punch, plug-in automation and launcher suites passed 1,178 checks. [Automation Arm evidence](research/automation-capture-contract.md#automation-arm-lifetime)
 
+Opening the generated original Arrangement showed the inactive loop brace from bar 3 to bar 7. The built-in Halftrack template now sets that range in beats.
+
+The Device View contributor owns the empty MIDI chain input meter, its small track-mixer observation in `Session`, the generated MIDI tests, and the Device View drawing and interaction tests. The isolated audio-track capture provides a separate comparison for the adjacent stereo meter.
+
+The empty MIDI Device View shows actual controller and clip velocities on its measured 21-dot input meter. All 128 note velocities reproduce the original converter’s dot count. The generated monitoring suite passed 200 checks and the configured Mac interface suite passed 3,015 checks with one keyboard-focus skip. The callback source audit covered 334 bodies. The separate peak-hold dot, controller flashes, stereo audio display, and the meter on populated chains remain open. [Meter comparison](research/frontend-parity.md#device-chain-input-meter)
+
+The portability contributor owns the test-only Session clip drag event setup after Linux and Windows compilation failures in the native build matrix.
+
+The two failed builds in run 46253164538 stopped at an unguarded macOS-only platform macro in the Session clip-drag test. The test now picks its modifier when each target compiles. A Clang probe using the actual fixture expression and JUCE class reproduced the error for both x86-64 Windows and Linux targets, then verified Ctrl-copy on both and Option-copy on ARM64 macOS. The full macOS interface translation unit passed syntax checking. The hosted Windows and Linux build and test results for this fix are pending. [Original CI run](https://github.com/jamescolasacco/halftrack/actions/runs/46253164538)
+
+The Arrangement UI contributor owns the timeline body paint, native screenshot comparisons and regressions for grid bands, return lanes and the empty track drop area.
+
+The Arrangement paints selected and unselected 16-bar bands, one-point editing-grid lines, two-point lane dividers and the centered track drop hint. A fixed 806 × 678-point comparison of the generated factory timeline body improved from 23 to 1,796,268 exact pixels out of 2,185,872 after the preceding track-height change. The full Arrangement workspace measured 56.53% on this checkout. [Timeline grid measurements](research/edit-grid-contract.md#arrangement-timeline-body)
+
 The Arrangement ruler contributor owns the Overview height and the bar, loop, locator and scrub layouts. The measured default first track begins at y159. The bottom time readout and scrollbar keep their existing hit areas while their reference layout remains open. [Native ruler bands](research/timeline-navigation-contract.md#native-arrangement-ruler-bands)

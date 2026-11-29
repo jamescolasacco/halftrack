@@ -474,6 +474,8 @@ Tracks carry an undoable `halftrackCrossfade` side (0 none, 1 A, 2 B) and the ed
 
 ## Arrangement time selection
 
+The Arrangement canvas paints its grid from the same tempo map, meter markers, viewport and editing grid used for hit testing. The painter accepts a local rectangle. Its bands continue through the track drop area, returns and Main. Selected track rectangles use the brighter palette while clip, envelope and time-selection overlays retain their editing regions. [Timeline grid measurements](research/edit-grid-contract.md#arrangement-timeline-body)
+
 `Impl::timeSelection` holds the selected range and track IDs; the canvas sets it from drags over empty lane space and draws it over the selected lanes. `splitRange`, `deleteRange` and `duplicateRange` validate every edge with `splittableAt`, then cut tracks with `splitTrackAt`, which uses the engine's split for audio and `splitMidiClipAt` for MIDI so both halves keep zero offset. See the [selection contract](research/arrangement-selection-contract.md).
 
 ## Time signature
@@ -1106,5 +1108,11 @@ The built-in default project initializes normal Arrangement track heights and re
 The Arrangement reserves a vertical scrollbar gutter only while the tracks overflow the viewport; the timeline, track mixer and horizontal scrollbar share the resulting width.
 
 Automation Arm is a transport control backed by an application preference that starts on. Recording, the Session clip capture engine and both editing windows observe the same current setting. Changing it leaves the edit and its undo history untouched. Existing project-local arm values are accepted on load. [Reference measurement and upgrade behavior](research/automation-capture-contract.md#automation-arm-lifetime)
+
+The factory project builds its initial four-bar loop from beats 8 through 24 using the project tempo map. Empty engine sessions retain their own initial loop range.
+
+On a device-free MIDI track, `Session::readTrackMixerMidiVelocity` reads the real messages arriving at the mixer. The audio callback retains one velocity per pitch and publishes the strongest held key and recent attack through lock-free atomics. Device View reads once per UI tick. On track or project selection it discards stale attacks while retaining the current held value. MIDI metering uses runtime state and adds no project data or undo steps. [Measured MIDI meter](research/frontend-parity.md#device-chain-input-meter)
+
+The native Session clip-drag acceptance test sends Option for copy on macOS and Ctrl on Windows and Linux. The three-platform CI matrix compiles this same test with each target’s JUCE platform definitions.
 
 The Arrangement ruler allocates 17 points to bar numbers, 11 to the loop brace and 13 to scrub and locators. These boundaries drive painting, hit testing and the Arrangement track origin. Time-signature markers add their own 16-point lane. [Native ruler bands](research/timeline-navigation-contract.md#native-arrangement-ruler-bands)

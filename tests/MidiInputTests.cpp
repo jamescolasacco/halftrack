@@ -146,6 +146,42 @@ struct GeneratedInput
     }
 };
 
+void emptyChainMidiMeter()
+{
+    GeneratedInput f;
+    const auto track = f.session.snapshot().tracks[2].id;
+    ok (f.session.removeTrackInstrument (track), "empty the destination device chain");
+    ok (f.session.setTrackMonitor (2, Session::MonitorMode::on), "monitor the generated MIDI source on the empty track");
+    pumpSyntheticTestDevice (f.session, 8);
+    auto read = [&] { return f.session.readTrackMixerMidiVelocity (track); };
+    auto send = [&] (juce::MidiMessage message) { f.controller.sendNow (message); pumpSyntheticTestDevice (f.session, 4); };
+    check (read() == 0, "an empty chain at rest has no input velocity");
+    send (juce::MidiMessage::noteOn (1, 64, juce::uint8 (97)));
+    send (juce::MidiMessage::noteOn (1, 72, juce::uint8 (40)));
+    check (read() == 97 && read() == 97, "the meter holds the strongest key even after a quieter higher note");
+    send (juce::MidiMessage::noteOff (1, 64));
+    check (read() == 40, "releasing the stronger key exposes the quieter held velocity");
+    send (juce::MidiMessage::noteOff (1, 72));
+    check (read() == 0, "releasing the final key clears the chain-input level");
+    send (juce::MidiMessage::noteOn (1, 48, juce::uint8 (111)));
+    send (juce::MidiMessage::noteOff (1, 48));
+    check (read() == 111 && read() == 0, "a short attack between polls is visible once");
+    send (juce::MidiMessage::noteOn (1, 48, juce::uint8 (89)));
+    send (juce::MidiMessage::allNotesOff (1));
+    check (read() == 0, "All Notes Off clears held and pending input levels");
+    ok (f.session.setTrackMonitor (2, Session::MonitorMode::off), "switch the empty MIDI track to clip playback");
+    ok (f.session.addMidiClip (track, 0, 4), "create a note fixture for the empty chain");
+    const auto clip = f.session.snapshot().tracks[2].clips.front().id;
+    ok (f.session.addMidiNote (clip, 55, .25, .5, 80.0f / 127.0f), "write an 80-velocity Arrangement note");
+    f.session.seek (0); ok (f.session.play(), "play the generated note into the empty device chain");
+    pumpSyntheticTestDevice (f.session, 36);
+    check (read() == 80, "Arrangement playback drives the same input meter without a physical device or instrument");
+    pumpSyntheticTestDevice (f.session, 100);
+    check (read() == 0 && f.session.readTrackMixerMidiVelocity ("missing track") == 0,
+           "the clip release and a missing meter destination both read as silent");
+    f.session.stop();
+}
+
 // Exercise graph handoff without timers: an old consumer may retire before the
 // replacement receives its first process call, while controller input continues.
 void replacementConsumerLifetime()
@@ -918,7 +954,7 @@ void withGeneratedMidiController (Session& session, const std::function<void(con
 }
 int runMidiMonitoringTests()
 {
-    try { interruptedMidiStateOrdering(); audioDerivedMidiReceiptClockGuards(); interruptedMidiReleases(); replacementConsumerLifetime(); immediateMonitoringTransitions(); selectionAndMonitoring(); return 0; }
+    try { emptyChainMidiMeter(); interruptedMidiStateOrdering(); audioDerivedMidiReceiptClockGuards(); interruptedMidiReleases(); replacementConsumerLifetime(); immediateMonitoringTransitions(); selectionAndMonitoring(); return 0; }
     catch(const std::exception& e){std::cerr<<"FAIL MIDI monitoring: "<<e.what()<<std::endl;return 1;}
 }
 // Session recording into clip slots: generated events land in the slot take relative to
