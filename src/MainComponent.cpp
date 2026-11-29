@@ -3329,7 +3329,7 @@ private:
                 pan.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
                 if (sections == &Session::Snapshot::arrangementMixerSections)
                 {
-                    gain.inArrangement = true;
+                    gain.inArrangement = true; pan.face = ArrangementKnob::Face::pan;
                     gain.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
                     pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
                     gain.setPopupDisplayEnabled (true, true, nullptr); pan.setPopupDisplayEnabled (true, true, nullptr);
@@ -3597,8 +3597,10 @@ private:
                 sendReturnIds = ids; sends.clear();
                 for (int i = 0; i < ids.size(); ++i)
                 {
-                    auto knob = std::make_unique<ValueSlider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox);
-                    knob->setName ("Send " + juce::String::charToString ((juce::juce_wchar) ('A' + i)));
+                    auto knob = std::make_unique<ArrangementKnob> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox);
+                    knob->sendLetter = juce::String::charToString ((juce::juce_wchar) ('A' + i));
+                    if (sections == &Session::Snapshot::arrangementMixerSections) knob->face = ArrangementKnob::Face::send;
+                    knob->setName ("Send " + knob->sendLetter);
                     knob->setNormalisableRange (Session::levelRange (true));
                     knob->setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
                     knob->textFromValueFunction = [] (double v) { return v <= -99.95 ? juce::String ("-inf dB") : juce::String (v, 1) + " dB"; };
@@ -3855,7 +3857,8 @@ private:
         LinkIndicator link;
         juce::TextButton mute { "M" }, solo { "S" }, arm { "R" };
         ArrangementFader gain;
-        ValueSlider pan, delay, leftSplit, rightSplit;
+        ArrangementKnob pan;
+        ValueSlider delay, leftSplit, rightSplit;
         juce::TextButton delayUnit { "ms" };
         bool delayInSamples = false;
         double delayRangeRate = 0;
@@ -6313,7 +6316,7 @@ private:
             addAndMakeVisible (cueVolume);
             if (! horizontal && sections == &Session::Snapshot::arrangementMixerSections)
             {
-                gain.inArrangement = true;
+                gain.inArrangement = true; cueVolume.face = ArrangementKnob::Face::cue;
                 gain.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0); gain.setPopupDisplayEnabled (true, true, nullptr);
             }
             if (horizontal)
@@ -6513,7 +6516,7 @@ private:
         ValueSlider crossfader;
         juce::ComboBox output, cueOutput; juce::StringArray outputNames, cueOutputNames;
         juce::TextButton soloCue { "Solo" };
-        ValueSlider cueVolume;
+        ArrangementKnob cueVolume;
         Session::MixerSections laidOut;
         float peakL = 0, peakR = 0;
         ChildMouseEvents childMouse { *this }; // A click anywhere on the strip shows the Main's chain.
@@ -30300,7 +30303,11 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         juce::StringArray returns;
         for (const auto& t : state.tracks) if (t.isReturn) returns.add (t.id);
         check (track != state.tracks.end() && state.tracks.size() == 3 && returns.size() == 2, "the generated fixture exposes its audio and both returns");
-        setTrackHeights ({ track->id }, 37); foldTracks (returns, true); refresh();
+        const auto normalId = track->id;
+        check (session.setTrackGain (audio, -65).wasOk() && session.setTrackColours ({ normalId }, Session::paletteColour (41)).wasOk()
+               && session.setTrackColours (returns, Session::paletteColour (27)).wasOk() && session.setMainColour (Session::paletteColour (13)).wasOk(),
+               "the generated mixer uses the same saved gain and palette choices as its reference");
+        setTrackHeights ({ normalId }, 37); foldTracks (returns, true); refresh();
         auto* main = findNamed (canvas, "Timeline master strip");
         auto* masterGain = dynamic_cast<juce::Slider*> (findNamed (canvas, "Timeline master volume"));
         auto* fold = dynamic_cast<juce::Button*> (findNamed (canvas, "Fold Main track"));
@@ -30403,6 +30410,60 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                     check (std::abs (session.snapshot().tracks[(size_t) audio].gainDb) < .02f, "double-click resets the native-shaped fader to unity");
                 }
                 fader->setValue (levelBefore, juce::sendNotificationSync); fader->updateMeter (0, 0, false);
+                if (width == 1097)
+                {
+                    auto* pan = dynamic_cast<ArrangementKnob*> (findNamed (*child, "Track pan"));
+                    auto* send = dynamic_cast<ArrangementKnob*> (findNamed (*child, "Send A"));
+                    auto* cue = dynamic_cast<ArrangementKnob*> (findNamed (*mainStrip, "Cue volume"));
+                    check (pan && send && cue, "pan, send and cue use the actual editable rotary controls");
+                    const auto needleAngle = [] (ArrangementKnob& knob, double centreY)
+                    {
+                        const auto image = knob.createComponentSnapshot (knob.getLocalBounds(), true, 2.0f);
+                        double dx = 0, dy = 0;
+                        for (int y = 0; y < image.getHeight(); ++y)
+                            for (int x = 0; x < image.getWidth(); ++x)
+                            {
+                                const auto px = (x + .5) / 2 - 13.5, py = (y + .5) / 2 - centreY;
+                                const auto radius = std::hypot (px, py); const auto colour = image.getPixelAt (x, y);
+                                if (radius >= 5 && radius <= 9 && colour.getAlpha() >= 200
+                                    && juce::jmax (colour.getRed(), colour.getGreen(), colour.getBlue()) < 29)
+                                { dx += px; dy += py; }
+                            }
+                        return juce::radiansToDegrees (std::atan2 (dx, -dy));
+                    };
+                    const auto panBefore = pan->getValue(), sendBefore = send->getValue(), cueBefore = cue->getValue();
+                    bool panMatches = true, sendMatches = true;
+                    const std::array<std::pair<double, double>, 9> panPositions {{
+                        { -1, -150.0 }, { -.75, -111.8 }, { -.5, -73.7 }, { -.25, -37.9 }, { 0, 0 },
+                        { .25, 37.9 }, { .5, 76.2 }, { .75, 112.1 }, { 1, 150.0 }
+                    }};
+                    for (const auto& [setting, angle] : panPositions)
+                    {
+                        pan->setValue (setting, juce::dontSendNotification);
+                        panMatches = panMatches && std::abs (needleAngle (*pan, 20.5) - angle) <= 2.5;
+                    }
+                    const std::array<std::pair<double, double>, 6> sendPositions {{
+                        { -50, -111.8 }, { -36, -78.6 }, { -24, -31.0 }, { -12, 59.2 }, { -6, 105.1 }, { 0, 150.0 }
+                    }};
+                    for (const auto& [setting, angle] : sendPositions)
+                    {
+                        send->setValue (setting, juce::dontSendNotification);
+                        sendMatches = sendMatches && std::abs (needleAngle (*send, 14.5) - angle) <= 2.5;
+                    }
+                    check (panMatches && sendMatches, "nine pan and six send pointer angles agree with the measured rotary drawings within 2.5 degrees");
+                    cue->setValue (0, juce::dontSendNotification);
+                    const auto colouredArc = cue->createComponentSnapshot (cue->getLocalBounds()).getPixelAt (1, 14);
+                    check (colouredArc == themes::colour (0xff3c6ab6) && std::abs (needleAngle (*cue, 14.5) - 105.1) <= 2.5,
+                           "the cue dial uses the measured blue arc and direction at unity");
+                    const auto point = arrangementMixer.getLocalPoint (pan, juce::Point<int> (13, 20));
+                    check (arrangementMixer.getComponentAt (point) == pan, "the pan dial receives input over its pointer");
+                    pan->setValue (.25, juce::sendNotificationSync); send->setValue (-12, juce::sendNotificationSync);
+                    check (std::abs (session.snapshot().tracks[(size_t) audio].pan - .25f) < .005f
+                           && std::abs (session.snapshot().tracks[(size_t) audio].sends[0].gainDb + 12) < .02f,
+                           "rotary edits change the track pan and the correct real return send");
+                    pan->setValue (panBefore, juce::sendNotificationSync); send->setValue (sendBefore, juce::sendNotificationSync);
+                    cue->setValue (cueBefore, juce::dontSendNotification);
+                }
 
                 if (const auto* path = std::getenv ("HALFTRACK_TEST_UI_SNAPSHOT_DIRECTORY"))
                     if (const juce::File dir (juce::String::fromUTF8 (path)); dir.createDirectory().wasOk())

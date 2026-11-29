@@ -122,3 +122,18 @@ The installed 12.2.1 Mac application opened three independently generated audio 
 The 13-pixel meter starts at x=14 and has two dark channel fields, a one-pixel separator at x=20 and a unity mark through both channels on row 14. The neutral thumb uses RGB (181,181,181). The idle channel field uses (24,24,24), its divider (62,62,62), and the unity mark (134,134,134). The 6 dB ticks alternate in brightness. The thumb remains inside the control at either extreme.
 
 The fader interpolates between measured display graduations. Its on-screen thumb and pointer input share the same mapping. Session still applies the recovered audio gain law when given the selected decibel value. The non-reference stereo test injects independent left/right peaks and checks which pixels light. The original captures were stopped. They do not measure illuminated meter colours, smoothing, overload hold, or the clear-on-click readout.
+
+
+## Pan, send and cue dials
+
+The generated sets provided nine pan settings, six send levels (−50 through 0 dB) and a cue at unity. The pan needle pivots at (13.5,20.5) in a 27-by-33 pixel control. Send and cue needles pivot at (13.5,14.5) inside 27-by-32 pixel controls. Pixel centers five through nine pixels from the pivot isolate the pointer from the ring and label. The neutral pan points up. Full left and right measured −150 and +150 degrees. The cyan pan/send arc used RGB (3,195,213), and the cue arc used (60,106,182).
+
+| Pan setting | −1 | −0.75 | −0.5 | −0.25 | 0 | +0.25 | +0.5 | +0.75 | +1 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Original needle angle, degrees | −150.0 | −111.8 | −73.7 | −37.9 | 0.0 | 37.9 | 76.2 | 112.1 | 150.0 |
+
+| Send level, dB | −50 | −36 | −24 | −12 | −6 | 0 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Original needle angle, degrees | −111.8 | −78.6 | −31.0 | 59.2 | 105.1 | 150.0 |
+
+Halftrack draws the independent graphics directly on its existing sliders. Pan uses its linear control position. Sends and cue use their own level conversions. The UI tests measure the rendered needle angles from pixels, confirm that the controls receive hits and check the resulting track pan and send gain. The comparison fixture uses the actual reference track gain and stored palette indices.

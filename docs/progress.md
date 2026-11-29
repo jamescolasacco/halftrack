@@ -28,7 +28,7 @@ Two native application captures have now been compared. Across seven menus, 64 o
 
 ## November 29, 2026 · Arrangement meter and fader
 
-The UI contributor owns mixer volume, stereo meters, rotary controls and their interaction tests. Thirteen rendered fader positions matched observed rows from −70 to +6 dB. A real pointer drag applied −24 dB to the track and a double-click restored unity. The stereo test checks independent channel levels. The isolated Mac suite passed 2,589 UI checks. [Measurements and limits](research/mixer-sections-contract.md#arrangement-fader-and-stereo-meter)
+The UI contributor owns mixer volume, stereo meters, rotary controls and their interaction tests. Thirteen rendered fader positions matched observed rows from −70 to +6 dB. A real pointer drag applied −24 dB to the track and a double-click restored unity. The stereo test checks independent channel levels. The fader build passed 2,589 macOS UI checks. Nine pan and six send needle measurements agreed within 2.5 degrees, and the cue control matched the observed blue arc and unity angle. The completed rotary build passed 2,595 macOS UI checks. [Measurements and limits](research/mixer-sections-contract.md#arrangement-fader-and-stereo-meter)
 
 ## November 29, 2026 · Arrangement console
 

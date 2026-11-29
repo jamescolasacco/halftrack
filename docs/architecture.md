@@ -12,7 +12,7 @@ The Arrangement canvas owns the common timeline boundary, track title and mixer 
 
 The Arrangement mixer splits ordinary and docked return channels into two clipped areas. One set of column positions drives painting, hit tests, keyboard navigation and horizontal scrolling. The channel-strip layout positions routing, sends and faders for each visible section. Main binds its Pre/Post switches to the IDs of the return tracks. [Mixer measurements](research/mixer-sections-contract.md#installed-mac-arrangement-mixer)
 
-The Arrangement volume fader derives drawing and mouse coordinates from a measured decibel scale. Track and Main faders use the same code. Its meter takes independent channel peaks from Session on the UI thread. [Fader and meter measurements](research/mixer-sections-contract.md#arrangement-fader-and-stereo-meter)
+The Arrangement volume fader derives drawing and mouse coordinates from a measured decibel scale. Track and Main faders use the same code. Its meter takes independent channel peaks from Session on the UI thread. The pan, send and cue sliders draw their current normalized values around a measured 300-degree arc. [Fader and meter measurements](research/mixer-sections-contract.md#arrangement-fader-and-stereo-meter)
 
 ## Poly Synth unison
 
