@@ -991,3 +991,7 @@ New Project, track insertion, mapping and capture also require their registered 
 ## Poly Synth first-amplifier contour
 
 Amp 1 offers exponential or linear attack, decay, timed sustain and release. Its attack, decay and release times are stored in seconds. The gain is dimensionless. A held note runs to the specified sustain level and then follows its sustain-time segment. Non-legato retriggers above 0.0001 amplitude first ramp to zero over one millisecond. The envelope exposes each frame before advancing, including the boundary sample between stages. Each sounding voice owns fixed-size state. The Standard setting uses the previous amplifier shape, and missing settings in saved projects, presets and A/B snapshots select Standard. The new contour uses the existing MIDI gate and voice allocation.
+
+### Second editor window
+
+One editor controller owns the Arrangement timeline, Session grid, selection and transport. The secondary native window borrows the existing grid or the timeline, ruler, overview and Arrangement mixer. Toggling Tab changes their parent surfaces and recalculates their bounds. Both edit the same Session and undo history. Closing the window returns the borrowed components before the native window is destroyed. The main window retains the browser and Info view.
