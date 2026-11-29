@@ -479,6 +479,10 @@ Every earlier patch on those files accepts these results as already applied.
 - **After.** A track's `halftrackMidiInputChannel` (1 to 16) is read for a track or a clip slot's track. The track's MIDI input node keeps only that channel's messages, and its recordings keep only that channel, as the reference's MIDI From channel does. Messages without a channel pass. The filter adds a comparison on the MIDI thread and nothing else.
 - **Evidence.** `midi-input-acceptance` monitors and records a generated controller on channels 3, 5 and 2 with the track set to channel 5 ([contract](research/track-inputs-contract.md)).
 
+## Tracktion Main stereo pan patch
+
+The final master processor in the pinned engine provides the Main pan parameter and already smooths its stereo gains. `cmake/PatchMainPan.cmake` changes its coefficient calculation to the measured stereo balance, leaving other instances of that engine processor on their existing pan law. The master has no parent VCA track and therefore uses its fader directly. The patch checks the exact input and output SHA-256 digests and can run repeatedly. [Main pan measurements](research/paired-mixer-render.md#main-stereo-pan)
+
 ## Tracktion fader laws patch
 
 `cmake/PatchFaderLaws.cmake` patches five pinned files that no earlier patch touches:
