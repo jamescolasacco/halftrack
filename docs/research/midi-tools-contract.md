@@ -145,3 +145,10 @@ In a Session it checks:
 - a Drum Rack's pads as the keys Shape plays.
 
 The UI suite opens each tool's window: Rhythm with Repetitions waiting for Fit, Stacks adding a chord, setting its root to G3 and deleting it, Shape drawn into User, and Time Warp with its middle breakpoint turned on and sped up. Each is applied and undone.
+
+
+## Entering notes and reapplying tools from the menu
+
+Edit > Apply Transformation/Generator uses the same current tool and settings as Command–Return in the focused MIDI note editor. Options > Step Input Mode is available for a single selected MIDI clip. Command–Shift–B on macOS, or Control–Shift–B on Windows and Linux, enables the computer MIDI keyboard, arms the clip’s track, opens the Notes tab and focuses it. Running it again keeps the keyboard on and the track armed. If a Halftrack track has no input routing, it takes the virtual computer keyboard input. Existing external and track-to-track inputs are preserved. The editor’s Preview switch continues to control step recording. [MIDI Tools](https://www.ableton.com/en/manual/midi-tools/) · [Release notes](https://www.ableton.com/en/release-notes/live-12/) · [MIDI step recording](https://www.ableton.com/en/manual/recording-new-clips/#midi-step-recording)
+
+On the installed 12.2.1 arm64 build, the named Step Input callback at `0x10028a2d4` enters the handler at `0x1002809c8`. It checks the same keyboard setting as the named Computer Keyboard menu callback before enabling it, then requests arming and focus. The corresponding enabled callback is at `0x10028a2d8`. Passive native menu inspection found both the MIDI tool and Step Input actions disabled on the reference audio project.

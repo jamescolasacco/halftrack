@@ -44,6 +44,8 @@ Both applications disabled Undo, Redo and Delete in these fixtures. The referenc
 
 After correcting the two native delete keys and the measured menu wording, a fresh Halftrack capture on the same generated Arrangement contained 100 shortcut rows. Across the seven menus, 80 of the original 112 reference rows had identical titles and chords and 100 had matching chords. Create and Playback each matched all nine of their recorded rows. Both Delete entries now exported character 8, virtual key 51 and glyph 23 with their original modifier masks. Candidate capture SHA-256: `a55d490e313dc7a9a30ffee2ac99e56c96ec855333af4e8917e4c0ab4d5f2990`.
 
+With the MIDI tool and Step Input menu actions in place, native inspection of the generated audio project found both commands disabled with the reference’s shortcut metadata. All 12 Options rows now matched, as did 27 titles and 29 chords of 30 in Edit. Candidate capture SHA-256: `d2265c9de909db0a5df7b6cec547d84e163a0a65eb9cd1a208d0280161a407d6`.
+
 ### Repeat the comparison
 
 1. Use the same view, focused pane, selection, playback and recording preferences in both applications. In each menu read the immediate items' name, `AXMenuItemCmdChar` and `AXMenuItemCmdModifiers`. Keep items with a nonempty shortcut character. These particular captures omit submenus, separators and every item without a shortcut.

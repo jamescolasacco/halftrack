@@ -1017,3 +1017,6 @@ The control bar, piano roll and Fit to Scale chooser use the same 35 scale names
 The main editor reserves a lower-left Info View beside Device or Clip when the browser ends above Detail. Full Height Browser keeps Info below the sidebar. The audio-off status control observes the current output device and opens the existing Audio Settings page. Temporary project and error messages take priority over the notice.
 
 The macOS Edit menu registers character 8 as the Cocoa backward-delete key equivalent before JUCE's platform-specific event code. Keyboard event handlers continue to recognize backward and forward Delete in editable regions. Other platforms retain their native registrations. [Menu key observations](research/frontend-parity.md#native-key-and-enabled-state-inspection)
+
+
+Edit’s MIDI tool command and the piano-roll shortcut share one editor operation. The Step Input command composes the existing virtual keyboard, track arm and clip focus operations for the selected MIDI clip. [MIDI menu commands](research/midi-tools-contract.md#entering-notes-and-reapplying-tools-from-the-menu)
