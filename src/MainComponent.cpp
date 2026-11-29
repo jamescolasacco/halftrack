@@ -490,11 +490,19 @@ private:
 };
 
 // Automation Arm and Re-Enable Automation, beside the transport as in the reference.
-class AutomationButton final : public juce::Button
+class AutomationButton final : public juce::ToggleButton
 {
 public:
     enum Kind { arm, reEnable };
-    explicit AutomationButton (Kind k) : juce::Button (k == arm ? "Automation Arm" : "Re-Enable Automation"), kind (k) {}
+    explicit AutomationButton (Kind k) : juce::ToggleButton (k == arm ? "Automation Arm" : "Re-Enable Automation"), kind (k)
+    {
+        setClickingTogglesState (false);
+        setToggleable (k == arm);
+    }
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+    {
+        return kind == arm ? juce::ToggleButton::createAccessibilityHandler() : juce::Button::createAccessibilityHandler();
+    }
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
         const auto face = themes::colour (getToggleState() ? 0xffffad56 : 0xff363636);
@@ -33815,9 +33823,14 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
            "Re-Enable Automation lets the fader follow its lane again");
     session.undo(); refresh(); check (! state.tracks[0].volumeAutomation.enabled, "undo returns to the override");
     session.undo(); refresh(); check (state.tracks[0].volumeAutomation.enabled && std::abs (state.tracks[0].gainDb + 6) > .01f, "a second undo removes the override and its manual move");
-    check (! state.automationArm && ! automationArmButton.getToggleState(), "Automation Arm starts off");
-    automationArmButton.onClick(); refresh(); check (state.automationArm && automationArmButton.getToggleState(), "the Automation Arm button arms automation recording");
-    automationArmButton.onClick(); refresh(); check (! state.automationArm, "and disarms it");
+    {
+        const auto armAccessibility = automationArmButton.createAccessibilityHandler();
+        check (state.automationArm && automationArmButton.getToggleState() && armAccessibility != nullptr
+                   && armAccessibility->getRole() == juce::AccessibilityRole::toggleButton && armAccessibility->getCurrentState().isChecked(),
+               "Automation Arm starts on and its control exposes a checked state");
+    }
+    automationArmButton.onClick(); refresh(); check (! state.automationArm && ! automationArmButton.getToggleState(), "the Automation Arm button disarms automation recording");
+    automationArmButton.onClick(); refresh(); check (state.automationArm && automationArmButton.getToggleState(), "and arms it again");
     check (! state.punchIn && ! state.punchOut && loopStartLabel.getRight() <= punchInButton.getX() && punchInButton.getRight() == loopButton.getX()
            && loopButton.getRight() == punchOutButton.getX() && punchOutButton.getRight() <= loopLengthLabel.getX(),
            "Punch-In and Punch-Out flank the loop switch between the two fields, both off");
@@ -33829,7 +33842,6 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         // The Record button, as the reference's: with Start Playback with Record off it lights and
         // waits, and pressed again stops waiting; pressed while recording, it ends the recording and
         // playback carries on. Automation Arm lets it record with no track armed.
-        automationArmButton.onClick();
         auto waiting = session.preferences(); waiting.startPlaybackWithRecord = false;
         check (session.setPreferences (waiting).wasOk(), "Start Playback with Record off");
         recordButton.onClick(); refresh();
@@ -33841,7 +33853,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         check (state.recording && state.playing && recordButton.getToggleState(), "Record records and plays");
         recordButton.onClick(); refresh();
         check (! state.recording && state.playing && ! recordButton.getToggleState(), "pressed while recording, it ends the recording and playback carries on");
-        session.stop(); automationArmButton.onClick(); refresh();
+        session.stop(); refresh();
     }
     check (session.setTrackAutomation (automationTrackId, Session::AutomationTarget::volume, {}).wasOk(),
         "clear automation from the selected mixer"); refresh();

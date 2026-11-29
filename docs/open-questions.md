@@ -324,7 +324,7 @@ These are simplest-default choices pending reference measurement:
 
 - **Touch.** A held control records a touch pass and the earlier automation resumes 1/960 beat after release. Moves without a gesture latch until recording stops.
 - **Density.** Recorded points are at least 1/64 beat apart.
-- **Persistence.** Automation Arm is saved with the project and is not undoable.
+- **Persistence.** Automation Arm uses an application preference. New and reopened projects share it, and changing it leaves the project clean. [Measured lifetime](research/automation-capture-contract.md#automation-arm-lifetime)
 - **Read switch.** An override and the automation editor's Read switch are the same state.
 - **Session automation in the Arrangement.** Copied or recorded into the Arrangement, a Session clip's automation fills its control's lane over the clip's span only; after it the lane returns to what it had (or the control's value), where the reference may hold the clip's last value.
 - **Session overrides.** Moving a control overrides its envelopes in every Session clip of its track, not only the one playing, as its Arrangement lane is overridden wherever the playhead is. Relaunching a clip re-enables those clips' envelopes but leaves an overridden Arrangement lane off until Re-Enable Automation. The faders' thumb colours show their Arrangement lanes only.
@@ -1007,7 +1007,7 @@ Split and Chop ([note drawing contract](research/note-drawing-contract.md#split-
 
 Probability groups ([note chance contract](research/note-chance-contract.md#probability-groups-2026-10-25)). Defaults where the manual is silent: a group takes the chance of its earliest note; a group needs two notes, and one left with a single note ends; Play One picks among its notes evenly; chopped notes stay in their group, while pasted or duplicated notes of a group form a group of their own.
 
-Automation Arm. The reference keeps Automation Arm with its song preference data, on by default (static reading: `ASongPrefData::mpAutomationArm`, default 1), so it would be an application setting that starts on. Halftrack keeps it with the project, off by default ([automation capture contract](research/automation-capture-contract.md)); changing that would make every recording capture control moves by default, and waits for a reference measurement of when the setting is read.
+Automation Arm. Runtime measurement confirmed the application preference starts on, survives a set change, and is read by a separately launched process. [Measured lifetime and backward compatibility](research/automation-capture-contract.md#automation-arm-lifetime)
 
 Device A/B comparison ([native effects contract](research/native-effects-contract.md#device-ab-comparison-2026-10-25)). Defaults where the manual is silent: B starts as a copy of A when it is first shown; copying a device or its track keeps both states rather than only the shown one; the Utility has no comparison yet.
 

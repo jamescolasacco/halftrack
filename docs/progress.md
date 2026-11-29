@@ -3282,3 +3282,5 @@ The integration contributor owns the All browser's Standard MIDI File filter, in
 The integration contributor owns the built-in Arrangement track layout and factory project regression tests. A paired menu switch in generated macOS projects measured four 88-point ordinary tracks and two 19-point return rows.
 
 The Arrangement viewport now uses the full available width when its tracks fit. A 10-point gutter remains available for scrolling when narrower vertical space requires it. The native UI suite exercises both conditions.
+
+The workflow contributor owns the Automation Arm preference, its Session accessor and recording regressions. The reference started armed and an independent process read the changed state. Halftrack now preserves that choice across opening and creating Sets, leaves the document clean on toggle, and continues to reopen legacy Sets. The final native UI run passed 3,007 checks with one existing focus-dependent shortcut skip. The preferences, capture, Session Record, punch, plug-in automation and launcher suites passed 1,178 checks. [Automation Arm evidence](research/automation-capture-contract.md#automation-arm-lifetime)

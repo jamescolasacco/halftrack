@@ -661,6 +661,7 @@ void performanceTests()
     ok (session.addMidiClip (a, 0, 8), "an Arrangement clip under the performance");
     ok (session.addMidiNote (session.snapshot().tracks[(size_t) ai].clips[0].id, 50, 0, 8, 1), "with its own note");
     ok (session.setLaunchQuantisation (Session::LaunchQuantisation::beat), "a beat launch grid");
+    ok (session.setAutomationArm (false), "isolate clip performance recording from the automation-only transport");
     check (session.record().failed(), "with nothing armed and no Session clip playing, recording is refused");
     ok (session.launchScene (0), "launch the first scene"); player.process (12000);
     ok (session.record(), "Record while Session clips play");

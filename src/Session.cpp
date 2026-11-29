@@ -193,7 +193,7 @@ const juce::Identifier crossfadeProperty { "halftrackCrossfade" };
 const juce::Identifier crossfaderProperty { "halftrackCrossfader" };
 const juce::Identifier crossfadeCurveProperty { "halftrackCrossfadeCurve" };
 const juce::Identifier manualPanProperty { "halftrackManualPan" };
-const juce::Identifier automationArmProperty { "halftrackAutomationArm" };
+const juce::Identifier legacyAutomationArmProperty { "halftrackAutomationArm" };
 const juce::Identifier punchInProperty { "halftrackPunchIn" }, punchOutProperty { "halftrackPunchOut" };
 
 // Split Stereo pan mode (0 Stereo, 1 Split Stereo) and the split pans, on Halftrack's track mixers;
@@ -5287,6 +5287,8 @@ struct Session::Impl
             const int follow = number ("followBehaviour", 0, 2), sceneRecord = number ("startRecordingOnSceneLaunch", 0, 2);
             read.scrollFollow = follow == 1;
             read.startRecordingOnSceneLaunch = sceneRecord == 1;
+            const int automationArm = number ("automationArm", 1, 2);
+            read.automationArm = automationArm == 1;
             const int armedAutomation = number ("sessionAutomationArmedOnly", 1, 2);
             read.sessionAutomationArmedOnly = armedAutomation == 1;
             const int audioUnits = number ("useAudioUnits", 1, 2), vst3System = number ("useVst3SystemFolders", 1, 2), vst3Custom = number ("useVst3CustomFolder", 0, 2);
@@ -5318,7 +5320,7 @@ struct Session::Impl
             for (auto* project : xml->getChildWithTagNameIterator ("RECENTPROJECT")) read.recentProjects.add (project->getStringAttribute ("path"));
             read.createFadesOnClipEdges = edgeFades == 1;
             read.metronomeSound = static_cast<Session::MetronomeSound> (juce::jmax (0, sound));
-            valid = valid && follow >= 0 && sceneRecord >= 0 && armedAutomation >= 0 && audioUnits >= 0 && vst3System >= 0 && vst3Custom >= 0 && edgeFades >= 0 && sound >= 0 && startPlayback >= 0 && locked >= 0 && tapStart >= 0 && fullHeight >= 0 && scrubAreas >= 0 && coloursRead && takeover >= 0 && validPreferences (read);
+            valid = valid && follow >= 0 && sceneRecord >= 0 && automationArm >= 0 && armedAutomation >= 0 && audioUnits >= 0 && vst3System >= 0 && vst3Custom >= 0 && edgeFades >= 0 && sound >= 0 && startPlayback >= 0 && locked >= 0 && tapStart >= 0 && fullHeight >= 0 && scrubAreas >= 0 && coloursRead && takeover >= 0 && validPreferences (read);
         }
         if (valid) { prefs = read; fadesOnClipEdges = prefs.createFadesOnClipEdges; return; }
         // Set an unreadable file aside rather than lose it, and keep the defaults.
@@ -5338,6 +5340,7 @@ struct Session::Impl
         xml.setAttribute ("driverErrorCompensationMs", next.driverErrorCompensationMs);
         xml.setAttribute ("followBehaviour", next.scrollFollow ? 1 : 0);
         xml.setAttribute ("startRecordingOnSceneLaunch", next.startRecordingOnSceneLaunch ? 1 : 0);
+        xml.setAttribute ("automationArm", next.automationArm);
         xml.setAttribute ("sessionAutomationArmedOnly", next.sessionAutomationArmedOnly ? 1 : 0);
         xml.setAttribute ("useAudioUnits", next.useAudioUnits ? 1 : 0); xml.setAttribute ("useVst3SystemFolders", next.useVst3SystemFolders ? 1 : 0);
         xml.setAttribute ("useVst3CustomFolder", next.useVst3CustomFolder ? 1 : 0); xml.setAttribute ("vst3CustomFolder", next.vst3CustomFolder);
@@ -6179,7 +6182,7 @@ struct Session::Impl
                 }
         }
     }
-    bool automationArmed() const { return edit->state.getProperty (automationArmProperty, false); }
+    bool automationArmed() const { return prefs.automationArm; }
     bool capturing() const { return automationArmed() && edit->getTransport().isRecording(); }
     LaneAccess mixerLane (te::VolumeAndPanPlugin& plugin, AutomationTarget target)
     {
@@ -8867,7 +8870,7 @@ Result readProjectCandidate (te::Engine& engine, const File& file, std::unique_p
     if (auto result = validateMidiMappings (state); result.failed()) return result;
     if (auto result = validateConfigurations (state); result.failed()) return result;
     if (auto result = validateKeyMappings (state); result.failed()) return result;
-    if (state.hasProperty (automationArmProperty) && ! (finiteProperty (state[automationArmProperty], 0, 1) && (state[automationArmProperty].toString().trim() == "0" || state[automationArmProperty].toString().trim() == "1")))
+    if (state.hasProperty (legacyAutomationArmProperty) && ! (finiteProperty (state[legacyAutomationArmProperty], 0, 1) && (state[legacyAutomationArmProperty].toString().trim() == "0" || state[legacyAutomationArmProperty].toString().trim() == "1")))
         return Result::fail ("The project's Automation Arm setting is invalid.");
     for (const auto& property : { punchInProperty, punchOutProperty })
         if (state.hasProperty (property) && state[property].toString().trim() != "0" && state[property].toString().trim() != "1")
@@ -9697,7 +9700,9 @@ Result Session::setPreferences (const Preferences& next)
     const bool colours = next.reducedAutomaticColours != impl->prefs.reducedAutomaticColours;
     if (next.countInBars != impl->prefs.countInBars && impl->edit->getTransport().isRecording())
         return Result::fail ("Stop recording before changing the count-in.");
+    const bool disarm = impl->automationArmed() && ! next.automationArm;
     if (auto r = impl->savePreferences (next); r.failed()) return r;
+    if (disarm) impl->finishCaptures (false);
     if (sound) impl->applyMetronomeSound();
     // As the reference's: the pickers start again at a random place, the sequence and every colour kept.
     if (colours) impl->setUpColourPickers (true, nullptr);
@@ -17378,10 +17383,9 @@ Result Session::setAutomationArm (bool on)
 {
     if (impl->exporting) return Result::fail ("Finish or cancel the current export first.");
     if (impl->automationArmed() == on) return Result::ok();
-    if (! on) impl->finishCaptures (false);
-    // A transport setting, saved with the project but outside the undo history.
-    impl->edit->state.setProperty (automationArmProperty, on, nullptr);
-    impl->changed(); return Result::ok();
+    auto next = impl->prefs;
+    next.automationArm = on;
+    return setPreferences (next);
 }
 Result Session::reEnableAutomation()
 {

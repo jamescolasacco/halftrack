@@ -1104,3 +1104,5 @@ The All browser indexes Standard MIDI Files separately from saved Halftrack clip
 The built-in default project initializes normal Arrangement track heights and return fold flags in the same track state used for user edits. Opening a saved set or a custom template restores its own sizing.
 
 The Arrangement reserves a vertical scrollbar gutter only while the tracks overflow the viewport; the timeline, track mixer and horizontal scrollbar share the resulting width.
+
+Automation Arm is a transport control backed by an application preference that starts on. Recording, the Session clip capture engine and both editing windows observe the same current setting. Changing it leaves the edit and its undo history untouched. Existing project-local arm values are accepted on load. [Reference measurement and upgrade behavior](research/automation-capture-contract.md#automation-arm-lifetime)
