@@ -2990,19 +2990,69 @@ private:
     class BrowserCategories final : public juce::Component
     {
     public:
-        explicit BrowserCategories (Impl& o) : owner (o) { setName ("Browser categories"); setWantsKeyboardFocus (true); }
+        explicit BrowserCategories (Impl& o) : owner (o)
+        {
+            setName ("Browser categories"); setWantsKeyboardFocus (true);
+            editLabels.setName ("Edit Collections"); editLabels.setButtonText ("Edit");
+            addChildComponent (editLabels);
+            editLabels.onClick = [this]
+            {
+                editing = ! editing;
+                if (! editing && owner.browserCategory == BrowserCategory::collection && ! owner.collections.isVisible (owner.browserCollection))
+                    owner.setBrowserCategory (BrowserCategory::all);
+                owner.resized(); resized(); repaint();
+            };
+            for (int i = 0; i < Collections::count; ++i)
+            {
+                auto& button = labelChecks[(size_t) i];
+                addChildComponent (button);
+                button.onClick = [this, i]
+                {
+                    const auto result = owner.collections.setVisible (i, labelChecks[(size_t) i].getToggleState());
+                    if (result.failed()) owner.report (result);
+                    resized();
+                };
+            }
+        }
+        void resized() override
+        {
+            editLabels.setBounds (juce::jmax (0, getWidth() - 32), 0, 31, headerHeight);
+            editLabels.setButtonText (editing ? "Done" : "Edit");
+            editLabels.setVisible (editing || overHeader || hasKeyboardFocus (true));
+            for (int i = 0; i < Collections::count; ++i)
+            {
+                auto& button = labelChecks[(size_t) i];
+                button.setVisible (editing);
+                if (! editing) continue;
+                const auto name = owner.collections.name (i);
+                button.setButtonText (name); button.setName ("Show " + name);
+                button.setBounds (collectionBounds (i));
+                button.setToggleState (owner.collections.isVisible (i), juce::dontSendNotification);
+            }
+        }
+        void mouseMove (const juce::MouseEvent& event) override
+        {
+            const bool inside = event.position.y >= 0 && event.position.y < headerHeight;
+            if (overHeader != inside) { overHeader = inside; resized(); }
+        }
+        void mouseEnter (const juce::MouseEvent& event) override { mouseMove (event); }
+        void mouseExit (const juce::MouseEvent&) override
+        {
+            overHeader = editLabels.getBounds().contains (getMouseXYRelative());
+            resized();
+        }
         int contentHeight() const { return placeBounds (placeRows()).getBottom() + 6; }
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (themes::colour (0xff272727));
+            g.fillAll (themes::colour (0xff363636));
             g.setColour (muted); g.setFont (font (9.5f, true));
-            g.drawText ("COLLECTIONS", 6, 0, getWidth() - 8, headerHeight, juce::Justification::centredLeft);
-            g.drawText ("LIBRARY", 6, categoriesTop() - headerHeight, getWidth() - 8, headerHeight, juce::Justification::centredLeft);
-            g.drawText ("PLACES", 6, placesTop() - headerHeight, getWidth() - 8, headerHeight, juce::Justification::centredLeft);
+            g.drawText ("Collections", 6, 0, getWidth() - 8, headerHeight, juce::Justification::centredLeft);
+            g.drawText ("Library", 6, categoriesTop() - headerHeight, getWidth() - 8, headerHeight, juce::Justification::centredLeft);
+            g.drawText ("Places", 6, placesTop() - headerHeight, getWidth() - 8, headerHeight, juce::Justification::centredLeft);
             // A place being scanned spins beside the label, as the reference's does.
             if (owner.placeIndexing())
             {
-                const auto x = 6.0f + juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), "PLACES") + 9.0f, y = (float) (placesTop() - headerHeight / 2);
+                const auto x = 6.0f + juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), "Places") + 9.0f, y = (float) (placesTop() - headerHeight / 2);
                 const auto turn = (float) std::fmod (juce::Time::getMillisecondCounterHiRes() / 1000.0, 1.0) * juce::MathConstants<float>::twoPi;
                 juce::Path arc; arc.addCentredArc (x, y, 3.5f, 3.5f, turn, 0.0f, juce::MathConstants<float>::pi * 1.5f, true);
                 g.strokePath (arc, juce::PathStrokeType (1.4f));
@@ -3010,16 +3060,17 @@ private:
             for (int i = 0; i < Collections::count; ++i)
             {
                 const auto row = collectionBounds (i);
+                if (row.isEmpty() || editing) continue;
                 const bool selected = owner.browserCategory == BrowserCategory::collection && owner.browserCollection == i;
-                if (selected) { g.setColour (raised); g.fillRect (row); }
-                g.setColour (owner.collections.colour (i)); g.fillEllipse ((float) row.getX() + 8, (float) row.getCentreY() - 3, 6, 6);
-                g.setColour (selected ? orange : ink.withAlpha (0.85f)); g.setFont (font (11.0f, selected));
+                if (selected) { g.setColour (themes::colour (0xff637e86)); g.fillRect (row.withHeight (rowHeight - 1)); }
+                g.setColour (owner.collections.colour (i)); g.fillRoundedRectangle ((float) row.getX() + 9, (float) row.getY() + 6, 7, 7, 0.8f);
+                g.setColour (themes::colour (selected ? 0xff070707 : 0xffb5b5b5)); g.setFont (font (11.0f));
                 g.drawText (owner.collections.name (i), row.withTrimmedLeft (20), juce::Justification::centredLeft, true);
             }
             const auto drawRow = [&] (juce::Rectangle<int> row, const juce::String& text, bool selected, bool available)
             {
-                if (selected) { g.setColour (raised); g.fillRect (row); }
-                g.setColour (selected ? orange : available ? ink.withAlpha (0.85f) : muted.withAlpha (0.7f)); g.setFont (font (11.0f, selected));
+                if (selected) { g.setColour (themes::colour (0xff637e86)); g.fillRect (row.withHeight (rowHeight - 1)); }
+                g.setColour (available ? themes::colour (selected ? 0xff070707 : 0xffb5b5b5) : muted); g.setFont (font (11.0f));
                 g.drawText (text, row.withTrimmedLeft (8), juce::Justification::centredLeft, true);
             };
             for (int i = 0; i < (int) entries.size(); ++i)
@@ -3044,8 +3095,8 @@ private:
             if (code == juce::KeyPress::rightKey || code == juce::KeyPress::returnKey) { owner.focusBrowserList(); return true; }
             return false;
         }
-        void focusGained (FocusChangeType) override { repaint(); }
-        void focusLost (FocusChangeType) override { repaint(); }
+        void focusGained (FocusChangeType) override { resized(); repaint(); }
+        void focusLost (FocusChangeType) override { resized(); repaint(); }
         void step (int by)
         {
             const auto all = rows();
@@ -3099,7 +3150,8 @@ private:
         std::vector<Row> rows() const
         {
             std::vector<Row> all;
-            for (int i = 0; i < Collections::count; ++i) all.push_back ({ Row::collection, i });
+            for (int i = 0; i < Collections::count; ++i)
+                if (owner.collections.isVisible (i)) all.push_back ({ Row::collection, i });
             for (int i = 0; i < (int) entries.size(); ++i) all.push_back ({ Row::category, i });
             all.push_back ({ Row::packs, 0 });
             for (int p = 0; p < owner.placeCount(); ++p) all.push_back ({ Row::place, p });
@@ -3123,15 +3175,30 @@ private:
             return r.kind == Row::collection ? collectionBounds (r.index) : r.kind == Row::category ? rowBounds (r.index)
                  : r.kind == Row::packs ? placeBounds (0) : placeBounds (r.index + 1);
         }
-        static constexpr int headerHeight = 20, rowHeight = 22;
-        int categoriesTop() const { return headerHeight + Collections::count * rowHeight + 6 + headerHeight; }
-        int placesTop() const { return categoriesTop() + (int) entries.size() * rowHeight + 6 + headerHeight; }
+        static constexpr int headerHeight = 18, rowHeight = 19, sectionGap = 21;
+        int visibleLabelsBefore (int end) const
+        {
+            if (editing) return end;
+            int result = 0;
+            for (int i = 0; i < end; ++i)
+                if (owner.collections.isVisible (i)) ++result;
+            return result;
+        }
+        int categoriesTop() const { return headerHeight + visibleLabelsBefore (Collections::count) * rowHeight + sectionGap + headerHeight; }
+        int placesTop() const { return categoriesTop() + (int) entries.size() * rowHeight + sectionGap + headerHeight; }
         // Packs, then a row per place; Add Folder follows them.
         int placeRows() const { return 1 + owner.placeCount(); }
-        juce::Rectangle<int> collectionBounds (int i) const { return { 0, headerHeight + i * rowHeight, getWidth() - 1, rowHeight }; }
+        juce::Rectangle<int> collectionBounds (int i) const
+        {
+            if (! editing && ! owner.collections.isVisible (i)) return {};
+            return { 0, headerHeight + visibleLabelsBefore (i) * rowHeight, getWidth() - 1, rowHeight };
+        }
         juce::Rectangle<int> rowBounds (int i) const { return { 0, categoriesTop() + i * rowHeight, getWidth() - 1, rowHeight }; }
         juce::Rectangle<int> placeBounds (int i) const { return { 0, placesTop() + i * rowHeight, getWidth() - 1, rowHeight }; }
         Impl& owner;
+        juce::TextButton editLabels;
+        std::array<juce::ToggleButton, Collections::count> labelChecks;
+        bool editing = false, overHeader = false;
         const std::array<std::pair<BrowserCategory, const char*>, 9> entries {{ { BrowserCategory::all, "All" }, { BrowserCategory::sounds, "Sounds" }, { BrowserCategory::instruments, "Instruments" },
             { BrowserCategory::audioEffects, "Audio Effects" }, { BrowserCategory::midiEffects, "MIDI Effects" },
             { BrowserCategory::plugins, "Plug-Ins" }, { BrowserCategory::samples, "Samples" }, { BrowserCategory::grooves, "Grooves" },
@@ -15261,7 +15328,7 @@ private:
         if (key.isEmpty()) return;
         const bool adding = ! collections.contains (key, collection);
         report (collections.toggle (key, collection), (adding ? "Added to " : "Removed from ") + collections.name (collection) + ".");
-        updateBrowser(); browserList.repaint();
+        updateBrowser(); resized();
     }
     // User library: presets per device and the default set.
     juce::File userLibrary;
@@ -22024,8 +22091,11 @@ private:
         paintBrowserRow (row, g, width, height, selected);
         // A tagged item shows its collections' colours at the right.
         const auto tags = collections.collectionsOf (browserKey (row));
-        for (size_t i = 0; i < tags.size(); ++i)
-        { g.setColour (collections.colour (tags[i])); g.fillEllipse ((float) width - 10 - 8 * (float) i, (float) height / 2 - 3, 6, 6); }
+        for (size_t i = 0; i < std::min<size_t> (3, tags.size()); ++i)
+        {
+            g.setColour (collections.colour (tags[i]));
+            g.fillRect (width - 10 - 8 * (int) i, (height - 6) / 2, 6, 6);
+        }
     }
     void paintBrowserRow (int row, juce::Graphics& g, int width, int height, bool selected)
     {
@@ -22283,7 +22353,7 @@ private:
         if (browserSidebar.isVisible() && browserSidebar.getBounds().contains (at))
         {
             if (const int collection = browserCategories.collectionAt (browserCategories.getLocalPoint (this, at)); collection >= 0 && ! collections.contains (key, collection))
-            { report (collections.toggle (key, collection), "Added to " + collections.name (collection) + "."); updateBrowser(); }
+            { report (collections.toggle (key, collection), "Added to " + collections.name (collection) + "."); updateBrowser(); resized(); }
             return;
         }
         if (key.startsWith ("sample:"))
@@ -24126,6 +24196,31 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             showBrowserCollection (1);
             check (collections.name (1) == "Drums" && browserSearch.getTextToShowWhenEmpty().contains ("Drums"), "the browser shows its new name");
             check (collections.rename (1, nameWas).wasOk() && collections.setColour (1, colourWas).wasOk(), "and back");
+            auto* editCollections = dynamic_cast<juce::Button*> (findNamed (browserCategories, "Edit Collections"));
+            check (editCollections != nullptr, "Collections exposes an Edit button");
+            const auto clickButton = [] (juce::Button& button)
+            { button.triggerClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil (130); };
+            browserCategories.grabKeyboardFocus();
+            clickButton (*editCollections);
+            auto* yellow = dynamic_cast<juce::Button*> (findNamed (browserCategories, "Show Yellow"));
+            auto* grey = dynamic_cast<juce::Button*> (findNamed (browserCategories, "Show Grey"));
+            check (yellow != nullptr && grey != nullptr && yellow->isVisible() && grey->isVisible(), "Edit shows labeled collection switches");
+            clickButton (*yellow); clickButton (*grey); clickButton (*editCollections);
+            setBrowserCategory (BrowserCategory::all);
+            const auto firstCollection = browserCategories.collectionPoint (0);
+            const auto orangeCollection = browserCategories.collectionPoint (1);
+            const auto greenCollection = browserCategories.collectionPoint (3);
+            const auto allRow = browserCategories.categoryPoint (BrowserCategory::all);
+            const auto sidebarImage = browserCategories.createComponentSnapshot (browserCategories.getLocalBounds());
+            check (! collections.isVisible (2) && ! collections.isVisible (6)
+                       && orangeCollection.y - firstCollection.y == 19 && greenCollection.y - orangeCollection.y == 19
+                       && allRow.y == 161 && sidebarImage.getPixelAt (12, 27) == collections.colour (0)
+                       && sidebarImage.getPixelAt (12, 23) == themes::colour (0xff363636)
+                       && sidebarImage.getPixelAt (55, allRow.y + 3) == themes::colour (0xff637e86),
+                   "five visible collections use the measured marker, nineteen-point rows and Library selection position");
+            clickButton (*editCollections); clickButton (*yellow); clickButton (*grey); clickButton (*editCollections);
+            showBrowserCollection (1);
+
         }
         setBrowserCategory (category); showBrowser = browserWas; resized();
     }
@@ -33112,7 +33207,16 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             check (deviceItems.empty() && ! collections.contains (saturatorKey, 0), "toggling it again takes it out");
             setBrowserCategory (BrowserCategory::audioEffects);
             // 0 takes the selected item out of every collection, as the reference's key does.
-            toggleBrowserCollection (row - 1, 0); toggleBrowserCollection (row - 1, 4);
+            for (const auto tag : { 0, 1, 2, 4 }) toggleBrowserCollection (row - 1, tag);
+            juce::Image tagged (juce::Image::ARGB, 260, 20, true);
+            {
+                juce::Graphics graphics (tagged);
+                paintListBoxItem (row - 1, graphics, 260, 20, false);
+            }
+            check (tagged.getPixelAt (250, 7) == collections.colour (0) && tagged.getPixelAt (242, 7) == collections.colour (1)
+                       && tagged.getPixelAt (234, 7) == collections.colour (2) && tagged.getPixelAt (226, 7) != collections.colour (4)
+                       && collections.collectionsOf (saturatorKey).size() == 4,
+                   "results show three square colour marks while retaining all four assignments");
             browserList.selectRow (row - 1);
             check (collections.contains (saturatorKey, 0) && collections.contains (saturatorKey, 4) && browserListKey (juce::KeyPress ('0'))
                        && ! collections.contains (saturatorKey, 0) && ! collections.contains (saturatorKey, 4), "0 takes the selected item out of every collection");

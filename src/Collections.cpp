@@ -4,13 +4,13 @@ namespace halftrack
 {
 juce::String Collections::defaultName (int collection)
 {
-    static const char* defaults[count] { "Favorites", "Red", "Yellow", "Green", "Blue", "Purple", "Grey" };
+    static const char* defaults[count] { "Favorites", "Orange", "Yellow", "Green", "Blue", "Purple", "Grey" };
     return juce::isPositiveAndBelow (collection, count) ? defaults[collection] : juce::String();
 }
 
 juce::Colour Collections::defaultColour (int collection)
 {
-    static const juce::uint32 defaults[count] { 0xffffa63d, 0xffe5534b, 0xffe8cf4a, 0xff6cc66a, 0xff4f9de8, 0xffa77be0, 0xff9a9a9a };
+    static const juce::uint32 defaults[count] { 0xffff0405, 0xffff9e18, 0xffe8cf4a, 0xff18ff9f, 0xff0095ff, 0xffa666ff, 0xff9a9a9a };
     return juce::Colour (juce::isPositiveAndBelow (collection, count) ? defaults[collection] : 0xff9a9a9a);
 }
 
@@ -24,6 +24,21 @@ juce::Colour Collections::colour (int collection) const
 {
     if (! juce::isPositiveAndBelow (collection, count)) return defaultColour (collection);
     return colours[(size_t) collection].value_or (defaultColour (collection));
+}
+
+bool Collections::isVisible (int collection) const
+{
+    return juce::isPositiveAndBelow (collection, count) && ! hidden[(size_t) collection];
+}
+
+juce::Result Collections::setVisible (int collection, bool visible)
+{
+    if (! juce::isPositiveAndBelow (collection, count)) return juce::Result::fail ("Choose a collection.");
+    if (isVisible (collection) == visible) return juce::Result::ok();
+    const auto previous = hidden[(size_t) collection];
+    hidden[(size_t) collection] = ! visible;
+    if (auto saved = save(); saved.failed()) { hidden[(size_t) collection] = previous; return saved; }
+    return juce::Result::ok();
 }
 
 juce::Result Collections::rename (int collection, const juce::String& newName)
@@ -51,6 +66,7 @@ juce::Result Collections::load (const juce::File& source)
     std::vector<std::pair<juce::String, std::set<int>>> loaded;
     std::array<juce::String, count> loadedNames;
     std::array<std::optional<juce::Colour>, count> loadedColours;
+    std::array<bool, count> loadedHidden {};
     if (source.existsAsFile())
     {
         auto xml = juce::XmlDocument::parse (source);
@@ -59,6 +75,7 @@ juce::Result Collections::load (const juce::File& source)
         {
             const auto index = collection->getStringAttribute ("index");
             if (! index.containsOnly ("0123456789") || index.isEmpty() || ! juce::isPositiveAndBelow (index.getIntValue(), count)) continue;
+            loadedHidden[(size_t) index.getIntValue()] = collection->getBoolAttribute ("hidden", false);
             loadedNames[(size_t) index.getIntValue()] = collection->getStringAttribute ("name").trim().substring (0, 64);
             if (const auto hex = collection->getStringAttribute ("colour"); hex.length() == 8 && hex.containsOnly ("0123456789abcdefABCDEF"))
                 loadedColours[(size_t) index.getIntValue()] = juce::Colour::fromString (hex);
@@ -72,7 +89,7 @@ juce::Result Collections::load (const juce::File& source)
             if (key.isNotEmpty() && ! tags.empty()) loaded.emplace_back (key, tags);
         }
     }
-    file = source; items = std::move (loaded); names = loadedNames; colours = loadedColours;
+    file = source; items = std::move (loaded); names = loadedNames; colours = loadedColours; hidden = loadedHidden;
     return juce::Result::ok();
 }
 
@@ -80,11 +97,14 @@ juce::Result Collections::toggle (const juce::String& key, int collection)
 {
     if (key.isEmpty() || ! juce::isPositiveAndBelow (collection, count)) return juce::Result::fail ("Choose an item and a collection.");
     const auto previous = items;
+    const auto wasHidden = hidden[(size_t) collection];
+    const bool reveal = wasHidden && keys (collection).isEmpty();
     auto at = std::find_if (items.begin(), items.end(), [&key] (const auto& item) { return item.first == key; });
     if (at == items.end()) items.emplace_back (key, std::set<int> { collection });
     else if (! at->second.erase (collection)) at->second.insert (collection);
     else if (at->second.empty()) items.erase (at);
-    if (auto saved = save(); saved.failed()) { items = previous; return saved; }
+    if (reveal) hidden[(size_t) collection] = false;
+    if (auto saved = save(); saved.failed()) { items = previous; hidden[(size_t) collection] = wasHidden; return saved; }
     return juce::Result::ok();
 }
 
@@ -112,10 +132,11 @@ juce::Result Collections::save() const
     if (file == juce::File()) return juce::Result::ok(); // Without a user library they last for this run.
     juce::XmlElement xml ("HALFTRACKCOLLECTIONS");
     for (int i = 0; i < count; ++i)
-        if (names[(size_t) i].isNotEmpty() || colours[(size_t) i])
+        if (names[(size_t) i].isNotEmpty() || colours[(size_t) i] || hidden[(size_t) i])
         {
             auto* collection = xml.createNewChildElement ("COLLECTION");
             collection->setAttribute ("index", i);
+            if (hidden[(size_t) i]) collection->setAttribute ("hidden", true);
             if (names[(size_t) i].isNotEmpty()) collection->setAttribute ("name", names[(size_t) i]);
             if (colours[(size_t) i]) collection->setAttribute ("colour", colours[(size_t) i]->toString());
         }
