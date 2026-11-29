@@ -31,3 +31,13 @@ Status: partial. These layout dimensions use the manual and static reading. The 
 ## Evidence in Halftrack
 
 The UI suite checks that the detail view spans under the browser at first, that View > Full Height Browser runs the browser down beside it and back, and that the browser's edge drags it wider and past both limits. It checks that Cmd/Ctrl+Option+E gives the clip view the whole height, hiding the Arrangement, and gives it back. It checks that the selectors sit left of the mixer view control and light with their views, that a click on the lit one hides the detail view and the other shows its view, that Option-click switches between them, and that the Device View selector's list shows a device selected. It checks that the Device View selector's triangle stacks the device view under the clip view, that the Clip View's triangle closes and reopens the clip view above it, and that a click on a selector shows its view alone. `tests/PreferencesTests.cpp` reads and writes the preferences file, which now holds the setting.
+
+## Opening the factory Session MIDI editor
+
+In version 12.2.1 of the macOS reference application, a pointer double-click in the first blank MIDI slot opened a stopped, untitled one-bar clip. The track kept its displayed name, 1-MIDI. Its editor displayed Clip as the heading. Both applications were measured at the same screen position using generated projects.
+
+At a window width of 1,710 points, its Clip Detail accessibility group occupied x249 through x1416. The first 170 points held the clip properties. The original Session view ended nine points above Clip Detail. Across window heights of 750, 800, 850, 900, 950, 1,000 and 1,055 points, the editor stayed 448 points high. Its top moved from y304 to y609 while its lower edge followed the window. The full-size editor, audio editor and user-resized divider are separate states.
+
+The former Halftrack build opened the clip editor 99 points too high at the tallest size and displayed a generated clip name in both the track header and the slot. The two full-window captures immediately after the double-click matched in 3,328,242 of 7,024,680 content pixels. The original clip-properties layout and its note editor remain separate reconstruction work.
+
+After matching the initial dock height and keeping the clip untitled, the two windows matched in 3,911,072 of 7,024,680 content pixels (55.68%). The Session rectangle, and the top, bottom and right edges of the editor, matched at all seven sizes. Its inspector still occupied substantially more width, and its new clip implicitly armed the first MIDI track where the reference kept that track disarmed.

@@ -1120,3 +1120,5 @@ Editor split/cycle comparisons treat endpoints separated only by floating-point 
 The Arrangement ruler allocates 17 points to bar numbers, 11 to the loop brace and 13 to scrub and locators. These boundaries drive painting, hit testing and the Arrangement track origin. Time-signature markers add their own 16-point lane. The 21-point clock footer is a horizontal scrollbar with direct time-based dragging, keyboard and accessibility range operations. [Native ruler bands](research/timeline-navigation-contract.md#native-arrangement-ruler-bands)
 
 New Session MIDI clips start with an empty stored name. The Clip editor supplies its own visible heading for an unnamed clip. The grid and automatic track naming use the stored name, and the clip ID identifies it through rename, undo and reload.
+
+The main MIDI editor initially keeps 448 points of vertical space while the main window resizes, subject to the available workspace. Dragging its divider selects a custom size. Zooming the editor to full height retains its own layout.

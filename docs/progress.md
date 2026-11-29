@@ -2,6 +2,8 @@
 
 ## Opening an empty Session MIDI slot
 
+Integration also owns the main-window MIDI editor divider and its resize tests. A separate generated reference window retained its 448-point editor at each of seven window heights between 750 and 1,055 points. The blank Session panel grew and shrank above it. In the original the divider was nine points and the Clip panel began seven points to the right of the Device panel.
+
 Integration owns the new-clip default in the engine, the Clip editor title and the track-name regression in coordination with the Session grid contributors. In an isolated macOS factory set, double-clicking the first slot created a stopped untitled clip on track 1-MIDI. The clip cell had no name and the editor heading read Clip. The same gesture in Halftrack previously named the clip “MIDI clip” and changed the track header to “1-MIDI clip.”
 
 ## All browser text position

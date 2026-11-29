@@ -1380,11 +1380,15 @@ public:
         const bool fullSizeClip = fullSizeClipView && mainClip && showDetail;
         // Stacked, the device view runs under the clip view, as the reference's views stack.
         const bool stacked = ! secondOpen && showDetail && showPiano && stackDevices;
+        const bool mainMidiClip = mainClip && currentMidiClip() != nullptr;
+        const int preferredClipHeight = mainMidiClip && ! clipViewFraction.has_value()
+                                      ? defaultMidiEditorHeight + dividerHeight + 2
+                                      : juce::roundToInt (area.getHeight() * clipViewFraction.value_or (.58));
         const int detailHeight = ! showDetail ? 0
                                : fullSizeClip ? area.getHeight()
                                : mainClip ? juce::jmin (juce::jmax (minimumClipViewHeight, area.getHeight() - 140),
                                                          juce::jlimit (minimumClipViewHeight, juce::jmax (minimumClipViewHeight, area.getHeight() - 140),
-                                                                       juce::roundToInt (area.getHeight() * clipViewFraction)) + (stacked ? deviceHeight : 0))
+                                                                       preferredClipHeight) + (stacked ? deviceHeight : 0))
                                            : deviceHeight;
         // As the reference's default, the detail view spans the window under the browser; with View >
         // Full Height Browser the browser runs down beside it.
@@ -1403,11 +1407,12 @@ public:
         mapOverlay.setVisible (mapping()); mappingList.setVisible (mapping());
         if (mapping()) { mapOverlay.setBounds (work.withTrimmedLeft (browserBounds.getWidth() + 9)); mappingList.setBounds (browserBounds.reduced (6)); mapOverlay.toFront (false); }
         if (! browserAbove) detail = area.removeFromBottom (detailHeight);
-        dividerBounds = showDetail && ! fullSizeClip ? detail.removeFromTop (dividerHeight) : juce::Rectangle<int>();
+        dividerBounds = showDetail && ! fullSizeClip ? detail.removeFromTop (dividerHeight + (mainMidiClip ? 1 : 0)) : juce::Rectangle<int>();
+        if (showDetail && mainMidiClip && ! fullSizeClip) detail.removeFromBottom (1);
         if (showInfo && showDetail && (browserAbove || ! browserShown))
         {
             info.setBounds (detail.removeFromLeft (infoCornerWidth));
-            detail.removeFromLeft (2);
+            detail.removeFromLeft (mainMidiClip ? 9 : 2);
         }
         else if (showInfo && ! browserShown && ! showDetail)
             info.setBounds (area.removeFromBottom (infoHeight).removeFromLeft (infoCornerWidth));
@@ -3029,8 +3034,8 @@ private:
         report (session.ungroupTracks (selectedChain)); selectedChain.clear();
         refresh();
     }
-    static constexpr int minimumClipViewHeight = 340, dividerHeight = 8;
-    double clipViewFraction = .58;
+    static constexpr int minimumClipViewHeight = 340, defaultMidiEditorHeight = 448, dividerHeight = 8;
+    std::optional<double> clipViewFraction; // Set when the user drags the divider.
     juce::Rectangle<int> dividerBounds;
     static constexpr float automationMagnet = 6; // How near a grid line, in pixels, a breakpoint snaps to it.
     static constexpr int minimumArrangementHeight = 160; // What the Arrangement's mixer leaves the tracks, rulers and scroll bar.
@@ -27322,6 +27327,16 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
     launcher.mouseDown (launcherEvent (slotPoint)); launcher.mouseDoubleClick (launcherEvent (slotPoint));
     check (showPiano && currentMidiClip() != nullptr && currentMidiClip()->lengthBeats == 4 && selectedLauncherClipId.isNotEmpty(),
            "empty MIDI slot double-click creates and opens its own one-bar clip");
+    {
+        const auto initialSize = getBounds();
+        for (const int contentHeight : { 722, 772, 822, 872, 922, 972, 1027 })
+        {
+            setSize (1680, contentHeight);
+            check (pianoRoll.getHeight() == 448 && pianoRoll.getY() - launcher.getBottom() == 9,
+                   "resizing the window preserves the 448-point MIDI editor and its nine-point divider");
+        }
+        setBounds (initialSize);
+    }
     const auto launcherClipId = currentMidiClip()->id;
     const auto launcherNotePoint = juce::Point<float> (139.0f, 322.0f);
     for (const int clicks : { 1, 2 })
