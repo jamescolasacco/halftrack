@@ -3228,3 +3228,5 @@ The integration contributor owns Session header and scene-row sizing and the nat
 The integration contributor owns the empty MIDI Device View and its native external-file and Browser drop behavior. The two original factory views were compared independently.
 
 The integration contributor owns the Session Main strip’s routing controls, fader, cue and return send switches. The engine retains responsibility for the underlying routing/gain and factory colour state.
+
+The native empty MIDI panel now uses the measured background, edge inset and prompt size. Its first Halftrack rendering matched 97.96% of the fixed reference region before the edge adjustment.

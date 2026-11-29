@@ -14404,12 +14404,20 @@ private:
         {
             if (emptyDrop != EmptyDrop::none)
             {
-                g.fillAll (themes::colour (0xff363636));
-                g.setColour (themes::colour (0xffb5b5b5)); g.setFont (font (11.0f));
                 if (emptyDrop == EmptyDrop::instrument)
-                    g.drawText ("Drop an Instrument or Sample Here", getLocalBounds().withTrimmedLeft (8), juce::Justification::centred);
+                {
+                    const auto surface = getLocalBounds().withTrimmedLeft (7).reduced (0, 1);
+                    g.fillAll (themes::colour (0xff2a2a2a));
+                    g.setColour (themes::colour (0xff363636)); g.fillRoundedRectangle (surface.toFloat(), 3.0f);
+                    g.setColour (themes::colour (0xffb5b5b5)); g.setFont (font (11.0f).withHorizontalScale (1.0625f));
+                    g.drawText ("Drop an Instrument or Sample Here", getLocalBounds().withTrimmedLeft (8).translated (0, -1), juce::Justification::centred);
+                }
                 else
+                {
+                    g.fillAll (themes::colour (0xff363636));
+                    g.setColour (themes::colour (0xffb5b5b5)); g.setFont (font (11.0f));
                     g.drawText ("Drop Audio Effects Here", getLocalBounds(), juce::Justification::centred);
+                }
                 return;
             }
             g.fillAll (themes::colour (0xff262626));
@@ -33668,6 +33676,11 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                                      [] (const auto* child) { return child->isVisible(); });
             };
             check (emptyDetail(), "the empty MIDI device view exposes one drop surface without unrelated controls");
+            const auto surface = deviceChain.createComponentSnapshot (deviceChain.getLocalBounds());
+            const auto edge = themes::colour (0xff2a2a2a), inside = themes::colour (0xff363636);
+            check (surface.getPixelAt (3, 12) == edge && surface.getPixelAt (30, 0) == edge
+                   && surface.getPixelAt (10, 12) == inside && surface.getPixelAt (30, 2) == inside,
+                   "the empty device surface has the measured seven-point left inset and one-point horizontal edges");
             const auto dropPoint = deviceChain.getBounds().getCentre();
             const auto tracksBefore = state.tracks.size();
             const auto stepsBefore = session.undoSteps().size();
