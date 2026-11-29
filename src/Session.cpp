@@ -5263,6 +5263,7 @@ struct Session::Impl
             const int startPlayback = number ("startPlaybackWithRecord", 1, 2), locked = number ("lockEnvelopes", 0, 2), tapStart = number ("startPlaybackWithTapTempo", 1, 2);
             const int fullHeight = number ("fullHeightBrowser", 0, 2);
             read.fullHeightBrowser = fullHeight == 1;
+            read.showHelpView = number ("showHelpView", 1, 2) == 1;
             read.drawWithPitchLock = number ("drawWithPitchLock", 0, 2) == 1;
             const int scrubAreas = number ("permanentScrubAreas", 1, 2);
             read.permanentScrubAreas = scrubAreas == 1;
@@ -5313,6 +5314,7 @@ struct Session::Impl
         xml.setAttribute ("lockEnvelopes", next.lockEnvelopes ? 1 : 0);
         xml.setAttribute ("startPlaybackWithTapTempo", next.startPlaybackWithTapTempo ? 1 : 0);
         xml.setAttribute ("fullHeightBrowser", next.fullHeightBrowser ? 1 : 0);
+        xml.setAttribute ("showHelpView", next.showHelpView);
         xml.setAttribute ("drawWithPitchLock", next.drawWithPitchLock ? 1 : 0); xml.setAttribute ("permanentScrubAreas", next.permanentScrubAreas ? 1 : 0);
         xml.setAttribute ("autoAssignTrackColours", next.autoAssignTrackColours ? 1 : 0); xml.setAttribute ("defaultTrackColour", next.defaultTrackColour);
         xml.setAttribute ("reducedAutomaticColours", next.reducedAutomaticColours ? 1 : 0); xml.setAttribute ("randomClipColours", next.randomClipColours ? 1 : 0);

@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## Primary Help View
+
+The primary lesson pane follows the installed window’s 276-point width, right gutter, header positions and native View and Navigate shortcuts. It opens three original lessons, supports Back, Forward and Home, and remembers a closed pane across normal launches. The reference’s complete lesson contents and page navigation remain outstanding. [Measured panel](research/main-menu-contract.md#primary-help-view)
+
 ## Browser Sounds
 
 Sounds lists saved native instrument, rack and scanned instrument plug-in presets. A generated Poly Synth preset was saved, found with a case-insensitive search and loaded from an audio track into a new MIDI track. The isolated Mac UI run passed 2,877 checks. Factory content and sound-tag filtering remain open.

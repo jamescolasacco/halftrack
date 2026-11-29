@@ -22,6 +22,7 @@ public:
     void setUserLibrary (const juce::File&);
     // A new project, as File > New makes it: from the saved default set, else the built-in one.
     void startNewProject();
+    void restoreHelpView();
    #if HALFTRACK_TESTS_ENABLED
     static int runInteractionTests();
     static int runExportInteractionTests();

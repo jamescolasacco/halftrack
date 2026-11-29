@@ -2,6 +2,7 @@
 #include "ArrangementMixerControls.h"
 #include "ValueControls.h"
 #include "Theme.h"
+#include "HelpView.h"
 #include "ControlBarButton.h"
 #include "TransportBarMirror.h"
 #include "AudioClipEditor.h"
@@ -1027,6 +1028,8 @@ public:
         audioOfflineNotice.setButtonText ("Audio is off. Click to choose an output in Audio Settings.");
         audioOfflineNotice.setName ("Audio engine off");
         audioOfflineNotice.setTooltip ("Choose an audio device in Audio Settings.");
+        addChildComponent (helpView);
+        helpView.onClose = [this] { setHelpVisible (false); };
         audioOfflineNotice.onClick = [this] { showAudioSettings(); };
         audioButton.setName ("Audio settings");
         audioButton.onClick = [this] { showAudioSettings(); };
@@ -1203,7 +1206,7 @@ public:
             g.drawFittedText (message, browserList.getBounds().reduced (14).withHeight (150), juce::Justification::centred, 7);
         }
         g.setColour (line);
-        g.drawHorizontalLine (getHeight() - statusHeight, 0.0f, (float) getWidth());
+        g.drawHorizontalLine (getHeight() - statusHeight, 0.0f, (float) workspaceWidth());
         g.setColour (muted);
         g.setFont (font (10.5f));
         auto message = status.isNotEmpty() ? status
@@ -1216,7 +1219,7 @@ public:
             g.setColour (themes::colour (0xffffad56)); g.fillEllipse (icon);
             g.setColour (themes::colour (0xff191919)); g.drawText ("i", icon.toNearestInt(), juce::Justification::centred);
         }
-        else g.drawText (message, 13, getHeight() - statusHeight, getWidth() - 420, statusHeight, juce::Justification::centredLeft, true);
+        else g.drawText (message, 13, getHeight() - statusHeight, juce::jmax (0, workspaceWidth() - 420), statusHeight, juce::Justification::centredLeft, true);
         auto* device = session.audioDeviceManager().getCurrentAudioDevice();
         const auto deviceText = device != nullptr
             ? juce::String (device->getCurrentSampleRate() / 1000.0, 1) + " kHz  /  " + juce::String (device->getCurrentBufferSizeSamples()) + " smp"
@@ -1310,8 +1313,8 @@ public:
         const int endOfLoop = displayLoopTimes ? loopLengthLabel.getRight() : punchOutButton.getRight();
         const bool room = modeX - endOfLoop >= 42;
         if (room) { place (backToArrangement, endOfLoop + 2, 19); place (followActionsButton, endOfLoop + 21, 19); }
-        else { backToArrangement.setBounds (width - 205, getHeight() - statusHeight + 2, 19, 19);
-               followActionsButton.setBounds (width - 226, getHeight() - statusHeight + 2, 19, 19); }
+        else { backToArrangement.setBounds (workspaceWidth() - 205, getHeight() - statusHeight + 2, 19, 19);
+               followActionsButton.setBounds (workspaceWidth() - 226, getHeight() - statusHeight + 2, 19, 19); }
     }
 
     void resized() override
@@ -1326,10 +1329,15 @@ public:
         // Creation and zoom live in menus, keys and context menus, as in the reference workflow.
         for (auto* hidden : std::initializer_list<juce::Component*> { &importButton, &newMidiClipButton, &addTrackButton, &addMidiButton, &zoomIn, &zoomOut, &fitButton })
             hidden->setVisible (false);
+        if (helpView.isVisible())
+        {
+            auto side = area.removeFromRight (HelpView::preferredWidth + 9);
+            helpView.setBounds (side.withTrimmedRight (9).withTrimmedTop (5).withTrimmedBottom (9));
+        }
         area.removeFromBottom (statusHeight + 6);
         area.removeFromTop (5);
         area = area.reduced (9, 0);
-        mixerViewOptions.setBounds (getWidth() - 24, getHeight() - statusHeight + 3, 18, statusHeight - 6);
+        mixerViewOptions.setBounds (workspaceWidth() - 24, getHeight() - statusHeight + 3, 18, statusHeight - 6);
         mixerViewButton.setBounds (mixerViewOptions.getX() - 30, mixerViewOptions.getY(), 30, mixerViewOptions.getHeight());
         deviceViewSelector.setBounds (mixerViewButton.getX() - 46, mixerViewOptions.getY(), 40, mixerViewOptions.getHeight());
         clipViewSelector.setBounds (deviceViewSelector.getX() - 42, mixerViewOptions.getY(), 40, mixerViewOptions.getHeight());
@@ -1777,6 +1785,7 @@ public:
     void clearRecovery() { if (recoveryFile != juce::File()) recoveryFile.deleteFile(); }
     void setUserLibrary (const juce::File& folder);
     void startNewProjectFromLaunch() { startNewProject(); }
+    void restoreHelpView() { setHelpVisible (session.preferences().showHelpView); }
     void autosave()
     {
         if (recoveryFile == juce::File() || recoveryPending || session.isExporting() || state.recording) return;
@@ -18344,7 +18353,7 @@ private:
                     menuAddFolder, menuRemoveUnavailableProjects, menuClearRecentProjects, menuShowBackups, menuRevealBackups, menuSnapAutomation, menuSaveTemplate,
                     menuQuantizeSettings, menuStartWithTap, menuDelayCompensation, menuFullHeightBrowser, menuFullSizeClip, menuContentEditor, menuEnvelopeEditor, menuExpressionEditor,
                     menuCollectAndSave, menuReturnPlayPosition, menuFitNoteRange, menuSecondWindow, menuCloseWindow, menuApplyMidiTool, menuStepInput, menuCharacterPalette,
-                    menuHistoryBack, menuHistoryForward,
+                    menuHistoryBack, menuHistoryForward, menuHelpView, menuFocusHelp,
                     menuLastCommand, // New commands go before this.
                     menuSlice = 400, // Plus Session::SliceBy.
                     menuConvert = 407, // Plus Session::ConvertKind.
@@ -18395,6 +18404,7 @@ private:
             { menuFoldToNotes, key ('f') }, { menuFoldToScale, key ('g') }, { menuScaleHighlighting, key ('k') }, { menuStepInput, key ('b', cmd | shift) }, { menuApplyMidiTool, key (KeyPress::returnKey, cmd) }, { menuUndoHistory, key ('z', cmd | alt) },
             { menuFocusSession, key ('1', alt) }, { menuFocusArrangement, key ('2', alt) }, { menuFocusClip, key ('3', alt) }, { menuFocusDevices, key ('4', alt) },
             { menuFocusBrowser, key ('5', alt) }, { menuFocusGroovePool, key ('6', alt) }, { menuFocusMixer, key ('m', alt | shift) },
+            { menuHelpView, key ('7', cmd | alt) }, { menuFocusHelp, key ('7', alt) },
             { menuHistoryBack, key ('[', cmd) }, { menuHistoryForward, key (']', cmd) },
             { menuSelectLoop, key ('l', cmd | shift) }, { menuPlaySelection, key (KeyPress::spaceKey, alt) },
             { menuSetClipStart, key (KeyPress::F9Key, cmd) }, { menuSetLoopStart, key (KeyPress::F10Key, cmd) }, { menuSetLoopEnd, key (KeyPress::F11Key, cmd) }, { menuSetClipEnd, key (KeyPress::F12Key, cmd) },
@@ -19418,7 +19428,7 @@ private:
             zoomMenu.addItem (menuEntry (menuZoomReset, "Reset Zoom", zoomPercent != 100));
             popup.addSubMenu ("Zoom", zoomMenu, ! menusBlocked());
             popup.addSeparator();
-            add (90, "Info", true, showInfo); add (menuUndoHistory, "Undo History", true, undoHistoryWindow != nullptr);
+            add (90, "Info", true, showInfo); add (menuHelpView, "Help View", true, helpView.isVisible()); add (menuUndoHistory, "Undo History", true, undoHistoryWindow != nullptr);
             popup.addSeparator();
             add (menuToggleView, "Toggle Arrangement/Session View");
             popup.addSeparator();
@@ -19486,7 +19496,7 @@ private:
             // and Edit's commands then act there.
             add (menuFocusSession, "Session View"); add (menuFocusArrangement, "Arrangement View");
             add (menuFocusClip, "Clip View", currentMidiClip() != nullptr || selectedAudioClip() != nullptr); add (menuFocusDevices, "Device View");
-            add (menuFocusBrowser, "Browser"); add (menuFocusGroovePool, "Groove Pool");
+            add (menuFocusBrowser, "Browser"); add (menuFocusGroovePool, "Groove Pool"); add (menuFocusHelp, "Help View");
             popup.addSeparator();
             // Focus Mixer is the Arrangement's, as the reference's is enabled only there.
             add (menuFocusMixer, "Mixer", ! showSession);
@@ -19747,6 +19757,11 @@ private:
             case menuOverview: session.setArrangementOverview (! state.arrangementOverview); refresh(); resized(); break;
             case menuSceneSettings: session.setSceneSettingsShown (! state.sceneSettingsShown); refresh(); launcher.repaint(); break;
             case menuGroovePool: openGroovePool(); return;
+            case menuHelpView: setHelpVisible (! helpView.isVisible()); return;
+            case menuFocusHelp:
+                setHelpVisible (true);
+                if (helpView.isShowing()) helpView.grabKeyboardFocus();
+                return;
             case menuUndoHistory: toggleUndoHistory(); return;
             case menuFocusSession: case menuFocusArrangement: case menuFocusClip: case menuFocusDevices: case menuFocusBrowser: case menuFocusGroovePool: case menuFocusMixer:
                 focusPart (id); return;
@@ -20926,6 +20941,18 @@ private:
     };
     InfoView info;
     bool showInfo = true, showBrowser = true, showDetail = true;
+    HelpView helpView;
+    int workspaceWidth() const { return getWidth() - (helpView.isVisible() ? HelpView::preferredWidth + 9 : 0); }
+    void setHelpVisible (bool visible)
+    {
+        auto prefs = session.preferences();
+        if (prefs.showHelpView != visible)
+        {
+            prefs.showHelpView = visible;
+            if (auto result = session.setPreferences (prefs); result.failed()) { report (result); return; }
+        }
+        helpView.setVisible (visible); resized(); menuItemsChanged(); repaint();
+    }
     static constexpr int infoCornerWidth = 224;
     static constexpr int infoHeight = 110;
     // Preferences, after the reference's Record, Warp & Launch settings.
@@ -28252,7 +28279,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             session.stop(); refresh();
         }
         const juce::String folds = std::any_of (state.tracks.begin(), state.tracks.end(), [] (const auto& t) { return ! t.folded; }) ? "Fold All Tracks" : "Unfold All Tracks";
-        juce::StringArray view { "Full Screen", "Second Window", "Zoom >", "-", "Info", "Undo History", "-", "Toggle Arrangement/Session View", "-", "Clip View", "Device View", "Toggle Clip/Device View", "Expand Clip View", "Hide Device View", "-", "Content Editor", "Envelope Editor", "Expression Editor", "-",
+        juce::StringArray view { "Full Screen", "Second Window", "Zoom >", "-", "Info", "Help View", "Undo History", "-", "Toggle Arrangement/Session View", "-", "Clip View", "Device View", "Toggle Clip/Device View", "Expand Clip View", "Hide Device View", "-", "Content Editor", "Envelope Editor", "Expression Editor", "-",
                                  "Browser", "Groove Pool", "Full Height Browser", "-", "Search in Browser", "Show Similar Files", "-", "Plug-In Windows" };
        #if JUCE_MAC
         view.add ("Video Window");
@@ -28265,7 +28292,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
        #if ! JUCE_MAC
         options.addArray ({ "-", "Preferences..." });
        #endif
-        expect ("Navigate", { "Session View", "Arrangement View", "Clip View", "Device View", "Browser", "Groove Pool", "-", "Mixer", "-", "Browser History Back", "Browser History Forward" });
+        expect ("Navigate", { "Session View", "Arrangement View", "Clip View", "Device View", "Browser", "Groove Pool", "Help View", "-", "Mixer", "-", "Browser History Back", "Browser History Forward" });
         expect ("Options", options);
         // The reference's shortcuts, shown on the items.
         const auto shortcut = [&] (const juce::String& name, int id, const juce::KeyPress& key)
@@ -28552,6 +28579,30 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             showArrangementView(); refresh();
         }
         {
+            const auto priorSize = getLocalBounds();
+            setSize (1710, 1027);
+            const auto previousHelpPreference = session.preferences().showHelpView;
+            check (shortcut ("View", menuHelpView, juce::KeyPress ('7', juce::ModifierKeys (cmd | alt), 0))
+                       && shortcut ("Navigate", menuFocusHelp, juce::KeyPress ('7', juce::ModifierKeys (alt), 0)),
+                   "the two native Help View commands expose their respective shortcuts");
+            menuItemSelected (menuFocusHelp, 5);
+            check (helpView.isVisible() && helpView.getBounds() == juce::Rectangle<int> (1425, toolbarBounds.getBottom() + 5, 276, 1027 - toolbarBounds.getBottom() - 14)
+                       && mixerViewOptions.getRight() < helpView.getX(), "Help View docks beside the workspace and its status controls");
+            const auto action = [&] (const char* name)
+            { return dynamic_cast<juce::Button*> (findNamed (helpView, name)); };
+            auto* lesson = action ("Play a MIDI clip"); auto* back = action ("Back"); auto* forward = action ("Forward"); auto* home = action ("View All Lessons");
+            auto* close = action ("Close Help View");
+            check (lesson && back && forward && home && close && ! back->isEnabled() && ! forward->isEnabled()
+                       && close->getBounds() == juce::Rectangle<int> (2, 1, 15, 15)
+                       && home->getBounds() == juce::Rectangle<int> (259, 1, 15, 15), "the lesson pane has the measured header and an empty navigation history");
+            lesson->onClick(); check (! lesson->isVisible() && back->isEnabled(), "opening a lesson displays its instructions");
+            back->onClick(); check (lesson->isVisible() && forward->isEnabled(), "Back restores the lesson index");
+            forward->onClick(); home->onClick(); check (lesson->isVisible() && ! forward->isEnabled(), "Forward reopens a lesson and View All Lessons returns to the index");
+            close->onClick(); restoreHelpView();
+            check (! helpView.isVisible() && ! session.preferences().showHelpView && ! entry ("View", menuHelpView)->isTicked,
+                   "closing Help View persists its state and restores the workspace width");
+            auto restorePrefs = session.preferences(); restorePrefs.showHelpView = previousHelpPreference; session.setPreferences (restorePrefs);
+            setSize (priorSize.getWidth(), priorSize.getHeight());
             // Navigate's focus commands show their part of the window and give it Edit's commands.
             check (shortcut ("Navigate", menuHistoryBack, juce::KeyPress ('[', juce::ModifierKeys (cmd), 0))
                    && shortcut ("Navigate", menuHistoryForward, juce::KeyPress (']', juce::ModifierKeys (cmd), 0)),
@@ -33619,4 +33670,5 @@ void MainComponent::Impl::setUserLibrary (const juce::File& folder)
 }
 void MainComponent::setUserLibrary (const juce::File& folder) { impl->setUserLibrary (folder); }
 void MainComponent::startNewProject() { impl->startNewProjectFromLaunch(); }
+void MainComponent::restoreHelpView() { impl->restoreHelpView(); }
 }
