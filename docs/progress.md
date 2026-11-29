@@ -3274,3 +3274,5 @@ The integration contributor owns the measured Play and Session Record glyphs and
 The README and feature ledger now describe the current target for the entire desktop interface. The opening-window measurements cover the factory Session state at a fixed size and display scale.
 
 The integration contributor owns the All browser's Standard MIDI File filter, index and import tests, coordinating the read-only Session validation used before creating tracks or scenes for a file.
+
+The integration contributor owns the built-in Arrangement track layout and factory project regression tests. A paired menu switch in generated macOS projects measured four 88-point ordinary tracks and two 19-point return rows.

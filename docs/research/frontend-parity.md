@@ -108,3 +108,9 @@ swiftc -O scripts/compare_ui_captures.swift -o /tmp/halftrack-compare-ui
 ## Transport symbols
 
 In the idle 19-point transport controls, the original Play mark has a 13-point horizontal extent and stands 15 points high. Its left edge is 3 points inside the control. Session Record has a 9-point outer diameter and a 7-point inner diameter. These measurements come from the separately captured 2× factory window. Halftrack draws both from geometric primitives.
+
+## Switching the factory project to Arrangement
+
+The View menu switched two generated factory projects from Session to Arrangement at 1710 × 1055 points, 2×. A second capture of the original opening Session matched the entire first content capture across all 7,024,680 pixels. In Arrangement, source a71c097 matched 2,241,003 of those pixels (31.902%). The central 1097 × 760-point workspace alone matched 61,734 of 3,334,880 (1.851%). The project contents, colors, and view toggle were controlled; this measurement includes every visible difference below the title bar.
+
+The original ordinary track title bodies began at global y = 159, 247, 335 and 423 with 88-point spacing. Return titles began at y = 782 and 801. The generated project stores all four ordinary rows unfolded and both returns folded. Halftrack now initializes those layout properties when creating its built-in project. Saved user heights and fold states remain independently editable.

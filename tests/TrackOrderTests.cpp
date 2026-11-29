@@ -402,10 +402,17 @@ int runTrackOrderTests (const juce::File& artifacts)
                    "two MIDI tracks without instruments, two audio tracks, and returns with a reverb and a delay: " + names.joinIntoString (", "));
             check (state.scenes.size() == 8 && std::abs (state.tempo - 120) < 1e-9 && state.timeSignature.numerator == 4 && state.timeSignature.denominator == 4
                        && ! state.dirty && ! s.canUndo() && state.projectFile == juce::File(), "eight scenes, 120 BPM in 4/4, untitled, unchanged and without history");
+            check (std::all_of (state.tracks.begin(), state.tracks.begin() + 4, [] (const auto& t) { return ! t.folded && t.height == 88; })
+                       && state.tracks[4].folded && state.tracks[5].folded,
+                   "the factory Arrangement opens with four full-height tracks and two folded returns");
+            ok (s.setTrackHeight (state.tracks[0].id, 113), "resize a factory track");
+            ok (s.setTrackFolded (state.tracks[4].id, false), "unfold a factory return");
             const auto factory = root.getChildFile ("factory-returns.halftrack");
             ok (s.saveProject (factory), "save factory returns");
             ok (s.loadProject (factory), "reopen factory returns");
             const auto reopened = s.snapshot();
+            check (reopened.tracks[0].height == 113 && reopened.tracks[1].height == 88 && ! reopened.tracks[4].folded && reopened.tracks[5].folded,
+                   "the saved track sizes and fold overrides take precedence on reopen");
             check (reopened.tracks[4].plugins[0].id == state.tracks[4].plugins[0].id && reopened.tracks[4].name == "A-Reverb"
                        && reopened.tracks[5].plugins[0].id == state.tracks[5].plugins[0].id && reopened.tracks[5].name == "B-Delay",
                    "the factory devices and their automatic return names survive a save and reopen");

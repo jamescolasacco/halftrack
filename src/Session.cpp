@@ -8767,7 +8767,12 @@ Result Session::startProject (bool builtInDefaultSet)
             0xff3ec303, 0xff87ff68, 0xff02bfaf, 0xff18e9ff, 0xffffa529, 0xffff3536
         };
         for (int i = 0; i < (int) factoryColours.size(); ++i)
-            impl->track (i)->setColour (juce::Colour (factoryColours[(size_t) i]));
+        {
+            auto* track = impl->track (i);
+            track->setColour (juce::Colour (factoryColours[(size_t) i]));
+            if (isReturn (*track)) track->state.setProperty (trackFoldedProperty, true, nullptr);
+            else track->state.setProperty (trackHeightProperty, 88, nullptr);
+        }
         impl->edit->state.setProperty (mainColourProperty, juce::Colour (0xffbffb00).toString(), nullptr);
         impl->edit->state.setProperty (colourSequenceProperty, 1153618690, nullptr);
         impl->edit->state.setProperty (nextTrackColourProperty, 7, nullptr);

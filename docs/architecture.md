@@ -1098,3 +1098,5 @@ The All browser uses a fixed Name header and a flat list of catalog rows. With n
 The primary and secondary transport controls use the same button painter. The Play and Session Record marks scale around the centre of their 19-point interactive areas.
 
 The All browser indexes Standard MIDI Files separately from saved Halftrack clips. A MIDI file uses the existing Arrangement or Session import path when activated or dragged. Collections retain its path, while imported clips hold their own MIDI events.
+
+The built-in default project initializes normal Arrangement track heights and return fold flags in the same track state used for user edits. Opening a saved set or a custom template restores its own sizing.
