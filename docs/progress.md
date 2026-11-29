@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## Opening interface evidence
+
+QA compared 112 observed top-level macOS shortcuts with Halftrack at `ebfe0d4`. Ninety-eight had a corresponding menu action and key binding. The [opening-window evidence](research/frontend-parity.md) lists the other 14, the observed surfaces and the outstanding visual and interaction comparisons.
+
 ## November 28, 2026 · Continuing reconstruction
 
 The engine contributor owns the pulse oscillator, width editor, corresponding project migration and offline comparisons. Three single-note Session exports at independent width settings matched the original sustained fundamental within 0.00029 dB and relative harmonics 2–16 within 0.0000064 dB. Measured onset differs by up to 25 frames. Sub-oscillator, sync and width modulation remain open. [Measurements](research/analog-pulse.md)
