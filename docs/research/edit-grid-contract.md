@@ -24,7 +24,7 @@ The reference's own Set files give the defaults, the same in 5314 of the 5320 gr
 - no tuplets;
 - snapping on.
 
-The rest comes from static reading of the reference's code (Live 12.2.1, arm64). The constants are noted locally in ignored research notes. None of it is measured in the running app.
+The rest comes from static reading of the reference's code (Live 12.2.1, arm64). The constants are noted locally in ignored research notes. The lane colors and visible grid positions below were also measured in the running app.
 
 ## Behaviour
 
@@ -103,3 +103,18 @@ The keys themselves need the editor focused, which only an active app gives, so 
 - **Tuplet commands.** Quintuplets and septuplets are kept and named, but no command chooses them. Bigger/Smaller Tuplet and the "no grid" step past 1/16384 are not offered.
 - **Which gestures round down.** The reference rounds some gestures down and others to the nearest line. Which ones round down is unknown, so Halftrack rounds all of them to the nearest line.
 - **Expression lanes.** The reference also keeps a separate expression grid per clip, which Halftrack does not have.
+
+## Arrangement timeline body
+
+In the factory Arrangement on macOS 12.2.1, the 1710 × 1055-point window places the timeline body at window x319, y120, width 806 and height 678. The body includes ordinary tracks, the track drop area, both returns and Main. All use the same musical bands. The first 16 bars use the first shade, bars 17–32 use the second, and the shades repeat. At this zoom one bar spans about 15.689 points. A 1280-point factory window shows a line every two bars, with the same 16-bar shading boundaries.
+
+| Dark theme surface | Bars 1–16 fill | Grid line | Bars 17–32 fill | Grid line |
+| --- | --- | --- | --- | --- |
+| Ordinary or empty | `#323232` | `#242424` | `#363636` | `#262626` |
+| Selected track | `#404040` | `#2d2d2d` | `#464646` | `#313131` |
+
+The vertical lines are one point wide. Solid two-point dividers separate adjacent lanes. The empty space between ordinary tracks and the pinned returns contains the centered drop instruction. The stationary insert marker was visible in the selected row in the reference. Halftrack paints these elements from the current tempo map, meter markers, selected tracks and scroll position.
+
+At 2× resolution, the comparison region was x638, y240, width 1612 and height 1356 in the uncropped window images. Of its 2,185,872 physical pixels, 241 matched in a71c097 and 23 matched after the factory track-height and scrollbar corrections. With the timeline paint change, 1,796,268 matched (82.18%). In the broader 1097 × 760-point workspace this moved the exact match from 2.67% after the height correction to 56.53%. Both measurements include the earlier candidate's 21-point vertical displacement at the start of the first lane. The body regions use fixed window coordinates and include text and row separators. The comparison covers a single empty factory project, in one theme, at one size.
+
+A second capture at a different insert-marker blink phase yielded 1,796,008 exact body pixels. Four factory UI assertions check both fills and their lines, selected-track changes, the two-point separators and drop hit areas.
