@@ -3095,3 +3095,9 @@ Poly Synth exposes first-amplifier sustain time in seconds. Its exponential segm
 The dedicated Poly Synth 24 dB low-pass work spans the instrument engine, native controls and audio tests. The engine and integration owners have been notified.
 
 Poly Synth can now select Filter 1 under Low pass 24 and set cutoff from 30 to 22,000 Hz and Q from 0.1 to 120. New instruments select the source-verified four-pole model with a 22,000 Hz base cutoff and Q 0.1. Previously saved instruments retain their historical Low pass 24 response. The new model matched 39,096 original output samples on Apple Silicon and has portable numeric regression coverage. Three complete original host recordings confirm the open and resonant responses away from a single operating point. [Filter comparison](research/analog-paired-sine.md)
+
+## First amplifier envelope
+
+The research agent owns the first amplifier's gate, attack, decay and release stages, instrument integration, per-mode editor controls, persistence defaults and paired instrument tests on the envelope branch. The oscillator source and filter have separate owners and checkpoints.
+
+Amp 1 has per-voice linear and exponential contours with physical A/D/R times and exposed sustain level. Direct gated comparisons matched every one of 168,132 original outputs across five rates and three patches. Two independently captured native renders confirm the attack, decay and release motion. The app preserves earlier envelopes when reopening projects, presets and alternate settings. Native loop, free-running behavior, and full modulation routing remain separate work. [Paired amplitude measurements](research/analog-paired-sine.md)

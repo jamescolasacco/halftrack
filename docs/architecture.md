@@ -974,3 +974,7 @@ When the selected type is Low pass 24, the Filter 1 model cascades two two-state
 The main editor matches the full keyboard modifiers before committing time-range edits. Command on macOS and Control on Windows/Linux perform ordinary edits, with Shift added for time edits. Alternate view commands pass to the menu shortcut handler. A drag-selection regression sends the fit and expand shortcuts across the middle of a MIDI clip, verifies its position and count, then verifies that plain Consolidate still works.
 
 The Edit menu also exposes Fit to Time Range when the piano roll has both selected notes and a time range. The menu and keyboard share the existing note-scaling operation and undo transaction.
+
+## Poly Synth first-amplifier contour
+
+Amp 1 offers exponential or linear attack, decay, timed sustain and release. Its attack, decay and release times are stored in seconds. The gain is dimensionless. A held note runs to the specified sustain level and then follows its sustain-time segment. Non-legato retriggers above 0.0001 amplitude first ramp to zero over one millisecond. The envelope exposes each frame before advancing, including the boundary sample between stages. Each sounding voice owns fixed-size state. The Standard setting uses the previous amplifier shape, and missing settings in saved projects, presets and A/B snapshots select Standard. The new contour uses the existing MIDI gate and voice allocation.

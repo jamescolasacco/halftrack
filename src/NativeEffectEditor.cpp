@@ -141,7 +141,8 @@ public:
                 control.setRange (spec.minimum, spec.maximum, spec.integer ? 1.0 : 0.0);
                 const bool filter1 = kind == Session::EffectKind::polySynth
                                   && (i == instruments::poly::filter1CutoffHz || i == instruments::poly::filter1Q);
-                if (isNoiseColor || filter1 || (kind == Session::EffectKind::polySynth && i == instruments::poly::ampSustainSeconds))
+                const bool amp1 = kind == Session::EffectKind::polySynth && i >= instruments::poly::amp1Attack && i <= instruments::poly::amp1Release;
+                if (isNoiseColor || filter1 || amp1 || (kind == Session::EffectKind::polySynth && i == instruments::poly::ampSustainSeconds))
                     control.setNormalisableRange ({ spec.minimum, spec.maximum,
                         [this, i] (double, double, double position) -> double { return effectProportionToValue (kind, static_cast<int> (i), static_cast<float> (position)); },
                         [this, i] (double, double, double hz) -> double { return effectValueToProportion (kind, static_cast<int> (i), static_cast<float> (hz)); } });
@@ -173,6 +174,7 @@ public:
                     control.textFromValueFunction = [] (double v) { return juce::String (v*100, 1) + "%"; };
                     control.valueFromTextFunction = [] (const juce::String& t) { return t.getDoubleValue()/100; };
                 }
+                else if (amp1 && unit.trim() == "s") control.setNumDecimalPlacesToDisplay (3);
                 else control.setNumDecimalPlacesToDisplay (spec.integer || unit.contains ("Hz") || unit.contains ("deg") ? 0 : unit.contains ("dB") || unit.contains ("ms") ? 1 : 2);
                 control.updateText(); // The text box predates the formatter; refresh unchanged initial values.
                 control.onDragStart = [this] { session.beginEditGesture ("Adjust " + juce::String (effectName (kind))); dragging = true; };
@@ -409,6 +411,13 @@ public:
             if (kind == Session::EffectKind::polySynth)
             {
                 namespace poly = instruments::poly;
+                const bool ampOn = v[poly::ampPathMode] == static_cast<float> (poly::AmpPathMode::on);
+                const bool nativeContour = ampOn && v[poly::ampContour] != 0;
+                choices[poly::ampContour].setEnabled (enabled && ampOn && ! mapped[poly::ampContour]);
+                for (auto i : { poly::amp1Attack, poly::amp1Decay, poly::amp1Sustain, poly::amp1Release })
+                    sliders[i].setEnabled (enabled && nativeContour && ! mapped[i]);
+                for (auto i : { poly::ampAttack, poly::ampDecay, poly::ampSustain, poly::ampRelease })
+                    sliders[i].setEnabled (enabled && ! nativeContour && ! mapped[i]);
                 const bool lowPass24 = v[poly::filterType] == 2;
                 const bool filter1 = lowPass24 && v[poly::filter24Model] != 0;
                 choices[poly::filter24Model].setEnabled (enabled && lowPass24 && ! mapped[poly::filter24Model]);

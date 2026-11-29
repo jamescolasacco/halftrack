@@ -420,7 +420,12 @@ constexpr EffectParameter polySynthFields[] {
     { "ampSustainSeconds", "Amp sustain time", .1f, 1000, 1000, 0, " s" },
     { "filter24Model", "Low-pass 24 model", 0, 1, 1, 0, "", "Standard|Filter 1" },
     { "filter1CutoffHz", "Filter 1 cutoff", 30, 22000, 22000, 0, " Hz" },
-    { "filter1Q", "Filter 1 Q", .1f, 120, .1f, 0, "" } };
+    { "filter1Q", "Filter 1 Q", .1f, 120, .1f, 0, "" },
+    { "ampContour", "Amp envelope", 0, 2, 1, 0, "", "Standard|Exponential|Linear" },
+    { "amp1Attack", "Amp 1 attack", .005f, 15, .005f, 0, " s" },
+    { "amp1Decay", "Amp 1 decay", .005f, 15, .6254525781f, 0, " s" },
+    { "amp1Sustain", "Amp 1 sustain", 0, 1, .5f, 0, "%" },
+    { "amp1Release", "Amp 1 release", .005f, 15, .4999542534f, 0, " s" } };
 #define OPERATOR(N, L, D, S) { "op" N "Coarse", "Op " N " coarse", 0, 48, 1, 0, "", nullptr, true }, { "op" N "Fine", "Op " N " fine", 0, 1, 0, 0, "" }, \
     { "op" N "Level", "Op " N " level", 0, 1, L, 0, "%" }, { "op" N "Attack", "Op " N " attack", 0, 10000, 1, 100, " ms" }, \
     { "op" N "Decay", "Op " N " decay", 1, 10000, D, 300, " ms" }, { "op" N "Sustain", "Op " N " sustain", 0, 1, S, 0, "%" }, \
@@ -590,6 +595,15 @@ double effectTailSeconds (Kind kind, double rate) noexcept
 }
 float effectValueToProportion (Kind kind, int parameter, float value) noexcept
 {
+    if (kind == Kind::polySynth && (parameter == instruments::poly::amp1Attack || parameter == instruments::poly::amp1Decay
+                                     || parameter == instruments::poly::amp1Release))
+        return instruments::filter24::controlPosition (value, .005f, 15.f);
+    if (kind == Kind::polySynth && parameter == instruments::poly::amp1Sustain)
+    {
+        if (value == .5f) return .5f;
+        const float scalar = std::clamp (value, 0.0f, 1.0f) * 127.0f;
+        return scalar <= 64.0f ? scalar / 128.0f : (scalar - 1.0f) / 126.0f;
+    }
     if (kind == Kind::polySynth && parameter == instruments::poly::filter1CutoffHz)
         return instruments::filter24::controlPosition (value, 30.0f, 22000.0f);
     if (kind == Kind::polySynth && parameter == instruments::poly::filter1Q)
@@ -607,6 +621,11 @@ float effectValueToProportion (Kind kind, int parameter, float value) noexcept
 }
 float effectProportionToValue (Kind kind, int parameter, float proportion) noexcept
 {
+    if (kind == Kind::polySynth && (parameter == instruments::poly::amp1Attack || parameter == instruments::poly::amp1Decay
+                                     || parameter == instruments::poly::amp1Release))
+        return instruments::filter24::controlValue (proportion, .005f, 15.f);
+    if (kind == Kind::polySynth && parameter == instruments::poly::amp1Sustain)
+        return instruments::amplifier::panFromNormalized (proportion);
     if (kind == Kind::polySynth && parameter == instruments::poly::filter1CutoffHz)
         return instruments::filter24::controlValue (proportion, 30.0f, 22000.0f);
     if (kind == Kind::polySynth && parameter == instruments::poly::filter1Q)
@@ -1112,6 +1131,7 @@ Settings NativeEffectPlugin::readSettings() const
     for (size_t i = 0; i < fields.size(); ++i) s.values[i] = state.getProperty (fields[i].key, fields[i].initial);
     if (kind == Kind::polySynth && ! state.hasProperty ("noiseColorHz"))
         s.values[instruments::poly::noiseColorHz] = noise::maximumColorHz;
+    if (kind == Kind::polySynth && ! state.hasProperty ("ampContour")) s.values[instruments::poly::ampContour] = 0;
     if (kind == Kind::polySynth && ! state.hasProperty ("filter24Model")) s.values[instruments::poly::filter24Model] = 0;
     if (kind == Kind::polySynth && ! state.hasProperty ("ampSustainTimed")) s.values[instruments::poly::ampSustainTimed] = 0;
     if (kind == Kind::polySynth && ! state.hasProperty ("ampPathMode"))
