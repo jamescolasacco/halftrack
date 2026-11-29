@@ -1002,6 +1002,8 @@ The main editor lays out the transport in logical points relative to the native 
 
 One editor controller owns the Arrangement timeline, Session grid, selection and transport. The secondary native window borrows the existing grid or the timeline, ruler, overview and Arrangement mixer. Toggling Tab changes their parent surfaces and recalculates their bounds. Both edit the same Session and undo history. Closing the window returns the borrowed components before the native window is destroyed. The main window retains the browser and Info view.
 
+For a clip drag between windows, the controller resolves the screen point against the visible desktop component and converts it into Arrangement or Session coordinates. Both directions use the same project edit and clipboard-free copy logic as dragging over a view selector.
+
 Audio and MIDI clips carry the same root, scale identity and enabled state. New clips inherit the current scale. Editing the three properties writes an undoable clip change. Project loading validates their type and bounds before replacing the edit. An audio clip's scale settings are metadata available to scale-aware features. [Reference behavior](https://www.ableton.com/en/manual/live-concepts/#scale-awareness)
 
 ## Transport scale editing
