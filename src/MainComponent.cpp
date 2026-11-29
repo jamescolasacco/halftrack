@@ -1013,6 +1013,7 @@ public:
         if (session.preferences().computerMidiKeyboard) setComputerKeyboard (true);
         updateBrowser();
         refresh();
+        applyProjectView();
         startTimerHz (24);
         setWantsKeyboardFocus (true);
     }
@@ -1673,6 +1674,7 @@ public:
     {
         if (recoveryFile == juce::File() || recoveryPending || session.isExporting() || state.recording) return;
         if (! state.dirty) { clearRecovery(); return; }
+        rememberProjectView();
         if (const auto result = session.writeRecovery (recoveryFile); result.failed()) { status = result.getErrorMessage(); statusFrames = 24 * 5; }
     }
     void offerRecovery()
@@ -1691,7 +1693,7 @@ public:
             juce::File from;
             const auto recovered = safe->session.recoverProject (safe->recoveryFile, from);
             safe->report (recovered, from != juce::File() ? "Recovered unsaved work from " + from.getFileName() + ". Use Save As to keep it." : "Recovered unsaved work. Save it to keep it.");
-            if (recovered.wasOk()) safe->resetView();
+            if (recovered.wasOk()) safe->restoreDocumentView();
         }), true);
     }
     void ensureSaved (std::function<void()> action)
@@ -15166,6 +15168,7 @@ private:
     juce::Result saveTemplate (const juce::File& file)
     {
         if (auto r = file.getParentDirectory().createDirectory(); r.failed()) return r;
+        rememberProjectView();
         const auto result = session.saveDefaultSet (file);
         if (browserCategory == BrowserCategory::templates) updateBrowser();
         return result;
@@ -15198,7 +15201,9 @@ private:
         {
             if (safe == nullptr) return;
             safe->session.closePluginEditors();
-            safe->report (safe->session.newProjectFromDefaultSet (file)); safe->resetView();
+            const auto result = safe->session.newProjectFromDefaultSet (file);
+            safe->report (result);
+            if (result.wasOk()) safe->restoreDocumentView();
         });
     }
     // A template's Set Default Set, as the reference's context menu has it: new projects start from it.
@@ -15233,7 +15238,9 @@ private:
         // New projects start from the default set when one has been saved, and otherwise from one like
         // the reference's built-in default Set.
         const auto template_ = defaultSetFile();
-        report (template_.existsAsFile() ? session.newProjectFromDefaultSet (template_) : session.newBuiltInDefaultProject()); resetView();
+        const auto result = template_.existsAsFile() ? session.newProjectFromDefaultSet (template_) : session.newBuiltInDefaultProject();
+        report (result);
+        if (result.wasOk()) restoreDocumentView();
     }
     void savePresetDialog (const juce::String& pluginId, const juce::String& device)
     {
@@ -17997,7 +18004,7 @@ private:
     void reportOpened (const juce::Result& result)
     {
         if (result.failed()) { report (result); return; }
-        refresh();
+        restoreDocumentView();
         report (result, (missingPluginSummary() + " " + missingMediaSummary()).trim());
     }
     // Where Insert puts a new track, as the reference's does: after the last selected track in track
@@ -18126,6 +18133,52 @@ private:
         session.endEditGesture(); refresh();
         if (! copies.isEmpty()) { selectArrangementClip (copies[0]); selectedClipIds = copies.size() > 1 ? copies : juce::StringArray(); canvas.repaint(); }
     }
+    void rememberProjectView()
+    {
+        Session::ProjectView selected;
+        selected.session = mainShowsSession(); selected.detailVisible = showDetail;
+        selected.clipDetail = secondOpen ? mainClipWhenSplit : showPiano;
+        selected.stackedDevices = ! secondOpen && stackDevices && showPiano;
+        if (const auto* track = currentTrack())
+        {
+            selected.trackId = track->id;
+            if (selectedLauncherClipId.isNotEmpty()) selected.clipId = selectedLauncherClipId;
+            else if (juce::isPositiveAndBelow (selectedClip, (int) track->clips.size()))
+                selected.clipId = track->clips[(size_t) selectedClip].id;
+        }
+        selected.sceneId = selectedSceneId;
+        session.setProjectView (selected);
+    }
+    void applyProjectView()
+    {
+        const auto saved = session.projectView();
+        if (! saved) return;
+        showSession = saved->session; showPiano = saved->clipDetail; stackDevices = saved->stackedDevices;
+        showDetail = saved->detailVisible; showScene = false; fullSizeClipView = false;
+        const auto [trackIndex, sceneIndex] = launcherIndices (saved->trackId, saved->sceneId);
+        selectedTrack = state.tracks.empty() ? -1 : juce::jmax (0, trackIndex);
+        selectedSceneId = state.scenes.empty() ? juce::String() : state.scenes[(size_t) juce::jmax (0, sceneIndex)].id;
+        multiSelectedTracks.clear(); selectedChain.clear(); extraSelectedScenes.clear(); selectedSlots.clear();
+        selectedClipIds.clear(); timeSelection = {}; selectedClip = -1; selectedLauncherClipId.clear();
+        if (const auto* track = currentTrack(); track != nullptr && saved->clipId.isNotEmpty())
+        {
+            for (int c = 0; c < (int) track->clips.size(); ++c)
+                if (track->clips[(size_t) c].id == saved->clipId) { selectedClip = c; break; }
+            if (selectedClip < 0)
+                for (const auto& slot : track->slots) if (slot.hasClip && slot.clip.id == saved->clipId)
+                { selectedLauncherClipId = slot.clip.id; break; }
+        }
+        if (secondOpen)
+        {
+            mainSessionWhenSplit = showSession; mainClipWhenSplit = showPiano;
+            setWorkspaceFocus (false); placeWorkspaces();
+        }
+        else resized();
+        clickedArea = saved->session ? Area::session : Area::arrangement;
+        refresh();
+    }
+    void restoreDocumentView() { resetView(); applyProjectView(); }
+
     void resetView()
     {
         selectedTrack = -1; selectedClip = -1; selectedLauncherClipId.clear(); selectedSceneId.clear(); viewStart = 0; showPiano = false; resized();
@@ -19445,7 +19498,7 @@ private:
         switch (id)
         {
             case 1: ensureSaved ([safe = juce::Component::SafePointer<Impl> (this)] { if (safe != nullptr) safe->startNewProject(); }); break;
-            case 11: report (session.saveDefaultSet (defaultSetFile()), "Saved as the default set for new projects."); break;
+            case 11: rememberProjectView(); report (session.saveDefaultSet (defaultSetFile()), "Saved as the default set for new projects."); break;
             case 2: openDialog(); break;
             case 3: saveProject (false); break;
             case 4: saveProject (true); break;
@@ -19682,6 +19735,7 @@ private:
     {
         if (! saveAs && state.projectFile != juce::File())
         {
+            rememberProjectView();
             auto result = session.saveProject (state.projectFile);
             report (result, "Project and media saved."); refresh();
             if (result.wasOk() && onSaved) onSaved();
@@ -19694,6 +19748,7 @@ private:
             [safe, onSaved] (const juce::FileChooser& fc)
             {
                 if (safe == nullptr || fc.getResult() == juce::File()) return;
+                safe->rememberProjectView();
                 auto result = safe->session.saveProject (fc.getResult().withFileExtension ("halftrack"));
                 safe->report (result, "Project and media saved."); safe->refresh();
                 if (result.wasOk() && onSaved) onSaved();
@@ -19709,6 +19764,7 @@ private:
             {
                 if (safe == nullptr || fc.getResult() == juce::File()) return;
                 const auto file = fc.getResult().withFileExtension ("halftrack");
+                safe->rememberProjectView();
                 safe->report (safe->session.saveProjectCopy (file), "Saved a copy as " + file.getFileName() + ".");
             });
     }
@@ -19777,7 +19833,7 @@ private:
         {
             if (safe == nullptr) return;
             safe->session.closePluginEditors();
-            safe->reportOpened (safe->session.loadProject (file)); safe->resetView();
+            safe->reportOpened (safe->session.loadProject (file));
         });
     }
     void openDialog()
@@ -19792,7 +19848,7 @@ private:
                 {
                     if (safe == nullptr || fc.getResult() == juce::File()) return;
                     safe->session.closePluginEditors();
-                    safe->reportOpened (safe->session.loadProject (fc.getResult())); safe->resetView();
+                    safe->reportOpened (safe->session.loadProject (fc.getResult()));
                 });
         });
     }
@@ -22429,7 +22485,7 @@ private:
         if (files.size() == 1 && juce::File (files[0]).hasFileExtension ("halftrack"))
         {
             auto safe = juce::Component::SafePointer<Impl> (this); auto file = juce::File (files[0]);
-            ensureSaved ([safe, file] { if (safe != nullptr) { safe->reportOpened (safe->session.loadProject (file)); safe->resetView(); } }); return;
+            ensureSaved ([safe, file] { if (safe != nullptr) { safe->reportOpened (safe->session.loadProject (file)); } }); return;
         }
         if (showSession && showPiano)
         {
@@ -33016,14 +33072,45 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             setBrowserCategory (BrowserCategory::audioEffects);
         }
         session.setTempo (97); refresh();
+        showArrangementView(); selectTrack (1); setDetailViews (false, true);
+        const auto customTrack = currentTrack()->id;
         menuItemSelected (11, 0);
         check (library.getChildFile ("Default Set.halftrack").existsAsFile(), "Save as Default Set writes the template");
+        showSessionView(); selectTrack (0); showDetail = false; resized();
         startNewProject(); refresh();
         check (state.tempo == 97 && state.projectFile == juce::File() && ! state.dirty && state.tracks.size() == 3, "New starts from the default set, untitled and unchanged");
+        check (! showSession && viewport.isVisible() && deviceChain.isVisible() && ! pianoRoll.isVisible()
+                   && currentTrack() != nullptr && currentTrack()->id == customTrack,
+               "New with a custom default restores its saved Arrangement, Device detail and selected track");
         setUserLibrary ({});
         startNewProject(); refresh();
         check (state.tracks.size() == 6 && state.tracks[0].name == "1-MIDI" && state.tracks[3].name == "4-Audio" && state.tracks[4].isReturn && ! state.dirty,
                "without a default set, New starts from the built-in one, as the reference's does");
+        check (showSession && launcher.isVisible() && ! viewport.isVisible() && deviceChain.isVisible() && ! pianoRoll.isVisible()
+                   && selectedTrack == 0 && currentTrack()->name == "1-MIDI" && state.mixerSections.shown
+                   && ! state.arrangementMixerSections.shown && ! state.dirty && ! session.canUndo(),
+               "factory New opens Session with the first MIDI track, Device detail and the Session mixer");
+        {
+            const auto project = library.getChildFile ("remember-workspace.halftrack");
+            check (session.saveProject (project).wasOk(), "give the workspace test a project file"); refresh();
+            const auto trackId = state.tracks[1].id;
+            check (session.addMidiClipToSlot (trackId, 2, 4).wasOk(), "add a clip for saved Session selection");
+            refresh(); selectLauncherSlot (1, 2); openPianoRoll();
+            const auto slotClip = currentMidiClip()->id;
+            saveProject (false);
+            showArrangementView(); selectTrack (3); closeClipView();
+            openProject (project);
+            check (showSession && selectedTrack == 1 && selectedSceneIndex() == 2 && pianoRoll.isVisible()
+                       && currentMidiClip() != nullptr && currentMidiClip()->id == slotClip && ! state.dirty,
+                   "Open Project restores the saved Session track, scene, and Clip editor independently of File New");
+            check (session.newProject().wasOk(), "prepare a legacy project without saved workspace"); refresh();
+            const auto legacy = library.getChildFile ("legacy-workspace.halftrack");
+            check (! session.projectView() && session.saveProject (legacy).wasOk(), "save an older-format workspace fixture");
+            refresh(); showArrangementView(); openProject (legacy);
+            check (! showSession && viewport.isVisible() && ! session.projectView(),
+                   "older projects keep the existing workspace fallback on Open");
+        }
+
         check (session.newProject().wasOk(), "leave the template behind"); refresh();
         library.deleteRecursively();
     }
