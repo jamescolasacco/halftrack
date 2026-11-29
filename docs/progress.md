@@ -22,7 +22,7 @@ Two native application captures have now been compared. Across seven menus, 64 o
 
 ## November 29, 2026 · Arrangement console
 
-The UI contributor owns the lower Arrangement mixer column geometry, channel controls and resizing tests. Normal channels, returns and Main now use the measured widths and control rows. [Comparison and remaining differences](research/mixer-sections-contract.md#installed-mac-arrangement-mixer)
+The UI contributor owns the lower Arrangement mixer column geometry, channel controls and resizing tests. Normal channels, returns and Main now use the measured widths and control rows. Main’s return switches change the real send mode, and the narrow monitor buttons have room for their full labels. The exported fixture images cover the 667- and 1,097-pixel mixers. The Mac UI run passed all 2,578 checks. [Comparison and remaining differences](research/mixer-sections-contract.md#installed-mac-arrangement-mixer)
 
 ## November 29, 2026 · Arrangement track headers
 
