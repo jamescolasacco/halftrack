@@ -12,6 +12,8 @@ The Arrangement canvas owns the common timeline boundary, track title and mixer 
 
 The Arrangement mixer splits ordinary and docked return channels into two clipped areas. One set of column positions drives painting, hit tests, keyboard navigation and horizontal scrolling. The channel-strip layout positions routing, sends and faders for each visible section. Main binds its Pre/Post switches to the IDs of the return tracks. [Mixer measurements](research/mixer-sections-contract.md#installed-mac-arrangement-mixer)
 
+The Arrangement volume fader derives drawing and mouse coordinates from a measured decibel scale. Track and Main faders use the same code. Its meter takes independent channel peaks from Session on the UI thread. [Fader and meter measurements](research/mixer-sections-contract.md#arrangement-fader-and-stereo-meter)
+
 ## Poly Synth unison
 
 `src/UnisonVoicing.h` calculates how many notes can sound at once and how many layers belong to each note. Poly Synth applies the resulting note limit at allocation, records the layer count when a note starts and uses the recovered layer ordering to calculate oscillator pitches. On a layout change it releases held and pedalled notes. A release tail keeps its previous layer count. The existing three-layer setting uses the older Halftrack calculation. Source identity, emulated inputs and the boundary of the sound comparison are recorded in the [unison trace](research/analog-unison.md).

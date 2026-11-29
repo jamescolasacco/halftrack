@@ -24,6 +24,10 @@ QA compared 112 observed top-level macOS shortcuts with Halftrack at `ebfe0d4`. 
 
 Two native application captures have now been compared. Across seven menus, 64 of 112 reference shortcut rows shared the same label, key and modifiers with Halftrack. Ninety-eight had a matching chord within the same menu. The paired results record the selected state, omitted metadata and differences from the earlier source audit. [Menu measurements](research/frontend-parity.md#paired-application-menus)
 
+## November 29, 2026 · Arrangement meter and fader
+
+The UI contributor owns mixer volume, stereo meters, rotary controls and their interaction tests. Thirteen rendered fader positions matched observed rows from −70 to +6 dB. A real pointer drag applied −24 dB to the track and a double-click restored unity. The stereo test checks independent channel levels. The isolated Mac suite passed 2,589 UI checks. [Measurements and limits](research/mixer-sections-contract.md#arrangement-fader-and-stereo-meter)
+
 ## November 29, 2026 · Arrangement console
 
 The UI contributor owns the lower Arrangement mixer column geometry, channel controls and resizing tests. Normal channels, returns and Main now use the measured widths and control rows. Main’s return switches change the real send mode, and the narrow monitor buttons have room for their full labels. The exported fixture images cover the 667- and 1,097-pixel mixers. The Mac UI run passed all 2,578 checks. [Comparison and remaining differences](research/mixer-sections-contract.md#installed-mac-arrangement-mixer)
