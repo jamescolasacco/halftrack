@@ -1100,3 +1100,5 @@ The primary and secondary transport controls use the same button painter. The Pl
 The All browser indexes Standard MIDI Files separately from saved Halftrack clips. A MIDI file uses the existing Arrangement or Session import path when activated or dragged. Collections retain its path, while imported clips hold their own MIDI events.
 
 The built-in default project initializes normal Arrangement track heights and return fold flags in the same track state used for user edits. Opening a saved set or a custom template restores its own sizing.
+
+The Arrangement reserves a vertical scrollbar gutter only while the tracks overflow the viewport; the timeline, track mixer and horizontal scrollbar share the resulting width.

@@ -1536,15 +1536,14 @@ public:
         const auto foot = area.removeFromBottom (12);
         timeRuler.setVisible (arrangementVisible);
         timeRuler.setBounds (area.removeFromBottom (TimeRuler::height));
-        horizontalScroll.setBounds (foot.withTrimmedRight (trackWidth + 10));
-        gridReadout.setBounds (foot.withTrimmedLeft (horizontalScroll.getWidth() + 6).withWidth (60).expanded (0, 1));
         overview.setVisible (arrangementVisible && state.arrangementOverview);
         if (overview.isVisible()) overview.setBounds (area.removeFromTop (Overview::height));
         ruler.setBounds (area.removeFromTop (rulerHeight + (meterLaneShown() ? meterLaneHeight : 0)));
         const auto previousTimelineWidth = canvas.timelineWidth();
         viewport.setBounds (area);
-        canvas.setSize (juce::jmax (1, viewport.getWidth() - 10), juce::jmax (area.getHeight(), lanesHeight));
         canvas.resized();
+        horizontalScroll.setBounds (foot.withWidth (juce::jmax (0, canvas.timelineWidth())));
+        gridReadout.setBounds (foot.withTrimmedLeft (horizontalScroll.getWidth() + 6).withWidth (60).expanded (0, 1));
         if (canvas.timelineWidth() != previousTimelineWidth) restoreArrangementViewport();
         ruler.resized(); // Place controls using the final timeline width after window resizing.
         updateScroll();
@@ -4746,7 +4745,9 @@ private:
         {
             owner.placeReturnLanes (owner.viewport.getHeight());
             const int heightNeeded = juce::jmax (owner.viewport.getHeight(), owner.naturalLanesHeight + owner.mainHeaderHeight());
-            if (getHeight() != heightNeeded) { setSize (getWidth(), heightNeeded); return; }
+            const int gutter = heightNeeded > owner.viewport.getHeight() ? owner.viewport.getScrollBarThickness() : 0;
+            const int widthNeeded = juce::jmax (1, owner.viewport.getWidth() - gutter);
+            if (getWidth() != widthNeeded || getHeight() != heightNeeded) { setSize (widthNeeded, heightNeeded); return; }
             if (mainHeader) mainHeader->setBounds (timelineWidth(), heightNeeded - owner.mainHeaderHeight(), trackWidth, owner.mainHeaderHeight());
             // Each header after its strips.
             const auto indent = [this] (const juce::String& id) { return (int) owner.groupsAround (id).size() * Impl::nestingStrip; };
@@ -34101,6 +34102,18 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                    && selectedTrack == 0 && currentTrack()->name == "1-MIDI" && state.mixerSections.shown
                    && ! state.arrangementMixerSections.shown && ! state.dirty && ! session.canUndo(),
                "factory New opens Session with the first MIDI track, Device detail and the Session mixer");
+        {
+            const auto previousBounds = getBounds();
+            setSize (1710, 1027); showArrangementView(); refresh(); resized();
+            check (laneHeight (0) == 88 && laneHeight (3) == 88 && laneHeight (4) == 19 && laneHeight (5) == 19,
+                   "switching the factory project to Arrangement shows four full tracks and two folded returns");
+            check (canvas.getWidth() == viewport.getWidth() && horizontalScroll.getWidth() == canvas.timelineWidth(),
+                   "an Arrangement that fits uses its full width for the timeline and mixer");
+            setSize (1710, 465);
+            check (canvas.getHeight() > viewport.getHeight() && canvas.getWidth() == viewport.getWidth() - viewport.getScrollBarThickness(),
+                   "a shorter Arrangement retains the working vertical scroll bar beside the mixer");
+            setBounds (previousBounds); showSessionView(); refresh(); resized();
+        }
         {
             for (int track = 0; track < 6; ++track)
                 check (launcher.columnX (track) == (track < 4 ? track * 95 : launcher.masterX() - (6 - track) * 95) && launcher.widthOf (track) == 93,
