@@ -24621,7 +24621,8 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                                       { return std::any_of (clip.notes.begin(), clip.notes.end(), [] (const auto& n) { return n.pitch == 64; }); }),
                        "an imported standard MIDI file yields editable notes in the selected Arrangement track");
                 session.undo(); refresh();
-                const auto originalTracks = state.tracks.size(), originalHistory = session.undoSteps().size();
+                const auto originalTracks = state.tracks.size();
+                const auto originalHistory = session.undoSteps().size();
                 importLauncherMidiFiles ({ invalidMidiFile.getFullPathName() }, -1, 0);
                 check (state.tracks.size() == originalTracks && session.undoSteps().size() == originalHistory,
                        "an invalid MIDI file dropped beside Session tracks leaves the project and undo history untouched");
