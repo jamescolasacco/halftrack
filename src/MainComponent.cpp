@@ -34243,7 +34243,8 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             setSize (1710, 465);
             check (canvas.getHeight() > viewport.getHeight() && canvas.getWidth() == viewport.getWidth() - viewport.getScrollBarThickness(),
                    "a shorter Arrangement retains the working vertical scroll bar beside the mixer");
-            setBounds (previousBounds); showSessionView(); refresh(); resized();
+            setBounds (previousBounds);
+            startNewProject(); refresh(); resized();
         }
         {
             for (int track = 0; track < 6; ++track)
