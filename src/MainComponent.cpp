@@ -1126,19 +1126,20 @@ public:
         deviceViewSelector.setBounds (mixerViewButton.getX() - 46, mixerViewOptions.getY(), 40, mixerViewOptions.getHeight());
         clipViewSelector.setBounds (deviceViewSelector.getX() - 42, mixerViewOptions.getY(), 40, mixerViewOptions.getHeight());
         mapModeChooser.setBounds (juce::jmax (0, clipViewSelector.getX() - 258) - 186, getHeight() - statusHeight + 2, 180, statusHeight - 4);
-        clipViewSelector.setToggleState (showDetail && showPiano, juce::dontSendNotification); clipViewSelector.setEnabled (canShowClipView());
-        deviceViewSelector.setToggleState (showDetail && (! showPiano || stackDevices), juce::dontSendNotification);
+        const bool mainClip = secondOpen ? mainClipWhenSplit : showPiano;
+        clipViewSelector.setToggleState (showDetail && mainClip, juce::dontSendNotification); clipViewSelector.setEnabled (secondOpen || canShowClipView());
+        deviceViewSelector.setToggleState (showDetail && (! mainClip || (! secondOpen && stackDevices)), juce::dontSendNotification);
         // MIDI Map Mode shows its mappings in the browser's place, so the browser shows meanwhile.
         const bool browserShown = showBrowser || mapping();
         // The detail view shows either the device chain or, for an open clip, its editor; View > Hide
         // Detail View hides it, as the reference's does.
         // Full-Size Clip View gives the clip view the whole height, beside the browser.
-        const bool fullSizeClip = fullSizeClipView && showPiano && showDetail;
+        const bool fullSizeClip = fullSizeClipView && mainClip && showDetail;
         // Stacked, the device view runs under the clip view, as the reference's views stack.
-        const bool stacked = showDetail && showPiano && stackDevices;
+        const bool stacked = ! secondOpen && showDetail && showPiano && stackDevices;
         const int detailHeight = ! showDetail ? 0
                                : fullSizeClip ? area.getHeight()
-                               : showPiano ? juce::jmin (juce::jmax (minimumClipViewHeight, area.getHeight() - 140),
+                               : mainClip ? juce::jmin (juce::jmax (minimumClipViewHeight, area.getHeight() - 140),
                                                          juce::jlimit (minimumClipViewHeight, juce::jmax (minimumClipViewHeight, area.getHeight() - 140),
                                                                        juce::roundToInt (area.getHeight() * clipViewFraction)) + (stacked ? deviceHeight : 0))
                                            : deviceHeight;
@@ -1163,9 +1164,23 @@ public:
         // The clip view's place, and the device view's: the whole detail view, or under the clip view while stacked.
         const auto devicesBelow = stacked ? detail.removeFromBottom (juce::jmin (deviceHeight, detail.getHeight() / 2)) : juce::Rectangle<int>();
         if (stacked) detail.removeFromBottom (2);
-        const auto clipArea = detail;
-        deviceChain.setBounds (stacked ? devicesBelow : detail); deviceChain.setVisible (showDetail && ! sceneViewShown() && (! showPiano || stacked));
-        sceneView.setBounds (detail); sceneView.setVisible (sceneViewShown());
+        // Secondary content bounds and panel gutters were measured in a 990 x 675 point window.
+        // The Device panel starts seven points left of the workspace and Clip panel.
+        auto otherWorkspace = secondOpen ? secondSurface.getLocalBounds() : juce::Rectangle<int>();
+        const bool expandedSecondClip = secondOpen && ! mainClip && secondDetailShown && fullSizeClipView;
+        const int otherDetailHeight = ! secondDetailShown ? 0
+                                    : mainClip ? juce::jmin (190, otherWorkspace.getHeight() / 2)
+                                    : juce::jmax (0, otherWorkspace.getHeight() / 3 - 1);
+        otherWorkspace.removeFromTop (33);
+        otherWorkspace.removeFromBottom (mainClip ? 36 : 37);
+        auto otherDetail = otherWorkspace.removeFromBottom (expandedSecondClip ? otherWorkspace.getHeight() : otherDetailHeight);
+        if (otherDetailHeight > 0) otherWorkspace.removeFromBottom (mainClip ? 8 : 9);
+        otherWorkspace.reduce (9, 0);
+        otherDetail.removeFromLeft (mainClip ? 2 : 9); otherDetail.removeFromRight (9);
+        const auto clipArea = secondOpen && ! mainClip ? otherDetail : detail;
+        const auto deviceArea = secondOpen && mainClip ? otherDetail : stacked ? devicesBelow : detail;
+        deviceChain.setBounds (deviceArea); deviceChain.setVisible (devicePanelShown() && ! sceneViewShown());
+        sceneView.setBounds (deviceArea); sceneView.setVisible (sceneViewShown());
         if (sceneViewShown()) sceneView.sync();
         auto browser = browserBounds.reduced (6, 6);
         {
@@ -1206,11 +1221,11 @@ public:
         if (! browserShown) for (auto* part : std::initializer_list<juce::Component*> { &folderButton, &upButton, &previewButton, &previewVolume }) part->setVisible (false);
         if (mapping()) for (auto* part : std::initializer_list<juce::Component*> { &folderButton, &upButton, &previewButton, &previewVolume }) part->setVisible (false);
         const bool mainSession = mainShowsSession();
-        const bool sessionVisible = (mainSession && ! fullSizeClip) || (secondOpen && ! mainSession);
-        const bool arrangementVisible = (! mainSession && ! fullSizeClip) || (secondOpen && mainSession);
-        launcher.setBounds (secondOpen && ! mainSession ? secondSurface.getLocalBounds() : area);
+        const bool sessionVisible = (mainSession && ! fullSizeClip) || (secondOpen && ! mainSession && ! expandedSecondClip);
+        const bool arrangementVisible = arrangementDisplayed();
+        launcher.setBounds (secondOpen && ! mainSession ? otherWorkspace : area);
         launcher.setVisible (sessionVisible);
-        const bool clipShown = showPiano && showDetail, audioClip = clipShown && selectedAudioClip() != nullptr;
+        const bool clipShown = clipPanelShown(), audioClip = clipShown && selectedAudioClip() != nullptr;
         // A Session MIDI clip shows its Launch box to the left of the note editor.
         const auto* launchClip = clipShown && ! audioClip ? sessionMidiClip() : nullptr;
         auto editor = clipArea;
@@ -1237,7 +1252,7 @@ public:
         audioClipView.setBounds (clipArea);
         audioClipView.setVisible (audioClip);
         if (audioClip) audioClipView.sync();
-        if (secondOpen && mainSession) area = secondSurface.getLocalBounds();
+        if (secondOpen && mainSession) area = otherWorkspace;
         viewport.setVisible (arrangementVisible);
         ruler.setVisible (arrangementVisible);
         horizontalScroll.setVisible (arrangementVisible); gridReadout.setVisible (arrangementVisible);
@@ -1467,7 +1482,7 @@ public:
        #endif
         if (code == juce::KeyPress::tabKey && ! cmd && ! key.getModifiers().isAltDown() && renameOnward (shift)) return true;
         if (code == juce::KeyPress::tabKey && editorTabKey) { if (clipEditorShown()) stepEditorTab (shift ? -1 : 1); return true; }
-        if (code == juce::KeyPress::tabKey && shift) { if (showPiano) closeClipView(); else openPianoRoll(); return true; }
+        if (code == juce::KeyPress::tabKey && shift) { swapDetailPanels(); return true; }
         if (code == juce::KeyPress::tabKey) { toggleWorkspace(); return true; }
         if (code == juce::KeyPress::spaceKey && shift && ! cmd) { if (state.playing) session.stopPressed(); else report (session.continuePlayback()); refresh(); return true; }
         if (code == juce::KeyPress::spaceKey && ! cmd && ! key.getModifiers().isAltDown()) { togglePlay(); return true; }
@@ -2454,8 +2469,7 @@ private:
         void mouseDown (const juce::MouseEvent& e) override
         {
             auto* c = e.originalComponent;
-            if (owner.secondOpen && (within (c, owner.launcher) || within (c, owner.viewport) || within (c, owner.ruler) || within (c, owner.arrangementMixer)))
-                owner.setWorkspaceFocus (within (c, owner.secondSurface));
+            if (owner.secondOpen) owner.setWorkspaceFocus (within (c, owner.secondSurface));
             owner.valueClicked (c);
             if (c == &owner.launcher)
             {
@@ -14683,6 +14697,7 @@ private:
     // Both native windows host the same editor components. The selection and audio engine
     // therefore survive a swap, and each keyboard event goes through the same controller.
     bool secondOpen = false, secondFocused = false, mainSessionWhenSplit = false;
+    bool mainClipWhenSplit = false, secondDetailShown = true;
     class SecondSurface final : public juce::Component
     {
     public:
@@ -14698,12 +14713,12 @@ private:
     class SecondWindow final : public juce::DocumentWindow
     {
     public:
-        explicit SecondWindow (Impl& i) : DocumentWindow ("Halftrack - Second Window", panel, allButtons), owner (i)
+        explicit SecondWindow (Impl& i) : DocumentWindow ({}, panel, allButtons), owner (i)
         {
             setLookAndFeel (&owner.theme); setUsingNativeTitleBar (true); setResizable (true, false);
             setResizeLimits (420, 240, 16000, 16000);
             setContentNonOwned (&owner.secondSurface, false);
-            centreAroundComponent (&owner, juce::jmax (640, owner.getWidth() * 3 / 4), juce::jmax (420, owner.getHeight() * 3 / 4));
+            centreAroundComponent (&owner, 990, 675);
         }
         ~SecondWindow() override { clearContentComponent(); setLookAndFeel (nullptr); }
         void closeButtonPressed() override { owner.setSecondWindow (false); }
@@ -14717,13 +14732,31 @@ private:
     };
     std::unique_ptr<SecondWindow> secondWindow;
     bool mainShowsSession() const { return secondOpen ? mainSessionWhenSplit : showSession; }
-    bool arrangementDisplayed() const { return (secondOpen && mainSessionWhenSplit) || (! mainShowsSession() && ! (fullSizeClipView && showPiano && showDetail)); }
+    bool arrangementDisplayed() const
+    {
+        const bool arrangementInSecond = secondOpen && mainSessionWhenSplit;
+        const bool hiddenByClip = fullSizeClipView && (arrangementInSecond ? ! mainClipWhenSplit && secondDetailShown
+                                                                          : (secondOpen ? mainClipWhenSplit : showPiano) && showDetail);
+        return (arrangementInSecond || ! mainShowsSession()) && ! hiddenByClip;
+    }
+    bool clipPanelShown() const { return secondOpen ? (mainClipWhenSplit ? showDetail : secondDetailShown) : showPiano && showDetail; }
+    bool devicePanelShown() const { return secondOpen ? (mainClipWhenSplit ? secondDetailShown : showDetail) : showDetail && (! showPiano || stackDevices); }
+    bool& focusedDetailVisible() { return secondOpen && secondFocused ? secondDetailShown : showDetail; }
+    bool clipInFocusedWindow() const { return secondOpen ? mainClipWhenSplit != secondFocused : showPiano; }
+    void swapDetailPanels()
+    {
+        if (! secondOpen) { showClipView (! showPiano); return; }
+        mainClipWhenSplit = ! mainClipWhenSplit;
+        showPiano = clipInFocusedWindow();
+        placeWorkspaces();
+    }
 
     void setWorkspaceFocus (bool secondary)
     {
         if (! secondOpen) return;
         secondFocused = secondary;
         showSession = secondary != mainSessionWhenSplit;
+        showPiano = clipInFocusedWindow();
     }
     void placeWorkspaces()
     {
@@ -14732,6 +14765,12 @@ private:
         for (auto* part : std::initializer_list<juce::Component*> { &viewport, &ruler, &timeRuler, &overview, &horizontalScroll, &gridReadout, &arrangementMixer })
             if (part->getParentComponent() != &arrangementHost) arrangementHost.addChildComponent (*part);
         if (launcher.getParentComponent() != &sessionHost) sessionHost.addChildComponent (launcher);
+        auto& clipHost = secondOpen && ! mainClipWhenSplit ? static_cast<juce::Component&> (secondSurface) : *this;
+        auto& deviceHost = secondOpen && mainClipWhenSplit ? static_cast<juce::Component&> (secondSurface) : *this;
+        for (auto* part : std::initializer_list<juce::Component*> { &pianoRoll, &audioClipView, &midiLaunch, &clipLoop, &clipGroove, &clipTitle })
+            if (part->getParentComponent() != &clipHost) clipHost.addChildComponent (*part);
+        for (auto* part : std::initializer_list<juce::Component*> { &deviceChain, &sceneView })
+            if (part->getParentComponent() != &deviceHost) deviceHost.addChildComponent (*part);
         resized();
     }
     void setSecondWindow (bool open)
@@ -14740,12 +14779,14 @@ private:
         if (open)
         {
             mainSessionWhenSplit = showSession;
+            mainClipWhenSplit = showPiano; secondDetailShown = true;
             if (! secondWindow) secondWindow = std::make_unique<SecondWindow> (*this);
             secondSurface.addMouseListener (&headerFocusWatcher, true);
         }
         else
         {
             secondSurface.removeMouseListener (&headerFocusWatcher);
+            showPiano = clipInFocusedWindow(); showDetail = focusedDetailVisible();
             showSession = mainSessionWhenSplit;
         }
         secondOpen = open; secondFocused = false;
@@ -15361,7 +15402,12 @@ private:
     {
         const auto* track = currentTrack();
         if (track == nullptr) return nullptr;
-        if (showSession) { const auto* slot = selectedSlot(); return slot != nullptr && slot->hasClip && slot->clip.isAudio ? &slot->clip : nullptr; }
+        if (secondOpen && selectedLauncherClipId.isNotEmpty())
+        {
+            const auto* slot = editedLauncherSlot();
+            return slot != nullptr && slot->clip.isAudio ? &slot->clip : nullptr;
+        }
+        if (! secondOpen && showSession) { const auto* slot = selectedSlot(); return slot != nullptr && slot->hasClip && slot->clip.isAudio ? &slot->clip : nullptr; }
         if (selectedClip < 0 || selectedClip >= (int) track->clips.size()) return nullptr;
         return track->clips[(size_t) selectedClip].isAudio ? &track->clips[(size_t) selectedClip] : nullptr;
     }
@@ -15489,7 +15535,7 @@ private:
             }
     }
     // The Session MIDI clip an open clip view edits, which has launch settings.
-    const Session::ClipInfo* sessionMidiClip() const { return showSession && selectedLauncherClipId.isNotEmpty() ? currentMidiClip() : nullptr; }
+    const Session::ClipInfo* sessionMidiClip() const { return (showSession || secondOpen) && selectedLauncherClipId.isNotEmpty() ? currentMidiClip() : nullptr; }
     const Session::ClipInfo* currentMidiClip() const
     {
         const auto* track = currentTrack();
@@ -15567,12 +15613,13 @@ private:
         {
             const auto* slot = selectedSlot();
             selectedClip = -1;
-            selectedLauncherClipId = slot != nullptr && slot->hasClip && slot->clip.isMidi ? slot->clip.id : juce::String();
+            selectedLauncherClipId = slot != nullptr && slot->hasClip && (secondOpen || slot->clip.isMidi) ? slot->clip.id : juce::String();
         }
         if (track != nullptr && track->isMidi && currentMidiClip() == nullptr && ! showSession)
             for (int i = 0; i < (int) track->clips.size(); ++i)
                 if (track->clips[(size_t) i].isMidi) { selectedClip = i; break; }
-        showPiano = true; showDetail = true; showScene = false;
+        showPiano = true; showScene = false;
+        if (secondOpen && ! mainClipWhenSplit) secondDetailShown = true; else showDetail = true;
         pianoRoll.sync(); resized(); pianoRoll.grabKeyboardFocus();
     }
     void createMidiClip (double seconds)
@@ -16759,7 +16806,13 @@ private:
                 const auto empty = emptyMidiSlots();
                 session.beginEditGesture (empty.size() > 1 ? "Insert MIDI clips" : "Insert MIDI clip");
                 for (const auto& ref : empty) report (session.addMidiClipToSlot (state.tracks[(size_t) ref.track].id, ref.scene, 4.0));
-                session.endEditGesture(); break;
+                session.endEditGesture();
+                if (secondOpen)
+                {
+                    refresh(); selectLauncherSlot (selectedTrack, selectedSceneIndex()); resized();
+                    return;
+                }
+                break;
             }
             case slotColour: if (colour >= 0) report (session.setClipColours (clipIds, paletteColour (colour))); break;
             case slotCrop: report (session.cropSessionClips (clipIds)); break;
@@ -17001,7 +17054,7 @@ private:
         if (overview.isVisible() != (arrangementDisplayed() && state.arrangementOverview)) resized(); else if (overview.isVisible()) overview.sync();
         session.setSelectedTracks (selectedTrackIds());
         // The clip in the foreground gives new MIDI clips their scale, as the reference's manual describes.
-        if (showPiano) if (const auto* shown = currentMidiClip()) session.setCurrentScale (shown->scale);
+        if (clipPanelShown()) if (const auto* shown = currentMidiClip()) session.setCurrentScale (shown->scale);
         std::erase_if (selectedSlots, [this] (const Session::SlotRef& ref)
         { return ! juce::isPositiveAndBelow (ref.track, (int) state.tracks.size()) || ! juce::isPositiveAndBelow (ref.scene, (int) state.scenes.size()); });
         if (selectedSlots.size() < 2) selectedSlots.clear();
@@ -17090,7 +17143,7 @@ private:
         {
             // The clip view's boxes as the clip has them, unless its panels are folded.
             const bool boxes = ! clipPanelsFolded && selectedAudioClip() == nullptr;
-            if (showPiano && (audioClipView.isVisible() != (selectedAudioClip() != nullptr) || midiLaunch.isVisible() != (boxes && sessionMidiClip() != nullptr)
+            if (clipPanelShown() && (audioClipView.isVisible() != (selectedAudioClip() != nullptr) || midiLaunch.isVisible() != (boxes && sessionMidiClip() != nullptr)
                               || clipGroove.isVisible() != (boxes && currentMidiClip() != nullptr) || clipLoop.isVisible() != (boxes && currentMidiClip() != nullptr)
                               || clipTitle.isVisible() != (selectedAudioClip() == nullptr && currentMidiClip() != nullptr))) resized();
         }
@@ -18233,16 +18286,17 @@ private:
         if (clip && ! clipViewOpen() && ! canShowClipView()) return;
         setDetailViews (clip ? ! clipViewOpen() : clipViewOpen(), clip ? deviceViewOpen() : ! deviceViewOpen());
     }
-    bool clipViewOpen() const { return showDetail && showPiano; }
-    bool deviceViewOpen() const { return showDetail && ! sceneViewShown() && (! showPiano || stackDevices); }
+    bool clipViewOpen() const { return clipPanelShown() && (! secondOpen || clipInFocusedWindow()); }
+    bool deviceViewOpen() const { return devicePanelShown() && ! sceneViewShown() && (! secondOpen || ! clipInFocusedWindow()); }
     // The Scene View, in the Session's detail view while scenes are its focus (see SceneView).
     bool showScene = false;
-    bool sceneViewShown() const { return showSession && showScene && showDetail && ! showPiano; }
+    bool sceneViewShown() const { return showScene && (secondOpen ? devicePanelShown() : showSession && showDetail && ! showPiano); }
     void showSceneView()
     {
         if (! showSession || state.scenes.empty()) return;
         if (sceneSelection().isEmpty()) { selectedSceneId = state.scenes.front().id; extraSelectedScenes.clear(); }
-        showScene = true; showPiano = false; showDetail = true;
+        showScene = true; showPiano = false;
+        if (secondOpen && mainClipWhenSplit) secondDetailShown = true; else showDetail = true;
         sceneView.sync(); resized(); launcher.repaint();
     }
     // The Scene View title bar's menu, as the reference's: Rename and the colour grid, for every selected scene.
@@ -18263,8 +18317,17 @@ private:
     void setDetailViews (bool clip, bool devices)
     {
         showScene = false;
-        clip = clip && canShowClipView();
-        if (! clip && ! devices) showDetail = false;
+        clip = clip && (secondOpen || canShowClipView());
+        if (secondOpen)
+        {
+            if (clip || devices)
+            {
+                const bool requestedClip = clip && (! devices || ! clipInFocusedWindow());
+                if (requestedClip != clipInFocusedWindow()) swapDetailPanels();
+            }
+            focusedDetailVisible() = clip || devices;
+        }
+        else if (! clip && ! devices) showDetail = false;
         else { showDetail = true; stackDevices = clip && devices; showClipView (clip); }
         resized(); repaint();
     }
@@ -18502,7 +18565,7 @@ private:
             add (menuToggleView, "Toggle Arrangement/Session View");
             popup.addSeparator();
             add (menuClipView, "Clip View", canShowClipView(), showPiano); add (menuDeviceView, "Device View", true, ! showPiano);
-            add (menuToggleDetail, "Toggle Clip/Device View", canShowClipView());
+            add (menuToggleDetail, "Toggle Clip/Device View", secondOpen || canShowClipView());
             add (menuFullSizeClip, "Full-Size Clip View", canShowClipView(), fullSizeClipView && showPiano && showDetail);
             add (menuDetailView, showDetail ? "Hide Detail View" : "Show Detail View");
             popup.addSeparator();
@@ -18783,8 +18846,8 @@ private:
             case menuToggleView: toggleWorkspace(); break;
             case menuClipView: showDetail = true; showClipView (! showPiano); resized(); break;
             case menuDeviceView: showDetail = true; showClipView (false); resized(); break;
-            case menuDetailView: showDetail = ! showDetail; resized(); break;
-            case menuToggleDetail: showClipView (! showPiano); break;
+            case menuDetailView: focusedDetailVisible() = ! focusedDetailVisible(); resized(); break;
+            case menuToggleDetail: swapDetailPanels(); break;
             case menuBrowser: showBrowser = ! showBrowser; resized(); break;
             case menuPluginWindows: session.setPluginEditorsShown (! session.pluginEditorsShown()); return;
             case menuSoloSwitches: case menuCueSwitches: report (session.setCueMode (id == menuCueSwitches)); break;
@@ -26863,22 +26926,51 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             selectTrack (track);
             const auto history = session.undoSteps();
             const auto toggle = juce::KeyPress ('W', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
-            check (handleKey (toggle) && secondOpen && secondWindow->isVisible()
+            check (handleKey (toggle) && secondOpen && secondWindow->isVisible() && secondWindow->getName().isEmpty()
                        && launcher.getParentComponent() == &secondSurface && viewport.getParentComponent() == this
                        && browserList.getParentComponent() == this && session.undoSteps() == history,
                    "Second Window places the existing Session grid opposite the Arrangement and leaves the project's history alone");
-            const auto originalWidth = secondSurface.getWidth();
-            secondWindow->setSize (secondWindow->getWidth() + 43, secondWindow->getHeight());
-            check (launcher.getWidth() == secondSurface.getWidth() && launcher.getWidth() != originalWidth,
+            const auto originalWidth = launcher.getWidth();
+            secondWindow->setContentComponentSize (secondSurface.getWidth() + 43, 675);
+            check (launcher.getWidth() == secondSurface.getWidth() - 18 && launcher.getWidth() != originalWidth,
                    "resizing the secondary window resizes its actual editor");
+            check (pianoRoll.getParentComponent() == &secondSurface && pianoRoll.isVisible()
+                       && deviceChain.getParentComponent() == this && deviceChain.isVisible()
+                       && launcher.getBounds() == juce::Rectangle<int> (9, 33, secondSurface.getWidth() - 18, 372)
+                       && pianoRoll.getY() >= launcher.getBottom(), "the native windows show complementary Clip and Device detail editors");
+            const auto swapDetail = juce::KeyPress (juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0);
+            check (secondSurface.keyPressed (swapDetail) && deviceChain.getParentComponent() == &secondSurface
+                       && pianoRoll.getParentComponent() == this && viewport.getParentComponent() == this,
+                   "Shift+Tab exchanges only the detail panels");
+            check (launcher.getBounds() == juce::Rectangle<int> (9, 33, secondSurface.getWidth() - 18, 408)
+                       && deviceChain.getBounds() == juce::Rectangle<int> (2, 449, secondSurface.getWidth() - 11, 190),
+                   "the secondary Device panel and Session grid match the measured native 675-point window");
+            setWorkspaceFocus (true); menuItemSelected (menuDetailView, 0);
+            check (! deviceChain.isVisible() && pianoRoll.isVisible(), "Hide Detail affects only the focused secondary window");
+            menuItemSelected (menuDetailView, 0); menuItemSelected (menuToggleDetail, 0);
             setWorkspaceFocus (true); selectLauncherSlot (track, 0); menuItemSelected (34, 0); refresh();
             check (state.tracks[(size_t) track].slots[0].hasClip && state.tracks[(size_t) track].clips.empty(),
                    "Insert MIDI Clip from the secondary Session editor creates a slot clip in the shared project");
-            closeClipView();
             const auto clip = state.tracks[(size_t) track].slots[0].clip.id;
+            menuItemSelected (menuToggleDetail, 0);
+            setWorkspaceFocus (false);
+            check (pianoRoll.getParentComponent() == this && currentMidiClip() != nullptr && currentMidiClip()->id == clip,
+                   "the Arrangement window's Clip editor keeps the selected Session clip");
+            pianoRoll.fit();
+            const juce::Point<float> notePoint { 100.0f, 80.0f };
+            for (const int clicks : { 1, 2 })
+            {
+                const auto e = event (notePoint, notePoint, false, clicks);
+                pianoRoll.mouseDown (e); pianoRoll.mouseUp (e);
+            }
+            check (state.tracks[(size_t) track].slots[0].clip.notes.size() == 1, "drawing in the other window edits the original slot's MIDI");
+            menuItemSelected (20, 0); refresh();
+            check (state.tracks[(size_t) track].slots[0].clip.notes.empty(), "the shared undo history reverses the cross-window note edit");
+            menuItemSelected (menuToggleDetail, 0);
+            closeClipView();
             check (secondSurface.keyPressed (juce::KeyPress (juce::KeyPress::tabKey)) && viewport.getParentComponent() == &secondSurface
                        && launcher.getParentComponent() == this && ruler.getParentComponent() == &secondSurface
-                       && launcher.isVisible() && viewport.isVisible(),
+                       && launcher.isVisible() && viewport.isVisible() && pianoRoll.getParentComponent() == &secondSurface && deviceChain.getParentComponent() == this,
                    "Tab from the secondary window swaps the two real editors");
             menuItemSelected (20, 0); refresh();
             check (! state.tracks[(size_t) track].slots[0].hasClip, "Undo from the Arrangement reverses the Session edit in the other window");
