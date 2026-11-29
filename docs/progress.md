@@ -1,5 +1,9 @@
 # Halftrack progress
 
+## File menu
+
+The coordinator owns the Set names in the native File menu. New, Open, Save, Save As, Recent, Backups and Save as Template follow the observed wording with Halftrack as the product name.
+
 ## Navigate menu
 
 The seven implemented focus destinations use the names measured in the Mac application. Navigate’s Browser History Back and Browser History Forward restore the category and search through the same operations as the toolbar arrows and keyboard. Their unavailable states follow the browser’s navigation history. The remaining reference focus commands still need comparison and implementation.

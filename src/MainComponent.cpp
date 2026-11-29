@@ -19112,7 +19112,7 @@ private:
         const auto menuName = getMenuBarNames()[index];
         if (menuName == "File")
         {
-            add (1, "New Project"); add (2, "Open Project...");
+            add (1, "New Halftrack Set"); add (2, "Open Halftrack Set...");
             // Open Recent Project, as the reference's Open Recent: the projects, greyed when gone, then its two list commands.
             juce::PopupMenu recent;
             const auto projects = session.preferences().recentProjects;
@@ -19121,7 +19121,7 @@ private:
             recent.addItem (menuEntry (menuRemoveUnavailableProjects, "Remove Unavailable Projects",
                                        std::any_of (projects.begin(), projects.end(), [] (const juce::String& path) { return ! juce::File (path).existsAsFile(); })));
             recent.addItem (menuEntry (menuClearRecentProjects, "Clear List"));
-            popup.addSubMenu ("Open Recent Project", recent, ! menusBlocked());
+            popup.addSubMenu ("Open Recent Set", recent, ! menusBlocked());
             add (menuCloseWindow, "Close Window", secondOpen && secondFocused);
             popup.addSeparator();
             add (15, "Install Pack...", packsFolder() != juce::File()); add (menuAddFolder, "Add Folder to Browser...");
@@ -19138,13 +19138,13 @@ private:
            #else
             backups.addItem (menuEntry (menuRevealBackups, "Show in Explorer", ! kept.isEmpty()));
            #endif
-            popup.addSubMenu ("Backups", backups, ! menusBlocked());
+            popup.addSubMenu ("Open Halftrack Set Backups", backups, ! menusBlocked());
             popup.addSeparator();
             // Save while there is something to save, as the reference's: changes, or a project never saved.
-            add (3, "Save Project", state.dirty || state.projectFile == juce::File()); add (4, "Save Project As..."); add (menuSaveCopy, "Save a Copy...");
+            add (3, "Save Halftrack Set", state.dirty || state.projectFile == juce::File()); add (4, "Save Halftrack Set As..."); add (menuSaveCopy, "Save a Copy...");
             // Collect All and Save, after the reference's: every Halftrack save collects the project's media, so this saves.
             add (menuCollectAndSave, "Collect All and Save");
-            add (menuSaveTemplate, "Save as Template...", userLibrary != juce::File()); add (11, "Save as Default Set", userLibrary != juce::File());
+            add (menuSaveTemplate, "Save Halftrack Set As Template...", userLibrary != juce::File()); add (11, "Save as Default Set", userLibrary != juce::File());
             popup.addSeparator();
             add (6, "Export Audio..."); add (10, "Export MIDI Clip...", currentMidiClip() != nullptr);
         }
@@ -27780,7 +27780,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             juce::StringArray texts;
             const auto fileMenu = getMenuForIndex (0, {});
             for (juce::PopupMenu::MenuItemIterator items (fileMenu); items.next();)
-                if (items.getItem().text == "Open Recent Project" && items.getItem().subMenu != nullptr)
+                if (items.getItem().text == "Open Recent Set" && items.getItem().subMenu != nullptr)
                     for (juce::PopupMenu::MenuItemIterator inner (*items.getItem().subMenu); inner.next();)
                         texts.add (inner.getItem().isSeparator ? "-" : inner.getItem().text + (inner.getItem().isEnabled ? "" : " (off)"));
             return texts.joinIntoString ("|");
@@ -27828,7 +27828,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             juce::StringArray texts;
             const auto fileMenu = getMenuForIndex (0, {});
             for (juce::PopupMenu::MenuItemIterator items (fileMenu); items.next();)
-                if (items.getItem().text == "Backups" && items.getItem().subMenu != nullptr)
+                if (items.getItem().text == "Open Halftrack Set Backups" && items.getItem().subMenu != nullptr)
                     for (juce::PopupMenu::MenuItemIterator inner (*items.getItem().subMenu); inner.next();)
                         texts.add (inner.getItem().isSeparator ? "-" : inner.getItem().text + (inner.getItem().isEnabled ? "" : " (off)"));
             return texts.joinIntoString ("|");
@@ -28049,7 +28049,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
        #endif
         const auto expect = [&] (const juce::String& name, const juce::StringArray& wanted)
         { const auto shown = texts (name); check (shown == wanted, name + " holds the reference's items in its order (" + shown.joinIntoString (" | ") + ")"); };
-        expect ("File", { "New Project", "Open Project...", "Open Recent Project >", "Close Window", "-", "Install Pack...", "Add Folder to Browser...", "-", "Locate Missing Media...", "Backups >", "-", "Save Project", "Save Project As...", "Save a Copy...", "Collect All and Save", "Save as Template...", "Save as Default Set",
+        expect ("File", { "New Halftrack Set", "Open Halftrack Set...", "Open Recent Set >", "Close Window", "-", "Install Pack...", "Add Folder to Browser...", "-", "Locate Missing Media...", "Open Halftrack Set Backups >", "-", "Save Halftrack Set", "Save Halftrack Set As...", "Save a Copy...", "Collect All and Save", "Save Halftrack Set As Template...", "Save as Default Set",
                           "-", "Export Audio...", "Export MIDI Clip..." });
         const juce::String loop = state.looping ? "Deactivate Loop" : "Activate Loop";
        #if JUCE_MAC

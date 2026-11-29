@@ -1032,4 +1032,6 @@ The Apple-only character palette adapter sends a message to AppKit from the UI t
 
 The focused editing area determines whether Edit’s group and ungroup operations target notes, devices or tracks. The piano roll routes its menu and keyboard commands through the same per-clip probability edits and undo transactions. [Note chance groups](research/note-chance-contract.md)
 
+The File menu maps the measured Set terminology to Halftrack’s existing project, template and backup operations. The product name belongs to the visible menu. Existing project files and identifiers keep their format.
+
 Navigate focus destinations share the existing editor focus dispatcher. Browser History Back and Forward use the same recorded category and search state as the browser arrows. A change in available history refreshes the native menu. [Menu contract](research/main-menu-contract.md)

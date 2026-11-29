@@ -125,6 +125,8 @@ Coordinates are relative to the secondary window's content origin. Its control s
 
 ## Measured macOS menu keys and wording
 
+The installed File menu uses the product name in the New, Open, Save, Save As, Backups and Save as Template entries and displays Open Recent Set without a product name. Halftrack follows those labels with its own name. Export Audio remains labeled for the format the dialog actually supports.
+
 The Edit menu supplies a native backward-delete key equivalent alongside the normal JUCE physical Backspace route for Delete and Delete Time. Create names the empty MIDI clip operation and retains its singular/plural behavior. The Playback and Options menus use the visible transport, preview and highlighting names observed in the installed 12.2.1 application. The edit range continues to fall back to the loop when the user has no time selection. [Native menu comparisons](frontend-parity.md#native-key-and-enabled-state-inspection)
 
 
