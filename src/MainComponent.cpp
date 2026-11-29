@@ -2,6 +2,7 @@
 #include "ValueControls.h"
 #include "Theme.h"
 #include "ControlBarButton.h"
+#include "TransportBarMirror.h"
 #include "AudioClipEditor.h"
 #include "AutomationEditor.h"
 #include "BrowserIndex.h"
@@ -1048,10 +1049,7 @@ public:
         g.setColour (themes::colour (0xff2a2a2a)); g.fillRect (dividerBounds);
         // Control bar: tempo/meter on the left, transport and loop in the centre, status on the right.
         g.setFont (font (11.0f));
-        const bool engineOn = session.audioDeviceManager().getCurrentAudioDevice() != nullptr;
-        g.setColour (themes::colour (engineOn ? 0xff363636 : 0xffda724b)); g.fillRect (cpuBounds);
-        g.setColour (themes::colour (engineOn ? 0xffb5b5b5 : 0xff171717)); g.setFont (font (10.0f));
-        g.drawText (engineOn ? juce::String (juce::roundToInt (state.cpu * 100.0)) + "%" : juce::String ("OFF"), cpuBounds, juce::Justification::centred);
+        paintCpu (g, cpuBounds);
         g.setFont (font (10.0f, true)); g.setColour (muted);
         const auto indexText = mapping() ? juce::String() : browserIndexText();
         const int indexWidth = indexText.isEmpty() ? 0 : 118;
@@ -1113,9 +1111,18 @@ public:
                     getHeight() - statusHeight, 252, statusHeight, juce::Justification::centredRight);
     }
 
-    void layoutControlBar (juce::Rectangle<int> bar)
+    void paintCpu (juce::Graphics& g, juce::Rectangle<int> bounds)
     {
-        const int width = bar.getWidth(), y = bar.getY();
+        const bool engineOn = session.audioDeviceManager().getCurrentAudioDevice() != nullptr;
+        g.setColour (themes::colour (engineOn ? 0xff363636 : 0xffda724b)); g.fillRect (bounds);
+        g.setColour (themes::colour (engineOn ? 0xffb5b5b5 : 0xff171717)); g.setFont (font (10.0f));
+        g.drawText (engineOn ? juce::String (juce::roundToInt (state.cpu * 100.0)) + "%" : juce::String ("OFF"), bounds, juce::Justification::centred);
+    }
+
+    void layoutControlBar (juce::Rectangle<int> bar, TransportBarMirror* secondary = nullptr)
+    {
+        // The second window has no browser button. Its timing group begins 45 points earlier.
+        const int width = bar.getWidth() + (secondary != nullptr ? 45 : 0), y = bar.getY();
         const bool compact = width < 1300;
         const bool shortFields = width < 1252;
         const bool displayLoopTimes = width >= 1234;
@@ -1128,14 +1135,20 @@ public:
         const int modeX = std::max (803, width - (compact ? 281 : 317));
         const int scaleX = (compact ? 295 : 301) + gap;
         const int centre = std::max (scaleX + 143 + gap, (width + 1) / 2 - 246);
-        const auto place = [y] (juce::Component& c, int x, int w) { c.setBounds (x, y, w, 19); };
-        const auto field = [y] (juce::Component& c, int x, int w) { c.setBounds (x, y + 1, w, 17); };
+        const auto bounds = [secondary] (juce::Component& primary, juce::Rectangle<int> r)
+        {
+            if (secondary == nullptr) primary.setBounds (r);
+            else if (auto* c = secondary->counterpart (primary)) c->setBounds (r.translated (-53, 0));
+        };
+        const auto place = [&bounds, y] (juce::Component& c, int x, int w) { bounds (c, { x, y, w, 19 }); };
+        const auto field = [&bounds, y] (juce::Component& c, int x, int w) { bounds (c, { x, y + 1, w, 17 }); };
         place (browserToggle, 9, 24);
-        extButton.setVisible (session.hasSyncInputs() || session.isExternalSync());
+        if (secondary == nullptr) extButton.setVisible (session.hasSyncInputs() || session.isExternalSync());
         if (extButton.isVisible()) place (extButton, 31, 22);
         place (tapButton, 53, 28); place (tempo, 81, 44);
         place (nudgeDown, 125, 19); place (nudgeUp, 144, 19);
-        meterBounds = { 164, y + 1, 42, 17 }; meterLabel.setBounds (meterBounds);
+        field (meterLabel, 164, 42);
+        if (secondary == nullptr) meterBounds = meterLabel.getBounds();
         const int metroWidth = compact ? 22 : 28;
         field (clickButton, 208, metroWidth); field (clickSettingsButton, 208 + metroWidth, 11);
         field (quantisation, 221 + metroWidth, 45);
@@ -1154,7 +1167,8 @@ public:
         const int loopStart = overdub + 101 + gap;
         const int punchWidth = compact && displayLoopTimes ? 21 : 23;
         const int timeWidth = shortFields ? 76 : 82;
-        loopStartLabel.setVisible (displayLoopTimes); loopLengthLabel.setVisible (displayLoopTimes);
+        for (auto* primary : { &loopStartLabel, &loopLengthLabel })
+            if (auto* c = secondary == nullptr ? primary : secondary->counterpart (*primary)) c->setVisible (displayLoopTimes);
         field (loopStartLabel, loopStart + 1, timeWidth);
         const int punch = loopStart + (displayLoopTimes ? timeWidth + 2 : 0);
         place (punchInButton, punch, punchWidth);
@@ -1168,6 +1182,11 @@ public:
         place (midiMapButton, midiMapX, 30);
         const int rateWidth = compact ? 30 : 50;
         place (audioButton, midiMapX + 30, rateWidth);
+        if (secondary != nullptr)
+        {
+            secondSurface.cpu = { midiMapX + 30 + rateWidth - 45, y, compact ? 50 : 58, 19 };
+            return;
+        }
         cpuBounds = { midiMapX + 30 + rateWidth + 1, y + 1, compact ? 39 : 47, 17 };
         place (sessionTab, width - 51, 19); place (arrangementTab, width - 28, 19);
 
@@ -1251,6 +1270,7 @@ public:
         if (stacked) detail.removeFromBottom (2);
         // Secondary content bounds and panel gutters were measured in a 990 x 675 point window.
         // The Device panel starts seven points left of the workspace and Clip panel.
+        if (secondOpen) secondSurface.layoutTransport();
         auto otherWorkspace = secondOpen ? secondSurface.getLocalBounds() : juce::Rectangle<int>();
         const bool expandedSecondClip = secondOpen && ! mainClip && secondDetailShown && fullSizeClipView;
         const int otherDetailHeight = ! secondDetailShown ? 0
@@ -15224,8 +15244,77 @@ private:
     {
     public:
         explicit SecondSurface (Impl& i) : owner (i) { setWantsKeyboardFocus (true); }
+        TransportBarMirror transport;
+        ControlBarButton sessionSelector { "Session View Selector", BarIcon::session },
+                         arrangementSelector { "Arrangement View Selector", BarIcon::arrangement };
+        juce::Rectangle<int> cpu;
+        void prepareTransport()
+        {
+            if (transport.getParentComponent() != nullptr) return;
+            addAndMakeVisible (transport); transport.setTitle ("Control");
+            auto& o = owner;
+            transport.button (o.tapButton);
+            transport.field (o.tempo); transport.field (o.meterLabel);
+            const auto bindNudge = [this] (NudgeButton& original, bool up)
+            {
+                auto& button = transport.button (original, up);
+                button.onStateChange = [&button, this, up]
+                {
+                    if (button.isDown() != button.held)
+                    {
+                        button.held = button.isDown();
+                        owner.session.setNudge (up, button.held); owner.refresh();
+                    }
+                };
+            };
+            bindNudge (o.nudgeDown, false); bindNudge (o.nudgeUp, true);
+            transport.button (o.clickButton, "Metronome", BarIcon::metronome);
+            auto& metroMenu = transport.button (o.clickSettingsButton, "Metronome settings", BarIcon::arrowDown);
+            metroMenu.onClick = [this, &metroMenu] { owner.showMetronomeMenu (&metroMenu); };
+            transport.choice (o.quantisation); transport.button (o.globalScaleButton);
+            transport.choice (o.globalScaleRoot); transport.choice (o.globalScaleMode);
+            transport.button (o.followButton, "Follow", BarIcon::follow); transport.field (o.positionLabel);
+            transport.button (o.playButton, TransportButton::play); transport.button (o.stopButton, TransportButton::stop);
+            transport.button (o.recordButton, TransportButton::record); transport.button (o.overdubButton);
+            transport.button (o.automationArmButton, AutomationButton::arm); transport.button (o.reEnableButton, AutomationButton::reEnable);
+            transport.button (o.captureButton, "Capture MIDI", BarIcon::capture); transport.button (o.sessionRecordButton, TransportButton::sessionRecord);
+            transport.field (o.loopStartLabel); transport.field (o.loopLengthLabel);
+            transport.button (o.punchInButton, "Punch-In", BarIcon::punchIn); transport.button (o.loopButton, "Arrangement Loop", BarIcon::loop);
+            transport.button (o.punchOutButton, "Punch-Out", BarIcon::punchOut);
+            transport.button (o.drawButton); transport.button (o.keysButton, "Computer MIDI Keyboard", BarIcon::keyboard);
+            transport.button (o.keyMapButton); transport.button (o.midiMapButton); transport.button (o.audioButton);
+            for (auto* selector : { &sessionSelector, &arrangementSelector })
+            {
+                addAndMakeVisible (*selector); selector->setTitle (selector->getName());
+                selector->setMouseClickGrabsKeyboardFocus (false); selector->setWantsKeyboardFocus (false);
+                selector->onClick = [this, wantSession = selector == &sessionSelector]
+                {
+                    if (owner.mainSessionWhenSplit == wantSession) owner.toggleWorkspace();
+                    owner.focusWorkspace (wantSession);
+                };
+            }
+        }
+        void syncTransport()
+        {
+            transport.sync();
+            sessionSelector.setToggleState (! owner.mainSessionWhenSplit, juce::dontSendNotification);
+            arrangementSelector.setToggleState (owner.mainSessionWhenSplit, juce::dontSendNotification);
+            repaint (cpu);
+        }
+        void layoutTransport()
+        {
+            transport.setBounds (8, 0, juce::jmax (0, getWidth() - 72), 19);
+            owner.layoutControlBar (getLocalBounds().withHeight (19), &transport);
+            sessionSelector.setBounds (getWidth() - 49, 1, 19, 17);
+            arrangementSelector.setBounds (getWidth() - 30, 1, 20, 17);
+            syncTransport();
+        }
         void resized() override { if (owner.secondOpen) owner.resized(); }
-        void paint (juce::Graphics& g) override { g.fillAll (background); }
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (background); g.setColour (themes::colour (0xff2a2a2a)); g.fillRect (getLocalBounds().removeFromTop (19));
+            owner.paintCpu (g, cpu);
+        }
         bool keyPressed (const juce::KeyPress& key) override { return owner.handleKey (key); }
         bool keyStateChanged (bool down) override { return owner.keyStateChanged (down); }
     private:
@@ -15302,6 +15391,7 @@ private:
         {
             mainSessionWhenSplit = showSession;
             mainClipWhenSplit = showPiano; secondDetailShown = true;
+            secondSurface.prepareTransport();
             if (! secondWindow) secondWindow = std::make_unique<SecondWindow> (*this);
             secondSurface.addMouseListener (&headerFocusWatcher, true);
         }
@@ -15360,7 +15450,7 @@ private:
         else return;
         report(session.setMetronome(settings));refresh();
     }
-    void showMetronomeMenu()
+    void showMetronomeMenu (juce::Component* anchor = nullptr)
     {
         const auto settings=session.snapshot().metronome;
         // Laid out as the reference's metronome menu: Count-In, Sound, then its switches.
@@ -15385,7 +15475,7 @@ private:
         for(int i=1;i<=5;++i)level.addItem(20+i,juce::String(i*20)+"%",true,std::abs(settings.gain-i*.2f)<.001f);
         menu.addSubMenu("Click Level",level);
         const auto safe=juce::Component::SafePointer<Impl>(this);
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&clickSettingsButton),[safe](int item)
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(anchor != nullptr ? anchor : &clickSettingsButton),[safe](int item)
             {if(safe) safe->applyMetronomeMenu(item);});
     }
     void showSessionView()
@@ -17769,6 +17859,7 @@ private:
         }
         if (previous.playing != state.playing) followPause = FollowPause::none; // Stopping or starting playback resumes Follow.
         updateFollowButton();
+        if (secondOpen) secondSurface.syncTransport();
         ruler.sync(); deviceChain.sync(); repaint();
         if (mapping()) { mappingList.sync(); mapOverlay.repaint(); }
         updateScroll();
@@ -27713,6 +27804,77 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                        && launcher.getParentComponent() == &secondSurface && viewport.getParentComponent() == this
                        && browserList.getParentComponent() == this && session.undoSteps() == history,
                    "Second Window places the existing Session grid opposite the Arrangement and leaves the project's history alone");
+            secondWindow->setContentComponentSize (990, 675);
+            const auto at = [&] (juce::Component& original)
+            {
+                auto* c = secondSurface.transport.counterpart (original);
+                if (c == nullptr) throw std::runtime_error ("missing secondary control");
+                return secondSurface.getLocalArea (c, c->getLocalBounds());
+            };
+            struct MeasuredControl { juce::Component* primary; int x, y, w, h; };
+            for (const auto& item : std::initializer_list<MeasuredControl> {
+                { &tapButton, 8, 0, 28, 19 }, { &tempo, 36, 0, 44, 19 }, { &nudgeDown, 80, 0, 19, 19 }, { &nudgeUp, 99, 0, 19, 19 },
+                { &clickButton, 163, 1, 22, 17 }, { &clickSettingsButton, 185, 1, 11, 17 }, { &quantisation, 198, 1, 45, 17 },
+                { &globalScaleButton, 250, 0, 19, 19 }, { &globalScaleRoot, 270, 1, 44, 17 }, { &globalScaleMode, 316, 1, 70, 17 },
+                { &followButton, 393, 0, 23, 19 }, { &positionLabel, 417, 1, 76, 17 },
+                { &playButton, 506, 0, 19, 19 }, { &stopButton, 529, 0, 19, 19 }, { &recordButton, 552, 0, 19, 19 },
+                { &overdubButton, 582, 0, 19, 19 }, { &automationArmButton, 601, 0, 19, 19 }, { &reEnableButton, 620, 0, 19, 19 },
+                { &captureButton, 639, 0, 19, 19 }, { &sessionRecordButton, 658, 0, 19, 19 },
+                { &punchInButton, 683, 0, 23, 19 }, { &loopButton, 706, 0, 23, 19 }, { &punchOutButton, 729, 0, 23, 19 },
+                { &drawButton, 758, 0, 19, 19 }, { &keysButton, 777, 0, 19, 19 }, { &keyMapButton, 796, 0, 28, 19 },
+                { &midiMapButton, 830, 0, 30, 19 }, { &audioButton, 860, 0, 30, 19 } })
+                check (at (*item.primary) == juce::Rectangle<int> (item.x, item.y, item.w, item.h),
+                       "secondary transport matches the measured " + item.primary->getName() + " control");
+            check (secondSurface.transport.getBounds() == juce::Rectangle<int> (8, 0, 918, 19)
+                       && secondSurface.cpu == juce::Rectangle<int> (890, 0, 50, 19)
+                       && secondSurface.sessionSelector.getBounds() == juce::Rectangle<int> (941, 1, 19, 17)
+                       && secondSurface.arrangementSelector.getBounds() == juce::Rectangle<int> (960, 1, 20, 17),
+                   "the secondary Control area, CPU meter and view selector bounds match the reference");
+            struct WiderBar { int width, scale, follow, play, overdub, punch, draw, midi, cpu; };
+            for (const auto& observed : { WiderBar { 1280, 262, 411, 530, 606, 797, 963, 1039, 1119 },
+                                          WiderBar { 1440, 269, 452, 575, 655, 853, 1123, 1199, 1279 } })
+            {
+                secondWindow->setContentComponentSize (observed.width, 675);
+                check (at (globalScaleButton).getX() == observed.scale && at (followButton).getX() == observed.follow
+                           && at (playButton).getX() == observed.play && at (overdubButton).getX() == observed.overdub
+                           && at (punchInButton).getX() == observed.punch && at (drawButton).getX() == observed.draw
+                           && at (midiMapButton).getX() == observed.midi
+                           && secondSurface.cpu == juce::Rectangle<int> (observed.cpu, 0, 58, 19)
+                           && secondSurface.transport.counterpart (loopStartLabel)->isVisible()
+                           && secondSurface.transport.counterpart (loopLengthLabel)->isVisible(),
+                       "secondary transport groups match the measured " + juce::String (observed.width) + "-point window");
+            }
+            secondWindow->setContentComponentSize (990, 675);
+            auto* secondTempo = dynamic_cast<ValueField*> (secondSurface.transport.counterpart (tempo));
+            secondTempo->setText ("137.25", juce::sendNotificationSync);
+            check (state.tempo == 137.25 && tempo.getText() == secondTempo->getText(), "secondary tempo edit updates the shared transport and primary display");
+            session.undo(); refresh();
+            check (tempo.getText() == secondTempo->getText() && state.tempo != 137.25, "Undo refreshes both tempo displays");
+            auto* secondClick = dynamic_cast<juce::Button*> (secondSurface.transport.counterpart (clickButton));
+            const bool previousClick = state.metronome.enabled;
+            secondClick->setToggleState (! previousClick, juce::sendNotificationSync);
+            check (state.metronome.enabled != previousClick && clickButton.getToggleState() == secondClick->getToggleState(),
+                   "the secondary metronome switch controls the project's actual click");
+            secondClick->setToggleState (previousClick, juce::sendNotificationSync);
+            auto& otherButtons = secondSurface.transport;
+            dynamic_cast<juce::Button*> (otherButtons.counterpart (playButton))->onClick();
+            check (state.playing && playButton.getToggleState(), "Play in the secondary window starts the shared transport");
+            dynamic_cast<juce::Button*> (otherButtons.counterpart (stopButton))->onClick();
+            check (! state.playing && ! playButton.getToggleState(), "Stop in the secondary window stops the same transport");
+            const bool oldOverdub = session.arrangementOverdub();
+            dynamic_cast<juce::Button*> (otherButtons.counterpart (overdubButton))->onClick();
+            check (session.arrangementOverdub() != oldOverdub && overdubButton.getToggleState() != oldOverdub,
+                   "secondary MIDI Arrangement Overdub updates the shared recording mode");
+            dynamic_cast<juce::Button*> (otherButtons.counterpart (overdubButton))->onClick();
+            auto* secondScale = dynamic_cast<juce::ComboBox*> (secondSurface.transport.counterpart (globalScaleMode));
+            check (secondScale->getNumItems() == Session::scaleModeCount && secondScale->getSelectedId() == globalScaleMode.getSelectedId(),
+                   "both transport windows use the same scale catalog and selection");
+            secondSurface.arrangementSelector.onClick();
+            check (viewport.getParentComponent() == &secondSurface && secondSurface.arrangementSelector.getToggleState(),
+                   "secondary Arrangement selector switches the two existing editors");
+            secondSurface.sessionSelector.onClick();
+            check (launcher.getParentComponent() == &secondSurface && secondSurface.sessionSelector.getToggleState(),
+                   "secondary Session selector returns the grid and selected state");
             const auto originalWidth = launcher.getWidth();
             secondWindow->setContentComponentSize (secondSurface.getWidth() + 43, 675);
             check (launcher.getWidth() == secondSurface.getWidth() - 18 && launcher.getWidth() != originalWidth,
