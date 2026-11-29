@@ -103,3 +103,9 @@ The UI suite checks:
 ## Sounds
 
 In the installed Mac application the Sounds label follows All. The library assigns instrument presets and racks to this category. Halftrack lists available native instrument, rack and scanned instrument plug-in presets from the user library, sorted by name, searchable and loadable into a MIDI track. The reference’s sound-tag filters and factory content are separate outstanding comparisons. [Browser library labels](https://www.ableton.com/en/live-manual/12/working-with-the-browser/#library)
+
+### Collection rows
+
+A generated Mac project showed five collection markers at local x=9. Their 7-point squares started 19 points apart. With the other two hidden, the All highlight began 152 points below the sidebar origin and occupied the next 18 points. Its measured fill was RGB 99, 126, 134 on RGB 54, 54, 54. The native capture also supplied the five visible marker colours. The two hidden colours still lack a visual measurement.
+
+Edit exposes a visibility switch per label. Assigning a hidden, previously empty label reveals it. Removing the last assignment leaves the label visible. Browser result rows show up to three assigned colours. [Collections](https://www.ableton.com/en/live-manual/12/working-with-the-browser/#collections)

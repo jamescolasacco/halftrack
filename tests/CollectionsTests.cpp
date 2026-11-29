@@ -38,7 +38,7 @@ int runCollectionsTests (const juce::File& artifacts)
         check (c.toggle ({}, 0).failed() && c.toggle ("device:3", 7).failed(), "an empty key or a collection past the seventh is refused");
 
         // Names and colours, as the reference's labels can be renamed and coloured.
-        ok (c.rename (1, "  Drums  "), "rename Red to Drums");
+        ok (c.rename (1, "  Drums  "), "rename Orange to Drums");
         ok (c.setColour (1, juce::Colour (0xff336699)), "and colour it");
         check (c.name (1) == "Drums" && c.colour (1) == juce::Colour (0xff336699) && c.name (2) == "Yellow" && c.colour (2) == Collections::defaultColour (2),
                "the collection takes its name, trimmed, and colour; the others keep theirs");
@@ -48,18 +48,34 @@ int runCollectionsTests (const juce::File& artifacts)
             check (again.name (1) == "Drums" && again.colour (1) == juce::Colour (0xff336699) && again.keys (0) == c.keys (0), "the name and colour are saved with the items");
         }
         ok (c.rename (1, ""), "an empty name");
-        check (c.name (1) == "Red", "gives the collection its usual name again");
+        check (c.name (1) == "Orange", "gives the collection its usual name again");
         check (c.rename (8, "X").failed() && c.setColour (-1, juce::Colours::red).failed() && c.rename (1, juce::String::repeatedString ("x", 65)).failed(),
                "unknown collections and names past 64 characters are refused");
 
+        check (c.isVisible (1) && c.isVisible (6) && ! c.isVisible (7), "an older library shows each existing label");
+        ok (c.setVisible (1, false), "hide an empty label");
+        Collections visibility;
+        ok (visibility.load (file), "reopen the library with hidden labels");
+        check (! visibility.isVisible (1) && visibility.isVisible (2), "the hidden choice survives reload and is confined to that label");
+        ok (c.toggle ("device:5", 1), "assign the hidden empty label");
+        check (c.isVisible (1), "first assignment reveals a hidden empty label");
+        ok (c.setVisible (1, false), "hide a populated label");
+        ok (c.toggle ("device:6", 1), "add to a hidden populated label");
+        check (! c.isVisible (1), "adding a second item preserves an explicit hidden choice");
+        ok (c.setVisible (1, true), "show the populated label again");
+        ok (c.toggle ("device:5", 1), "remove its first assignment");
+        ok (c.toggle ("device:6", 1), "remove its last assignment");
+        check (c.isVisible (1) && c.keys (1).isEmpty(), "an emptied visible label stays visible");
+        check (c.setVisible (-1, true).failed(), "an invalid visibility change is rejected");
         const auto bad = root.getChildFile ("Bad.xml");
         check (bad.replaceWithText ("<NOT_COLLECTIONS/>"), "write a file that is not collections");
         check (c.load (bad).failed() && c.keys (0).size() == 1, "loading it is refused, keeping the collections");
        #if ! JUCE_WINDOWS
+        ok (c.setVisible (1, false), "hide the empty collection before a failed write");
         check (file.getParentDirectory().setReadOnly (true, false), "make the library unwritable");
         const auto refused = c.toggle ("device:5", 1);
         file.getParentDirectory().setReadOnly (false, false);
-        check (refused.failed() && ! c.contains ("device:5", 1), "a change that cannot be saved is refused and undone");
+        check (refused.failed() && ! c.contains ("device:5", 1) && ! c.isVisible (1), "a change that cannot be saved is refused and undone");
        #endif
         std::cout << "Collections passed: " << root.getFullPathName() << std::endl; return 0;
     }

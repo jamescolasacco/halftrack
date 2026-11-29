@@ -1037,3 +1037,5 @@ The File menu maps the measured Set terminology to Halftrack’s existing projec
 Navigate focus destinations share the existing editor focus dispatcher. Browser History Back and Forward use the same recorded category and search state as the browser arrows. A change in available history refreshes the native menu. [Menu contract](research/main-menu-contract.md)
 
 The browser’s Sounds category uses the instrument catalog’s preset rows and installed instrument plug-in descriptions. Loading a sound uses the normal device-preset operation and selects a MIDI destination when necessary. [Browser behavior](research/browser-places-contract.md#sounds)
+
+Collection visibility belongs to the library alongside assignments, names and colours. Omitted visibility fields load as visible. A failed write restores both assignment and visibility. The browser rebuilds row hit targets and keyboard navigation from the visible collection IDs.

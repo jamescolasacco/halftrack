@@ -21,6 +21,8 @@ public:
     static juce::Colour defaultColour (int collection);
     juce::String name (int collection) const;
     juce::Colour colour (int collection) const;
+    bool isVisible (int collection) const;
+    juce::Result setVisible (int collection, bool visible);
     // A collection's own name, or its default again for an empty one, and its colour; each saves.
     juce::Result rename (int collection, const juce::String& name);
     juce::Result setColour (int collection, juce::Colour);
@@ -40,6 +42,7 @@ private:
     std::vector<std::pair<juce::String, std::set<int>>> items; // In the order they were first tagged.
     std::array<juce::String, count> names;                     // Empty for the default name.
     std::array<std::optional<juce::Colour>, count> colours;
+    std::array<bool, count> hidden {};
     juce::Result save() const;
 };
 }
