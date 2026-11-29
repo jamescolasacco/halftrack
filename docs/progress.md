@@ -12,6 +12,10 @@ The transport, piano roll and Fit to Scale now offer all 35 modes in the measure
 
 QA compared 112 observed top-level macOS shortcuts with Halftrack at `ebfe0d4`. Ninety-eight had a corresponding menu action and key binding. The [opening-window evidence](research/frontend-parity.md) lists the other 14, the observed surfaces and the outstanding visual and interaction comparisons.
 
+## November 29, 2026 · Arrangement track headers
+
+The UI contributor owns the Arrangement track header geometry, its regression tests and the observations in the track-height contract.
+
 ## November 29, 2026 · Native View commands
 
 The UI contributor owns the Clip View and Device View menu commands and keyboard routing. A generated MIDI project provided 32 native menu states. The individual commands now open and close the panels independently, restore the pair when hidden and switch editor tabs even with the clip panel closed. All 2,533 assertions in the isolated macOS UI run passed. [Observations and limits](research/clip-view-contract.md#installed-mac-view-menu)

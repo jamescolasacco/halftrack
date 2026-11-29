@@ -8,6 +8,8 @@ One C++20 JUCE application runs on macOS, Windows, and Linux. Tracktion owns edi
 
 The View menu, its keyboard shortcuts and the two detail-view selector arrows share the clip and device visibility state. Each panel opens independently. The hide/restore command remembers both panels, and a selected clip keeps its active editor while hidden. [Measured View commands](research/clip-view-contract.md#installed-mac-view-menu)
 
+The Arrangement canvas owns the common timeline boundary, track title and mixer columns. Horizontal and vertical track controls use the same Session gain, pan and routing operations. [Track dimensions](research/track-heights-contract.md#installed-mac-arrangement-headers)
+
 ## Poly Synth unison
 
 `src/UnisonVoicing.h` calculates how many notes can sound at once and how many layers belong to each note. Poly Synth applies the resulting note limit at allocation, records the layer count when a note starts and uses the recovered layer ordering to calculate oscillator pitches. On a layout change it releases held and pedalled notes. A release tail keeps its previous layer count. The existing three-layer setting uses the older Halftrack calculation. Source identity, emulated inputs and the boundary of the sound comparison are recorded in the [unison trace](research/analog-unison.md).
