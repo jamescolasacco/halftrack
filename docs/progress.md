@@ -3087,3 +3087,7 @@ A sounding note now interpolates changes to the first amplifier’s level and pa
 The sustain-time work on this branch spans the instrument engine, control editor, project/preset readers and instrument tests. The engine and integration owners have been notified.
 
 Poly Synth exposes first-amplifier sustain time in seconds. Its exponential segment matched all 1,548 original level and countdown checkpoints, including duration edits on held notes. Shortening only the original sustain time changed the long A4 recording at constant filter settings. The instrument has separate regressions for these complete recordings, project and preset compatibility. Remaining differences include attack and decay timing, oscillator start phase and filter response. [Measurement details](research/analog-paired-sine.md)
+
+The dedicated Poly Synth 24 dB low-pass work spans the instrument engine, native controls and audio tests. The engine and integration owners have been notified.
+
+Poly Synth can now select Filter 1 under Low pass 24 and set cutoff from 30 to 22,000 Hz and Q from 0.1 to 120. The original Low pass 24 model remains available at its prior selection. The new model matched 39,096 original output samples on Apple Silicon and has portable numeric regression coverage. Three complete original host recordings confirm the open and resonant responses away from a single operating point. [Filter comparison](research/analog-paired-sine.md)

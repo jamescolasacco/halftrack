@@ -139,7 +139,9 @@ public:
                 auto& control = sliders[i]; control.setName (spec.key); control.setTitle (juce::String (effectName (kind)) + " " + spec.label);
                 const bool isNoiseColor = kind == Session::EffectKind::polySynth && i == instruments::poly::noiseColorHz;
                 control.setRange (spec.minimum, spec.maximum, spec.integer ? 1.0 : 0.0);
-                if (isNoiseColor || (kind == Session::EffectKind::polySynth && i == instruments::poly::ampSustainSeconds))
+                const bool filter1 = kind == Session::EffectKind::polySynth
+                                  && (i == instruments::poly::filter1CutoffHz || i == instruments::poly::filter1Q);
+                if (isNoiseColor || filter1 || (kind == Session::EffectKind::polySynth && i == instruments::poly::ampSustainSeconds))
                     control.setNormalisableRange ({ spec.minimum, spec.maximum,
                         [this, i] (double, double, double position) -> double { return effectProportionToValue (kind, static_cast<int> (i), static_cast<float> (position)); },
                         [this, i] (double, double, double hz) -> double { return effectValueToProportion (kind, static_cast<int> (i), static_cast<float> (hz)); } });

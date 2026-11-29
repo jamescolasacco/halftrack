@@ -80,3 +80,17 @@ A four-second A4 continued to lose amplitude during its held portion. At 48 kHz,
 The reference image and version are identified [in the original capture](analog-unison.md). On ARM64, the first amplifier envelope is constructed from the factory at `0x4734` through wrapper `0xd81c`. Its initializer at `0x2e6cc` registers the 0.1–1,000 second range. A separate amplitude and countdown comparison exercised the actual segment initializer at `0x256c0`, duration edits at `0x25b54` and the active renderer at `0x2f148`. For a target of zero, the exponential step multiplies the previous level by negative feedback, then uses a fused multiply-add with the fixed asymptote. The segment emits its current level before advancing. At full sustain and 48 kHz, the first seconds of the stock curve lose one single-precision step (2⁻²⁴) each frame. This predicts the roughly 1,520 counts per second measured from the previous Halftrack level.
 
 The regression compares 1,548 pairs of current level and remaining frame count from the original exponential segment. They cover five sample rates, four starting amplitudes, seven durations and duration edits while sounding. A second test compares time-window level changes against the three complete reference renders. Halftrack exposes the measured time in seconds when Amp 1 is on and the sustain mode is Timed. A Hold setting preserves previous projects and presets. Attack, decay, release, envelope looping and whole-note phase remain separate comparison targets.
+
+## First-filter low-pass response
+
+The original four-bar note was rendered again with Filter 1 bypassed. Two further renders changed only cutoff and then resonance. The original module's settled bypass copies input directly to output. These four renders isolate a transfer from the same generated input.
+
+| Original controls at 48 kHz | A4 level change | A4 phase change |
+| --- | ---: | ---: |
+| 22,000 Hz, Q 0.1 | −0.001000 dB | −1.374487° |
+| 833.78235 Hz, Q 0.1 | −10.378254 dB | −133.199173° |
+| 833.78235 Hz, Q 3.5621593 | +4.450159 dB | −42.330563° |
+
+The physical receiver ranges are 30–22,000 Hz and Q 0.1–120 (`0xff68`, `0x3d3c4`). The factory filter dispatches from `0x3ea74`. For the four-pole low pass, the coefficient builder at `0x45388` uses the square root of Q in each of two equal sections and caps the cutoff at 0.49 times the sample rate. If (w) is the ratio of the tangents of π times signal and cutoff frequency over sample rate, the steady response is `1 / (1 − w² + j·w/√Q)²`. The two held-out settings above gave model predictions of −10.378241 dB and +4.450163 dB without adjusting parameters to match the recordings.
+
+The native block renderer at `0x45ed0` and eight-frame kernel at `0x441c8` were exercised at six sample rates with six cutoff and six Q settings. The selectable Halftrack model reproduced 39,096 output samples and every coefficient on the tested Apple Silicon machine. The portable regression also exercises the sample kernel with measured coefficient words independently of the system trigonometry library. Static filter response, the three recorded A4 configurations, and fixed-parameter block processing are covered. The original’s full modulation routing, bypass transition, and other filter types remain separate work.

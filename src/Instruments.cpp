@@ -240,6 +240,13 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
 {
     if (next.kind != kind || ! validEffectSettings (next)) return;
     const auto previousColor = settings.values[poly::noiseColorHz];
+    if (kind == Kind::polySynth && (settings.values[poly::filterType] != next.values[poly::filterType]
+                                   || settings.values[poly::filter24Model] != next.values[poly::filter24Model]))
+        for (auto& voice : voices)
+        {
+            voice.polyFilter = {};
+            voice.polyCutoff = 0;
+        }
     const auto previousAmpMode = settings.values[poly::ampPathMode];
     const bool sustainWasTimed = settings.values[poly::ampSustainTimed] != 0
                              && previousAmpMode == static_cast<float> (poly::AmpPathMode::on);
@@ -424,6 +431,7 @@ void InstrumentDSP::start (Voice& v, int channel, int note, double velocity, boo
     if (! wasActive || kind == Kind::drumKit)
     {
         v.phases = {}; v.feedback = {}; for (auto& f : v.filters) f.clear(); for (auto& f : v.rightFilters) f.clear();
+        v.polyFilter = {}; v.polyCutoff = 0;
         v.noise = 0x9e3779b9u ^ (static_cast<uint32_t> (note) * 2654435761u) ^ (static_cast<uint32_t> (channel) << 24) ^ static_cast<uint32_t> (v.age);
         if (v.noise == 0) v.noise = 1;
     }
@@ -736,10 +744,28 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
     if (type != 0)
     {
         const auto octaves = p[filterEnvelope] * 5 * envelope + p[keyTracking] * (v.note - 60) / 12.0 + p[lfoCutoff] * modulation + p[velocityCutoff] * 2 * (v.velocity - .5);
-        const auto frequency = std::clamp (p[cutoff] * std::exp2 (octaves), 20.0, rate * .49);
-        const auto g = std::tan (pi * frequency / rate), k = 1 / effects::AutoFilter::qFromResonance (p[resonance]);
-        if (unisonVoices == 1) { sumL = filterSample (v.filters, type, sumL, g, k); sumR = sumL; }
-        else { sumL = filterSample (v.filters, type, sumL, g, k); sumR = filterSample (v.rightFilters, type, sumR, g, k); }
+        if (type == 2 && p[filter24Model] != 0)
+        {
+            if (polyFilterUpdate || v.polyCutoff == 0)
+            {
+                const float hz = std::max (20.0f, static_cast<float> (p[filter1CutoffHz] * std::exp2 (octaves)));
+                if (hz != v.polyCutoff || p[filter1Q] != v.polyQ)
+                {
+                    v.polyCutoff = hz;
+                    v.polyQ = p[filter1Q];
+                    v.polyFilterCoefficients = filter24::Coefficients::from (static_cast<float> (rate), hz, v.polyQ);
+                }
+            }
+            sumL = v.polyFilter[0].next (static_cast<float> (sumL), v.polyFilterCoefficients, polyFilterArithmetic);
+            sumR = unisonVoices == 1 ? sumL : v.polyFilter[1].next (static_cast<float> (sumR), v.polyFilterCoefficients, polyFilterArithmetic);
+        }
+        else
+        {
+            const auto frequency = std::clamp (p[cutoff] * std::exp2 (octaves), 20.0, rate * .49);
+            const auto g = std::tan (pi * frequency / rate), k = 1 / effects::AutoFilter::qFromResonance (p[resonance]);
+            if (unisonVoices == 1) { sumL = filterSample (v.filters, type, sumL, g, k); sumR = sumL; }
+            else { sumL = filterSample (v.filters, type, sumL, g, k); sumR = filterSample (v.rightFilters, type, sumR, g, k); }
+        }
     }
     if (mode == AmpPathMode::off) return;
     if (mode == AmpPathMode::on)
@@ -1037,10 +1063,23 @@ void InstrumentDSP::render (float* left, float* right, int samples) noexcept
 {
     const bool isPoly = kind == Kind::polySynth;
     const bool usePolyMaster = isPoly && settings.values[poly::ampPathMode] == static_cast<float> (poly::AmpPathMode::on);
+    const bool useFilter24 = isPoly && settings.values[poly::filterType] == 2 && settings.values[poly::filter24Model] != 0;
+    const int filterWidth = useFilter24 ? filter24::controlBlockWidth (samples, static_cast<float> (rate)) : 1;
+    int filterStart = 0, filterFrames = std::min (samples, filterWidth);
     if (isPoly && samples > 0) polyRenderStarted = true;
     for (int i = 0; i < samples; ++i)
     {
         if (isPoly) ++polyFrame;
+        if (useFilter24)
+        {
+            if (i - filterStart == filterFrames)
+            {
+                filterStart = i;
+                filterFrames = std::min (samples - i, filterWidth);
+            }
+            polyFilterUpdate = i == filterStart;
+            polyFilterArithmetic = filter24::arithmeticForFrame (i - filterStart, filterFrames);
+        }
         double l = 0, r = 0;
         for (auto& v : voices)
         {
