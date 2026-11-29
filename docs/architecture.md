@@ -1110,3 +1110,5 @@ Automation Arm is a transport control backed by an application preference that s
 The factory project builds its initial four-bar loop from beats 8 through 24 using the project tempo map. Empty engine sessions retain their own initial loop range.
 
 On a device-free MIDI track, `Session::readTrackMixerMidiVelocity` reads the real messages arriving at the mixer. The audio callback retains one velocity per pitch and publishes the strongest held key and recent attack through lock-free atomics. Device View reads once per UI tick. On track or project selection it discards stale attacks while retaining the current held value. MIDI metering uses runtime state and adds no project data or undo steps. [Measured MIDI meter](research/frontend-parity.md#device-chain-input-meter)
+
+The native Session clip-drag acceptance test sends Option for copy on macOS and Ctrl on Windows and Linux. The three-platform CI matrix compiles this same test with each target’s JUCE platform definitions.

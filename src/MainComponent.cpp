@@ -34383,7 +34383,12 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                 const auto down = launcher.slotCentre (1, 0);
                 const juce::Point<float> destination { (float) x, (float) sceneY };
                 auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
-                if (copy) mods = mods.withFlags (JUCE_MAC ? juce::ModifierKeys::altModifier : juce::ModifierKeys::ctrlModifier);
+               #if JUCE_MAC
+                constexpr auto copyKey = juce::ModifierKeys::altModifier;
+               #else
+                constexpr auto copyKey = juce::ModifierKeys::ctrlModifier;
+               #endif
+                if (copy) mods = mods.withFlags (copyKey);
                 const auto now = juce::Time::getCurrentTime();
                 const auto event = [&] (juce::Point<float> where, bool dragged)
                 { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), where, mods, 1, 0, 0, 0, 0, &launcher, &launcher, now, down, now, 1, dragged); };
