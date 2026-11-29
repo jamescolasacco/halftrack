@@ -1090,3 +1090,5 @@ The Info panel clears its title and body when the pointer leaves a describable c
 The Help panel keeps its close, history and index controls fixed while its lesson viewport scrolls. Every index row opens a locally authored page. Page changes reset the reading position and preserve forward/back history.
 
 The macOS screenshot comparison utility normalizes both captures into the same eight-bit Display P3 representation and rejects mismatched dimensions. It accepts physical-pixel regions and reports exact matches per region. It is a development tool separate from the application.
+
+The All browser uses a fixed Name header and a flat list of catalog rows. With no query or Content filters, it sorts devices first, followed by files, alphabetically within each group. Searching and filtering sort matching names together. The model retains identity keys for selection, history, activation and drag operations. Other category lists keep their own groups. [Result ordering and geometry](research/browser-places-contract.md#all-results-in-the-factory-browser)

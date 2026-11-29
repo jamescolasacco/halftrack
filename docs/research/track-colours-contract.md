@@ -26,7 +26,7 @@ On 2026-11-29 the running macOS 12.2.1 application opened a generated copy of it
 | B Delay | 14 | `#ff3536` |
 | Main | 4 | `#bffb00` |
 
-A same-size native Halftrack capture matched six fills exactly. The selected first MIDI header was `#64ce36` with the previous selection highlight. The engine supplies `#3ec303` to the header. Session selection painting is tracked separately.
+The first native Halftrack capture matched six fills. Its selected MIDI 1 header was `#64ce36`. After correcting the Session selection fill, a second capture at the same size matched all seven sampled header colors, including `#3ec303` on MIDI 1.
 
 ## Halftrack's behaviour
 

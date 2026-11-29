@@ -1180,8 +1180,8 @@ public:
         g.setFont (font (10.0f, true)); g.setColour (muted);
         const auto indexText = mapping() ? juce::String() : browserIndexText();
         const int indexWidth = indexText.isEmpty() ? 0 : 118;
-        if (! mapping()) // The mapping list replaces the browser in MIDI and Key Map Modes.
-        g.drawText (browserCategory == BrowserCategory::all ? "ALL" : browserCategory == BrowserCategory::sounds ? "SOUNDS" : browserCategory == BrowserCategory::instruments ? "INSTRUMENTS" : browserCategory == BrowserCategory::audioEffects ? "AUDIO EFFECTS"
+        if (! mapping() && browserCategory != BrowserCategory::all)
+        g.drawText (browserCategory == BrowserCategory::sounds ? "SOUNDS" : browserCategory == BrowserCategory::instruments ? "INSTRUMENTS" : browserCategory == BrowserCategory::audioEffects ? "AUDIO EFFECTS"
                         : browserCategory == BrowserCategory::midiEffects ? "MIDI EFFECTS" : pluginBrowser() ? "PLUG-INS"
                         : browserCategory == BrowserCategory::grooves ? "GROOVES" : browserCategory == BrowserCategory::templates ? "TEMPLATES" : browserCategory == BrowserCategory::packs ? "PACKS"
                         : browserCategory == BrowserCategory::place && similarFile == juce::File() && browserFolder == browserPlaceRoot ? placeName (browserPlace).toUpperCase()
@@ -1464,7 +1464,26 @@ public:
         }
         if (sampleBrowser()) upButton.setBounds (actions.removeFromLeft (29));
         folderButton.setBounds (actions);
-        browser.removeFromBottom (4); browser.removeFromTop (22);
+        browser.removeFromBottom (4);
+        const bool allResults = browserCategory == BrowserCategory::all;
+        browser.removeFromTop (allResults ? (showContent ? 2 : 0) : 22);
+        if (allResults && browserList.getHeaderComponent() == nullptr)
+        {
+            auto header = std::make_unique<juce::Label> ("Name", "Name");
+            header->setSize (browser.getWidth(), 19);
+            header->setFont (font (12.0f, true));
+            header->setBorderSize (juce::BorderSize<int> (0, 3, 0, 0));
+            browserList.setHeaderComponent (std::move (header));
+        }
+        else if (! allResults && browserList.getHeaderComponent() != nullptr)
+            browserList.setHeaderComponent (nullptr);
+        if (auto* header = browserList.getHeaderComponent())
+        {
+            header->setColour (juce::Label::backgroundColourId, themes::colour (0xff464646));
+            header->setColour (juce::Label::textColourId, themes::colour (0xffb5b5b5));
+        }
+        browserList.setColour (juce::ListBox::backgroundColourId, allResults ? themes::colour (0xff363636) : panel.get());
+        browserList.setRowHeight (allResults ? 19 : 21);
         if (hotSwap && browserShown && ! mapping())
         {
             auto bar = browser.removeFromTop (22); browser.removeFromTop (2);
@@ -15090,7 +15109,9 @@ private:
     struct DeviceRow { juce::String label; bool header = false; int kind = -1; juce::File preset; int groove = -1; juce::File grooveFile; juce::File sample; juce::String pluginId;
                        juce::String detail; // detail: a plug-in's role, format and channels, or a pack's version and author.
                        juce::File pack; juce::String packId;
-                       juce::File projectTemplate, libraryFile; }; // A template in the User Library's Templates folder.
+                       juce::File projectTemplate, libraryFile;
+                       bool isDevice() const { return preset == juce::File() && (kind != -1 || pluginId.isNotEmpty()); }
+    };
     // Packs install into the User Library's Packs folder.
     juce::File packsFolder() const { return userLibrary != juce::File() ? userLibrary.getChildFile ("Packs") : juce::File(); }
     void installPack (const juce::File& archive)
@@ -22410,15 +22431,8 @@ private:
                 availableContent |= flag;
                 return selectedContent == 0 || (selectedContent & flag) != 0;
             };
-            const auto append = [this] (const juce::String& heading, std::vector<DeviceRow>& rows)
-            {
-                if (rows.empty()) return;
-                deviceItems.push_back ({ heading, true, -1 });
-                deviceItems.insert (deviceItems.end(), std::make_move_iterator (rows.begin()), std::make_move_iterator (rows.end()));
-            };
-            for (const auto& [category, title] : { std::pair { BrowserCategory::instruments, "Instruments" }, std::pair { BrowserCategory::audioEffects, "Audio Effects" },
-                                                   std::pair { BrowserCategory::midiEffects, "MIDI Effects" }, std::pair { BrowserCategory::plugins, "Plug-Ins" },
-                                                   std::pair { BrowserCategory::grooves, "Grooves" }, std::pair { BrowserCategory::templates, "Templates" } })
+            for (const auto category : { BrowserCategory::instruments, BrowserCategory::audioEffects, BrowserCategory::midiEffects,
+                                         BrowserCategory::plugins, BrowserCategory::grooves, BrowserCategory::templates })
             {
                 auto rows = categoryRows (category, matches);
                 std::erase_if (rows, [&] (const DeviceRow& r)
@@ -22429,15 +22443,15 @@ private:
                     if (category == BrowserCategory::grooves) return ! accept (BrowserContentType::groove);
                     return ! accept (BrowserContentType::device);
                 });
-                append (title, rows);
+                deviceItems.insert (deviceItems.end(), std::make_move_iterator (rows.begin()), std::make_move_iterator (rows.end()));
             }
             // Templates are Sets, but their existing open-as-template result takes precedence.
             std::set<juce::File> templates;
             for (const auto& item : deviceItems) if (item.projectTemplate != juce::File()) templates.insert (item.projectTemplate);
             using K = BrowserIndex::FileKind;
-            for (const auto& [kind, type, title] : { std::tuple { K::midiClip, BrowserContentType::midiClip, "MIDI Clips" },
-                                                      std::tuple { K::sample, BrowserContentType::sample, "Samples" },
-                                                      std::tuple { K::set, BrowserContentType::set, "Sets" } })
+            for (const auto& [kind, type] : { std::pair { K::midiClip, BrowserContentType::midiClip },
+                                               std::pair { K::sample, BrowserContentType::sample },
+                                               std::pair { K::set, BrowserContentType::set } })
             {
                 constexpr size_t limit = 200;
                 auto entries = browserIndex.files (kind, query.toStdString(), limit);
@@ -22450,17 +22464,21 @@ private:
                     if (entries.size() > limit) entries.resize (limit);
                 }
                 if (entries.empty() || ! accept (type)) continue;
-                std::vector<DeviceRow> rows;
                 for (const auto& entry : entries)
                 {
                     const juce::File file (juce::String::fromUTF8 (entry.path.c_str()));
                     if (kind == K::set && templates.contains (file)) continue;
                     DeviceRow row { file.getFileName() };
                     if (kind == K::sample) row.sample = file; else row.libraryFile = file;
-                    rows.push_back (std::move (row));
+                    deviceItems.push_back (std::move (row));
                 }
-                append (title, rows);
             }
+            const bool devicesFirst = query.isEmpty() && selectedContent == 0;
+            std::stable_sort (deviceItems.begin(), deviceItems.end(), [devicesFirst] (const DeviceRow& a, const DeviceRow& b)
+            {
+                if (devicesFirst && a.isDevice() != b.isDevice()) return a.isDevice();
+                return a.label.compareNatural (b.label) < 0;
+            });
         }
         else deviceItems = categoryRows (browserCategory, matches);
         browserList.updateContent(); restoreAllKey (selection);
@@ -22469,6 +22487,12 @@ private:
     }
     int getNumRows() override
     { return sampleBrowser() ? (int) browserItems.size() : (int) deviceItems.size(); }
+    juce::String getNameForRow (int row) override
+    {
+        if (browserCategory == BrowserCategory::all && juce::isPositiveAndBelow (row, (int) deviceItems.size()))
+            return deviceItems[(size_t) row].label;
+        return juce::ListBoxModel::getNameForRow (row);
+    }
     void paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected) override
     {
         if (row < 0 || row >= getNumRows()) return;
@@ -22494,7 +22518,8 @@ private:
                 return;
             }
             if (selected) { g.setColour (raised); g.fillRect (0, 0, width, height); }
-            if (item.preset != juce::File())
+            const bool all = browserCategory == BrowserCategory::all;
+            if (item.preset != juce::File() && ! all)
             {
                 // Presets sit under their device, marked with a small dot.
                 const int indent = (browserCategory == BrowserCategory::audioEffects ? 14 : 4) + 16;
@@ -22503,9 +22528,11 @@ private:
                 g.drawText (item.label, indent + 15, 0, width - indent - 18, height, juce::Justification::centredLeft, true);
                 return;
             }
-            const int indent = browserCategory == BrowserCategory::audioEffects ? 14 : 4;
-            g.setColour (selected ? orange : muted);
-            if (item.sample != juce::File())
+            const int indent = all ? 16 : browserCategory == BrowserCategory::audioEffects ? 14 : 4;
+            g.setColour (all ? themes::colour (0xffb5b5b5) : selected ? orange.get() : muted.get());
+            if (item.preset != juce::File())
+                g.fillEllipse ((float) indent + 4, (float) height / 2 - 2, 4, 4);
+            else if (item.sample != juce::File())
             {
                 for (int i = 0; i < 5; ++i) { const int h = i % 2 == 0 ? 6 : 12; g.drawVerticalLine (indent + 2 + i * 2, (float) (height - h) / 2, (float) (height + h) / 2); }
             }
@@ -22525,8 +22552,8 @@ private:
                 for (int i = 0; i < 4; ++i) g.fillRect (indent + 3 + i * 3 + (i % 2) * 1, height / 2 - (i % 2 == 0 ? 5 : 3), 1, i % 2 == 0 ? 10 : 6);
             }
             else { g.drawRect (indent + 3, height / 2 - 5, 10, 10); g.fillRect (indent + 5, height / 2 - 3, 6, 2); }
-            g.setColour (selected ? ink : themes::colour (0xffc6c6c6)); g.setFont (font (11.5f));
-            if (item.detail.isNotEmpty())
+            g.setColour (selected ? ink.get() : themes::colour (all ? 0xffb5b5b5 : 0xffc6c6c6)); g.setFont (font (all ? 12.0f : 11.5f));
+            if (item.detail.isNotEmpty() && ! all)
             {
                 // A plug-in's role, format and channels follow its name.
                 const int nameWidth = juce::jmin (width - indent - 22, juce::roundToInt (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), item.label)) + 10);
@@ -22535,7 +22562,8 @@ private:
                 g.drawText (item.detail, indent + 19 + nameWidth, 0, width - indent - 22 - nameWidth, height, juce::Justification::centredLeft, true);
                 return;
             }
-            g.drawText (item.label, indent + 19, 0, width - indent - 22, height, juce::Justification::centredLeft, true);
+            const int textLeft = all ? 37 : indent + 19;
+            g.drawText (item.label, textLeft, 0, juce::jmax (0, width - textLeft - 3), height, juce::Justification::centredLeft, true);
             return;
         }
         if (selected) { g.setColour (raised); g.fillRect (0, 0, width, height); }
@@ -24458,7 +24486,9 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                 const auto before = state.tracks[(size_t) riff].clips.size();
                 const int clipRow = findKey (clipKey);
                 check (clipRow >= 0, "the filtered MIDI clip remains available for loading");
-                activateBrowserRow (clipRow); refresh();
+                browserList.selectRow (clipRow);
+                check (browserList.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)), "Return activates the selected All result");
+                refresh();
                 check (state.tracks[(size_t) riff].clips.size() == before + 1, "opening the filtered MIDI clip loads it into the selected MIDI track");
                 session.undo(); refresh();
                 chooseContentTag (BrowserContentType::midiClip, false);
@@ -24678,18 +24708,33 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         check (browserCategory == BrowserCategory::packs, "they run on from the Library into Places");
         browserList.deselectAllRows();
         check (browserCategories.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)) && (getNumRows() == 0 || browserList.getSelectedRow() == 0), "Right moves to the list, its first row selected");
-        // All, as the reference's: every label's items in one list, devices first; a search looks across them.
+        // All mixes the catalog in one named column. Specific categories keep their own structure.
         setBrowserCategory (BrowserCategory::all);
-        juce::StringArray headings;
-        for (const auto& row : deviceItems) if (row.header) headings.add (row.label);
-        check (headings.indexOf ("Instruments") == 0 && headings.indexOf ("Audio Effects") > 0 && headings.contains ("MIDI Effects")
+        const auto alphabetical = [] (const DeviceRow& a, const DeviceRow& b) { return a.label.compareNatural (b.label) < 0; };
+        const auto firstFile = std::find_if (deviceItems.begin(), deviceItems.end(), [] (const DeviceRow& r) { return ! r.isDevice(); });
+        check (firstFile != deviceItems.begin() && firstFile != deviceItems.end()
+                   && std::none_of (firstFile, deviceItems.end(), [] (const DeviceRow& r) { return r.isDevice(); })
+                   && std::none_of (deviceItems.begin(), deviceItems.end(), [] (const DeviceRow& r) { return r.header; })
+                   && std::is_sorted (deviceItems.begin(), firstFile, alphabetical) && std::is_sorted (firstFile, deviceItems.end(), alphabetical)
                    && browserCategories.categoryPoint (BrowserCategory::all).y < browserCategories.categoryPoint (BrowserCategory::instruments).y,
-               "All, first in the Library, lists every label's items under their headings, instruments first (" + headings.joinIntoString (", ") + ")");
+               "All places alphabetized devices first and then alphabetized files, without heading rows");
+        const auto* nameHeader = dynamic_cast<juce::Label*> (browserList.getHeaderComponent());
+        check (nameHeader != nullptr && nameHeader->getText() == "Name" && nameHeader->getHeight() == 19
+                   && browserList.getRowPosition (0, true).getY() == 19 && browserList.getRowHeight() == 19
+                   && getNameForRow (0) == deviceItems.front().label,
+               "the fixed Name header and result rows have a nineteen-point pitch and expose their actual accessible names");
         browserSearch.setText ("Saturator", juce::sendNotificationSync); updateBrowser();
         const auto found = std::count_if (deviceItems.begin(), deviceItems.end(), [] (const DeviceRow& r) { return ! r.header && r.kind == (int) Session::EffectKind::saturator && r.preset == juce::File(); });
         check (found == 1 && std::none_of (deviceItems.begin(), deviceItems.end(), [] (const DeviceRow& r) { return ! r.header && r.kind == (int) Session::EffectKind::eqThree; }),
                "a search in All finds the Saturator among the labels, and nothing that does not match");
-        browserSearch.setText ({}, juce::sendNotificationSync);
+        const int saturatorRow = (int) std::distance (deviceItems.begin(), std::find_if (deviceItems.begin(), deviceItems.end(), [] (const DeviceRow& r)
+        { return r.kind == (int) Session::EffectKind::saturator && r.preset == juce::File(); }));
+        browserList.selectRow (saturatorRow); const auto saturatorKey = selectedAllKey();
+        browserSearch.setText ({}, juce::sendNotificationSync); updateBrowser();
+        juce::SparseSet<int> selectedRows; selectedRows.addRange ({ browserList.getSelectedRow(), browserList.getSelectedRow() + 1 });
+        check (browserList.getSelectedRow() != saturatorRow && selectedAllKey() == saturatorKey && ! saturatorKey.isEmpty()
+                   && getDragSourceDescription (selectedRows).toString() == juce::String (browserDragPrefix) + saturatorKey,
+               "a search result keeps its identity and draggable action when other sorted results reappear");
         {
             // The User Library's groove files list under its heading in Grooves.
             const auto library = userLibrary;
@@ -24698,6 +24743,8 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             check (userLibrary.getChildFile ("Grooves/Swing Feel.agr").getParentDirectory().createDirectory().wasOk()
                        && userLibrary.getChildFile ("Grooves/Swing Feel.agr").replaceWithText ("groove"), "a groove file in the User Library");
             setBrowserCategory (BrowserCategory::grooves);
+            check (browserList.getHeaderComponent() == nullptr && browserList.getRowHeight() == 21,
+                   "switching away from All restores the category's row geometry and removes its Name column");
             const auto heading = std::find_if (deviceItems.begin(), deviceItems.end(), [] (const DeviceRow& r) { return r.header && r.label == "User Library"; });
             check (heading != deviceItems.end() && heading + 1 != deviceItems.end() && (heading + 1)->grooveFile.getFileName() == "Swing Feel.agr"
                        && std::count_if (deviceItems.begin(), deviceItems.end(), [] (const DeviceRow& r) { return r.grooveFile.getFileName() == "Swing Feel.agr"; }) == 1,

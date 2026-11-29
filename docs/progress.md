@@ -6,7 +6,7 @@ The Session engine contributor owns the saved-clip drop and the preset regressio
 
 ## Factory Session track colours
 
-The engine contributor owns the seven initial track colours and automatic picker positions. They come from the saved factory set and a native capture of that set. The track-colour suite covers factory and custom defaults, ordinary insertions, and undo. A same-size native Halftrack capture matched six fills exactly. The selected first MIDI header still picked up the prior selection tint. The Session interface contributor owns that highlight.
+The engine contributor owns the seven initial track colours and automatic picker positions. They come from the saved factory set and a native capture of that set. The track-colour suite covers factory and custom defaults, ordinary insertions, and undo. A same-size native Halftrack capture first matched six fills. With the measured Session selection rendering integrated, all seven header fill samples matched. The combined macOS UI suite passed 2,985 checks with one focus-dependent shortcut skip.
 
 ## Session clips on new tracks
 
@@ -3262,3 +3262,5 @@ The integration contributor owns the Info panel’s initial and hovered renderin
 The integration contributor owns the lesson index and its scrollable reading viewport. Lesson text in Halftrack is independently written for its working features.
 
 The integrated factory window improved from 24.316% to 73.998% exact pixels between a686ec2 and a71c097 in the fixed 2× capture. The comparison has a local reproducible command and synthetic tests for coordinates and differing image sizes. [Factory window comparison](research/frontend-parity.md#comparing-the-factory-screenshot)
+
+The Session UI contributor owns the separate All-browser result presentation and regression tests. A fixed Name header, 19-point result rows and spoken item names replace the All category headings. The browser index, content-tag logic and category-specific lists keep their existing actions. Tests exercise a sorted search result through drag and keyboard activation. [Factory results](research/browser-places-contract.md#all-results-in-the-factory-browser)
