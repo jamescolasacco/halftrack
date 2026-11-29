@@ -2,7 +2,7 @@
 
 ## Opening workspace and window behavior
 
-The coordinator owns measurements at multiple window sizes, the control bar, browser layout and packaged Mac comparison. The UI contributors own View commands and the second editing window. QA owns the menu inventory and scale controls. The coordinator owns audio clip scale metadata, project validation and its tests. Full visual and interaction parity remains open. Four measured widths inform the transport and browser geometry. [Control positions and remaining checks](research/control-bar-geometry.md)
+The coordinator owns measurements at multiple window sizes, the control bar, browser layout and packaged Mac comparison. The UI contributors own View commands and the second editing window. QA owns the menu inventory and scale controls. The coordinator owns audio clip scale metadata, project validation and its tests. Full visual and interaction parity remains open. The two native macOS windows matched all four bounds for 25 named transport controls at each of six widths. A separate audio-clip regression ran 490 assertions and the integrated UI regression ran 2,681. [Control positions and remaining checks](research/control-bar-geometry.md)
 
 ## Opening interface evidence
 

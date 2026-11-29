@@ -887,6 +887,18 @@ public:
         clickSettingsButton.setTooltip("Count-in, accent, recording-only click and click level");
         clickButton.onClick=[this] { auto settings=session.snapshot().metronome;settings.enabled=clickButton.getToggleState();report(session.setMetronome(settings));refresh(); };
         clickSettingsButton.onClick=[this] { showMetronomeMenu(); };
+        for (auto* b : { &tapButton, &keyMapButton, &midiMapButton, &audioButton })
+        {
+            b->setColour (juce::TextButton::buttonColourId, themes::colour (0xff363636));
+            b->setColour (juce::TextButton::textColourOffId, themes::colour (0xffb5b5b5));
+        }
+        for (auto* f : std::initializer_list<juce::Label*> { &tempo, &meterLabel, &positionLabel, &loopStartLabel, &loopLengthLabel })
+        {
+            f->setColour (juce::Label::backgroundColourId, themes::colour (0xff363636));
+            f->setColour (juce::Label::outlineColourId, juce::Colours::transparentBlack);
+            f->setColour (juce::Label::textColourId, themes::colour (0xffb5b5b5));
+            f->setFont (font (11.f)); f->setBorderSize ({});
+        }
         audioButton.setName ("Audio settings");
         audioButton.onClick = [this] { showAudioSettings(); };
         audioButton.setTooltip ("Audio devices, input/output channels, sample rate and buffer size");
@@ -1083,12 +1095,13 @@ public:
     void layoutControlBar (juce::Rectangle<int> bar)
     {
         const int width = bar.getWidth(), y = bar.getY();
-        const bool compact = width < 1400;
-        const bool showScale = width >= 1240;
-        const int modeX = width - (compact ? 281 : 317);
-        const int leftEnd = showScale ? (compact ? 438 : 470) : (compact ? 292 : 311);
-        const int centre = juce::jlimit (leftEnd, std::max (leftEnd, modeX - (compact ? 527 : 554)),
-                                         width / 2 - 246);
+        const bool compact = width < 1296;
+        const bool shortFields = width < 1254;
+        const bool displayLoopTimes = width >= 1234;
+        const int gap = compact ? 0 : juce::jlimit (0, 13, juce::roundToInt ((width - 1299) * 2.0 / 9.0));
+        const int modeX = std::max (803, width - (compact ? 281 : 317));
+        const int scaleX = (compact ? 295 : 301) + gap;
+        const int centre = std::max (scaleX + 143 + gap, width / 2 - 246);
         const auto place = [y] (juce::Component& c, int x, int w) { c.setBounds (x, y, w, 19); };
         const auto field = [y] (juce::Component& c, int x, int w) { c.setBounds (x, y + 1, w, 17); };
         place (browserToggle, 9, 24);
@@ -1101,21 +1114,27 @@ public:
         field (clickButton, 208, metroWidth); field (clickSettingsButton, 208 + metroWidth, 11);
         field (quantisation, 221 + metroWidth, 45);
 
-        // The scale selectors occupy the gap between timing and playback.
-        // Each group gives up its internal padding before the transport needs to move.
-        place (followButton, centre, 23); field (positionLabel, centre + 24, 82);
-        const int play = centre + (compact ? 119 : 123);
+        place (globalScaleButton, scaleX, 19);
+        field (globalScaleRoot, scaleX + 20, 44);
+        field (globalScaleMode, scaleX + 66, 70);
+        place (followButton, centre, 23);
+        field (positionLabel, centre + 24, shortFields ? 76 : 82);
+        const int play = centre + (shortFields ? 113 : gap == 13 ? 123 : 119);
         place (playButton, play, 19); place (stopButton, play + 23, 19); place (recordButton, play + 46, 19);
-        const int overdub = play + (compact ? 76 : 80);
+        const int overdub = play + (gap == 13 ? 80 : 76);
         place (overdubButton, overdub, 19); place (automationArmButton, overdub + 19, 19);
         place (reEnableButton, overdub + 38, 19); place (captureButton, overdub + 57, 19);
         place (sessionRecordButton, overdub + 76, 19);
-        const int loopStart = overdub + (compact ? 101 : 114), punchWidth = compact ? 21 : 23;
-        field (loopStartLabel, loopStart + 1, 82);
-        place (punchInButton, loopStart + 84, punchWidth);
-        place (loopButton, loopStart + 84 + punchWidth, punchWidth);
-        place (punchOutButton, loopStart + 84 + 2 * punchWidth, punchWidth);
-        field (loopLengthLabel, loopStart + 85 + 3 * punchWidth, 82);
+        const int loopStart = overdub + 101 + gap;
+        const int punchWidth = compact && displayLoopTimes ? 21 : 23;
+        const int timeWidth = shortFields ? 76 : 82;
+        loopStartLabel.setVisible (displayLoopTimes); loopLengthLabel.setVisible (displayLoopTimes);
+        field (loopStartLabel, loopStart + 1, timeWidth);
+        const int punch = loopStart + (displayLoopTimes ? timeWidth + 2 : 0);
+        place (punchInButton, punch, punchWidth);
+        place (loopButton, punch + punchWidth, punchWidth);
+        place (punchOutButton, punch + 2 * punchWidth, punchWidth);
+        field (loopLengthLabel, punch + 3 * punchWidth + 1, timeWidth);
 
         place (drawButton, modeX, 19); place (keysButton, modeX + 19, 19);
         place (keyMapButton, modeX + 38, 28);
@@ -1129,7 +1148,7 @@ public:
         // The bottom of the editor already carries the clip and device selectors.
         pianoTab.setVisible (false);
         // Both launcher commands remain directly accessible in its transport section.
-        const int endOfLoop = loopLengthLabel.getRight();
+        const int endOfLoop = displayLoopTimes ? loopLengthLabel.getRight() : punchOutButton.getRight();
         const bool room = modeX - endOfLoop >= 42;
         if (room) { place (backToArrangement, endOfLoop + 2, 19); place (followActionsButton, endOfLoop + 21, 19); }
         else { backToArrangement.setBounds (width - 205, getHeight() - statusHeight + 2, 19, 19);
@@ -17048,7 +17067,7 @@ private:
     }
     bool canEditControlBarScale (const std::vector<const Session::ClipInfo*>& clips) const
     {
-        return ! session.isExporting() && std::all_of (clips.begin(), clips.end(), [] (const auto* clip) { return clip->isMidi; });
+        return ! session.isExporting() && std::all_of (clips.begin(), clips.end(), [] (const auto* clip) { return clip->isMidi || clip->isAudio; });
     }
     void syncControlBarScale()
     {
@@ -17145,6 +17164,8 @@ private:
         syncControlBarScale();
         {
             const bool overridden = std::any_of (state.tracks.begin(), state.tracks.end(), [] (const auto& track) { return track.launcherActive; });
+            backToArrangement.setVisible (showSession || secondOpen || overridden);
+            followActionsButton.setVisible (showSession || secondOpen);
             backToArrangement.setEnabled (overridden); backToArrangement.setToggleState (overridden, juce::dontSendNotification);
             followActionsButton.setToggleState (state.followActionsEnabled, juce::dontSendNotification);
             followActionsButton.setAlpha (state.followActionsInUse ? 1.0f : 0.45f);
@@ -21942,7 +21963,9 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         const bool browserWas = showBrowser;
         showBrowser = true;
         struct ControlPositions { int width, follow, play, punch, draw; };
-        for (const auto pos : { ControlPositions { 1280, 438, 557, 818, 999 }, { 1440, 474, 597, 875, 1123 },
+        for (const auto pos : { ControlPositions { 1100, 438, 551, 728, 819 }, { 1200, 438, 551, 728, 919 },
+                                { 1240, 438, 551, 806, 959 }, { 1280, 438, 557, 818, 999 },
+                                { 1320, 454, 573, 839, 1003 }, { 1360, 470, 593, 871, 1043 }, { 1440, 474, 597, 875, 1123 },
                                 { 1600, 554, 677, 955, 1283 }, { 1710, 609, 732, 1010, 1393 } })
         {
             setSize (pos.width, 872); resized();
@@ -21959,6 +21982,8 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                    && browserSidebar.getWidth() == 100 && browserBounds.getWidth() == 301,
                    "measured browser header and sidebar keep their positions across resize");
         }
+        check (globalScaleButton.isVisible() && globalScaleMode.getRight() < followButton.getX(),
+               "the scale controls remain available before transport");
         browserToggle.onClick();
         check (! showBrowser && ! browserSearch.isVisible(), "control-bar browser switch hides the browser");
         browserToggle.onClick();

@@ -1,6 +1,6 @@
 # Mac workspace geometry
 
-The installed 12.2.1 ARM64 application exposed 498 accessibility elements for the generated audio project used in this comparison. The four captures used a 900-point-high window with the audio engine off. The browser, Arrangement, mixer and device detail were open. Measurements are in logical points relative to the top of the native content area. Raw window captures stay in local research artifacts.
+The installed 12.2.1 ARM64 application exposed 498 accessibility elements for the generated audio project used in this comparison. The initial four captures and sixteen intermediate reference widths used a 900-point-high window with the audio engine off. The browser, Arrangement, mixer and device detail were open. Measurements are in logical points relative to the top of the native content area. Raw window captures stay in local research artifacts.
 
 | Window width | Tap x | Follow x | Play x | Punch In x | Draw x | Browser search x |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -13,4 +13,13 @@ Tap measured 28 × 19 points. Play, Stop and Arrangement Record measured 19 × 1
 
 The earlier Halftrack layout placed Tap at x = 8 without external sync, allocated 28 points to each playback button and put Follow after capture. There was no top-bar browser switch. The revised layout shares its controls, event handlers and command state between macOS, Windows and Linux. The top-bar symbols are drawn in C++. Two sampled grays were RGB (42, 42, 42) and (54, 54, 54). The idle transport symbols measured (181, 181, 181). These measurements were taken in the installed dark theme.
 
-The regression exercises the actual resized editor and its browser switch. The full window, text rendering, filter pane, other themes, external sync layout and responsive breakpoints between the sampled widths still require paired measurement. Matching a control rectangle alone does not establish matching appearance or interaction.
+Six paired native windows used widths 1100, 1280, 1320, 1440, 1600 and 1710 at a height of 900. Both applications opened an independently generated audio project containing the same waveform. With the origin fixed at the same screen position, macOS reported equal x, y, width and height for each of the following 25 controls at every width (150 of 150 rectangle comparisons):
+
+- Tap, both phase nudges, metronome, metronome settings and global quantization.
+- Scale activation, root and scale name.
+- Follow, Play, Stop and Arrangement Record.
+- Arrangement Overdub, Automation Arm, Re-Enable Automation, Capture MIDI and Session Record.
+- Punch In, Loop and Punch Out.
+- Draw, Computer MIDI Keyboard, Key Map and MIDI Map.
+
+The source-level regression also exercises nine widths and clicks the browser switch. These checks cover geometry at 100% zoom. Fonts, glyph pixels, visual states, other themes, external sync and the rest of the workspace still require paired checks. The reference project had two returns and its Arrangement mixer visible. The first candidate fixture had one audio track and its Arrangement mixer hidden. Whole-window screenshot similarity would mix those differences with rendering errors.
