@@ -438,7 +438,19 @@ void polyTests()
                                                         { "lfoAmp", 1 }, { "lfoRateHz", 5 } }), { { 0, 0, 69, 127 } }, 9600);
     check (maxError (tremolo, [&] (int c, int n) { return sine.getSample (c, n) * (1 + std::sin (2 * pi * 5 * n / rate)) / 2; }, 0, 9600) < 3e-6, "LFO tremolo follows its closed form");
     const std::vector<Event> phrase { { 0, 0, 60, 100 }, { 700, 0, 64, 90 }, { 3000, 1, 60, 0 }, { 4100, 3, 12000, 0 }, { 6000, 1, 64, 0 } };
-    check (identical (play (defaultEffectSettings (Kind::polySynth), phrase, 12000, 1), play (defaultEffectSettings (Kind::polySynth), phrase, 12000, 509)), "render is independent of block size");
+    auto legacyFilter = defaultEffectSettings (Kind::polySynth);
+    legacyFilter.values[instruments::poly::filter24Model] = 0;
+    check (identical (play (legacyFilter, phrase, 12000, 1), play (legacyFilter, phrase, 12000, 509)),
+           "Standard filter rendering is independent of block size");
+    const auto perSample = play (defaultEffectSettings (Kind::polySynth), phrase, 12000, 1);
+    const auto partitioned = play (defaultEffectSettings (Kind::polySynth), phrase, 12000, 509);
+    const auto difference = maxError (perSample, [&] (int c, int n) { return partitioned.getSample (c, n); }, 0, 12000);
+    // The four-pole source samples modulation at block subdivisions and rounds
+    // grouped frames differently from scalar tails. The stock modulated phrase
+    // peaks 8.89e-5 apart for these two partitions on the reference-tested kernel.
+    check (difference < 1.0e-4, "stock Filter 1 phrase stays within its measured partition error budget");
+    check (identical (partitioned, play (defaultEffectSettings (Kind::polySynth), phrase, 12000, 509)),
+           "Filter 1 modulation is reproducible with the same block schedule");
 }
 
 Settings unisonSine (Kind kind, int mode, int layers)

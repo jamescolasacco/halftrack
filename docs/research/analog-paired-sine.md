@@ -103,6 +103,8 @@ A second set of eight-second Halftrack Session exports repeated all four first-f
 
 The complete filtered note retained a measurable difference at every setting. Halftrack's A4 fundamental was 0.000284 dB lower and 92.41973° behind the original. Both applications produced identical left and right channels within each of these centered, single-note exports.
 
+Halftrack’s modulated two-note stock phrase at 48 kHz differs by a maximum 8.88314e-5 in float amplitude between one-frame and 509-frame buffers. The new filter updates modulation at block subdivisions and changes arithmetic for scalar tails, as observed in the native per-voice renderer. The stock-phrase bound of 1e-4 is an internal regression budget. Independent native block fingerprints remain the accuracy checks. Standard filter mode continues to require bit-identical output across partitions.
+
 ## Full amplifier contour and retrigger
 
 The original first-amplifier envelope audio callback at `0x2ec64` connects its gate, retrigger and amplitude inputs to the stage processor at `0x2f148`. The range constructor at `0x2e6cc` supplies a 5 ms to 15 s time range for this envelope. The stock first-amplifier controls were checked against two separate saves. They select exponential motion, minimum attack, decay position 0.6000000238, sustain position 0.5 and release position 0.5718053579. Their measured physical settings are 5 ms, 625.45258 ms, 0.5 and 499.95425 ms. The controlled A4 cases disabled velocity modulation and used the existing no-loop gate path.
