@@ -6,7 +6,7 @@ The Session engine contributor owns the saved-clip drop and the preset regressio
 
 ## Factory Session track colours
 
-The engine contributor owns the seven initial track colours and automatic picker positions. They come from the saved factory set and a native capture of that set. The track-colour suite covers factory and custom defaults, ordinary insertions, and undo. A same-size native Halftrack capture matched six fills exactly. The selected first MIDI header still picked up the prior selection tint. The Session interface contributor owns that highlight.
+The engine contributor owns the seven initial track colours and automatic picker positions. They come from the saved factory set and a native capture of that set. The track-colour suite covers factory and custom defaults, ordinary insertions, and undo. A same-size native Halftrack capture first matched six fills. With the measured Session selection rendering integrated, all seven header fill samples matched. The combined macOS UI suite passed 2,985 checks with one focus-dependent shortcut skip.
 
 ## Session clips on new tracks
 
