@@ -76,6 +76,11 @@ ROOTS = {
         "FrequencyShifter::syncTo",
     ),
 
+    "src/UtilityFilters.h": ("process", "highSide", "audition", "configure"),
+    "src/SustainSegment.h": ("start", "retime", "next"),
+    "src/VoiceAmplifierClock.h": ("startSettled", "advance"),
+    "src/VoiceAmplifier.h": ("oscillatorLevelFromNormalized", "levelFromNormalized",
+                              "masterLevelFromNormalized", "panFromNormalized", "apply", "hostOutputSample"),
     "src/UtilityProcessor.cpp": ("UtilityDSP::processSamples", "UtilityPlugin::applyToBuffer"),
     "tests/TestGainPlugin.cpp": ("processBlock",),
 }
