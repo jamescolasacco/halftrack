@@ -10300,7 +10300,7 @@ private:
                 { if (key.getModifiers().isShiftDown()) ungroupSelectedNotes(); else groupSelectedNotes (std::nullopt); return true; }
                 // Cmd+Return applies the current MIDI tool's settings, as the reference's key does (its manual, section 42.12).
                 if (code == juce::KeyPress::returnKey && ! key.getModifiers().isShiftDown() && ! key.getModifiers().isAltDown())
-                { if (currentTool) applyNoteTool (toolSettingsFor (*currentTool)); return true; }
+                { applyCurrentTool(); return true; }
                 // Cmd+U quantizes with the Quantize tool's settings, and Shift+Cmd+U opens them, as the reference's keys do.
                 if (code == 'U' || code == 'u')
                 { if (key.getModifiers().isShiftDown()) openNoteTool (Session::NoteTool::quantize); else quantizeNotes(); return true; }
@@ -12447,6 +12447,11 @@ private:
         std::map<int, Session::NoteToolSettings> toolSettings;
         // The tool last opened or applied, whose settings Cmd+Return applies again (Apply Current MIDI Tool Settings).
         std::optional<Session::NoteTool> currentTool;
+        bool canApplyCurrentTool() const { return currentTool.has_value() && owner.currentMidiClip() != nullptr; }
+        void applyCurrentTool()
+        {
+            if (canApplyCurrentTool()) applyNoteTool (toolSettingsFor (*currentTool));
+        }
         Session::NoteToolSettings toolSettingsFor (Session::NoteTool tool) const
         {
             const auto found = toolSettings.find ((int) tool);
@@ -13901,6 +13906,28 @@ private:
         pianoRoll.repaint(); repaint();
     }
     ComputerKeyboard computerKeys;
+    bool canStartStepInput() const
+    {
+        const auto* midi = currentMidiClip();
+        if (midi == nullptr) return false;
+        const auto selected = controlBarScaleClips();
+        return selected.size() == 1 && selected.front() == midi;
+    }
+    void startStepInput()
+    {
+        if (! canStartStepInput()) return;
+        if (! session.isComputerKeyboardEnabled()) setComputerKeyboard (true);
+        if (! session.isComputerKeyboardEnabled()) return;
+        // A newly created track may have no recording input. Keep an existing external MIDI input.
+        if (currentTrack()->inputName.isEmpty() && currentTrack()->inputTrackId.isEmpty())
+        {
+            const auto input = session.setTrackInput (selectedTrack, Session::computerKeyboardName);
+            if (input.failed()) { report (input); return; }
+        }
+        if (! currentTrack()->armed) armFromUI (selectedTrack, true, false);
+        setEditorTab (EditorTab::content);
+        focusPart (menuFocusClip);
+    }
     void setComputerKeyboard (bool on)
     {
         if (! on) computerKeys.releaseAll();
@@ -17600,7 +17627,7 @@ private:
                     menuArrangementInOut, menuArrangementVolume, menuArrangementTrackOptions, menuArrangementReturns, menuArrangementOverdub,
                     menuAddFolder, menuRemoveUnavailableProjects, menuClearRecentProjects, menuShowBackups, menuRevealBackups, menuSnapAutomation, menuSaveTemplate,
                     menuQuantizeSettings, menuStartWithTap, menuDelayCompensation, menuFullHeightBrowser, menuFullSizeClip, menuContentEditor, menuEnvelopeEditor, menuExpressionEditor,
-                    menuCollectAndSave, menuReturnPlayPosition, menuFitNoteRange, menuSecondWindow, menuCloseWindow,
+                    menuCollectAndSave, menuReturnPlayPosition, menuFitNoteRange, menuSecondWindow, menuCloseWindow, menuApplyMidiTool, menuStepInput,
                     menuLastCommand, // New commands go before this.
                     menuSlice = 400, // Plus Session::SliceBy.
                     menuConvert = 407, // Plus Session::ConvertKind.
@@ -17647,7 +17674,7 @@ private:
             { menuOverview, key ('o', cmd | alt) }, { 103, key ('i', cmd | alt) }, { 104, key ('s', cmd | alt) }, { 108, key ('r', cmd | alt) }, { 49, key ('a') }, { menuFoldAll, key ('u', alt) },
             { menuFoldSelected, key ('u') }, { 41, key ('+') }, { 42, key ('-') }, { menuZoomSelection, key ('z') }, { menuZoomBack, key ('x') },
             { menuMidiMap, key ('m', cmd) }, { menuKeyMap, key ('k', cmd) }, { menuComputerKeyboard, key ('m') }, { menuDrawMode, key ('b') },
-            { menuFoldToNotes, key ('f') }, { menuFoldToScale, key ('g') }, { menuScaleHighlighting, key ('k') }, { menuUndoHistory, key ('z', cmd | alt) },
+            { menuFoldToNotes, key ('f') }, { menuFoldToScale, key ('g') }, { menuScaleHighlighting, key ('k') }, { menuStepInput, key ('b', cmd | shift) }, { menuApplyMidiTool, key (KeyPress::returnKey, cmd) }, { menuUndoHistory, key ('z', cmd | alt) },
             { menuFocusSession, key ('1', alt) }, { menuFocusArrangement, key ('2', alt) }, { menuFocusClip, key ('3', alt) }, { menuFocusDevices, key ('4', alt) },
             { menuFocusBrowser, key ('5', alt) }, { menuFocusGroovePool, key ('6', alt) }, { menuFocusMixer, key ('m', alt | shift) },
             { menuSelectLoop, key ('l', cmd | shift) }, { menuPlaySelection, key (KeyPress::spaceKey, alt) },
@@ -18512,6 +18539,7 @@ private:
             add (89, "Cut Time", range);
             add (101, "Paste Time", session.hasRangeClipboard() && ! showSession && ! state.recording && ! state.tracks.empty());
             add (102, "Duplicate Time", range); add (75, "Delete Time", range);
+            add (menuApplyMidiTool, "Apply Transformation/Generator", area == EditArea::notes && pianoRoll.canApplyCurrentTool());
             popup.addSeparator();
             command (menuRename, "Rename"); command (menuInfoText, "Edit Info Text");
             popup.addSeparator();
@@ -18719,6 +18747,7 @@ private:
             add (97, "Fixed Grid", place.has_value(), g.fixed);
             popup.addSeparator();
             add (menuDrawMode, "Draw Mode", true, drawMode);
+            add (menuStepInput, "Step Input Mode", canStartStepInput());
             popup.addSeparator();
             add (menuScaleHighlighting, "Highlight Scales", true, scaleHighlighting);
             popup.addSeparator();
@@ -18819,6 +18848,9 @@ private:
                 else if (editArea() == EditArea::notes && pianoRoll.selectedTimespan()) pianoRoll.loopTimeRange();
                 else session.setLoop (! state.looping, state.loopStart, state.loopEnd);
                 break;
+            case menuApplyMidiTool:
+                if (editArea() == EditArea::notes) pianoRoll.applyCurrentTool();
+                return;
             case menuSelectAll: selectAll (editArea()); return;
             case menuSelectLoop: selectLoop (editArea()); return;
             case menuSetClipStart: clipMarkerFromMenu (ClipMarker::start); return;
@@ -18954,6 +18986,7 @@ private:
             case menuBrowserPreHear: previewButton.setToggleState (! previewButton.getToggleState(), juce::dontSendNotification); previewButton.onClick(); return;
             case menuFoldToNotes: setFold (! foldToNotes, foldToScale); return;
             case menuFoldToScale: setFold (foldToNotes, ! foldToScale); return;
+            case menuStepInput: startStepInput(); return;
             case menuScaleHighlighting:
             {
                 scaleHighlighting = ! scaleHighlighting; pianoRoll.foldChanged();
@@ -22487,6 +22520,11 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         pianoRoll.keyPressed (undo);
         check (currentMidiClip()->notes.size() == before.size(), "one undo restores them");
         if (auto* window = panel->findParentComponentOfClass<juce::DialogWindow>()) delete window;
+        focusPart (menuFocusClip);
+        pianoRoll.keyPressed (juce::KeyPress ('a', juce::ModifierKeys (juce::ModifierKeys::commandModifier), 0));
+        menuItemSelected (menuApplyMidiTool, 1);
+        check (currentMidiClip()->notes.size() == all * 2, "the Edit menu reapplies the selected transformation to the selected notes");
+        pianoRoll.keyPressed (undo);
     }
     {
         // Rhythm, Shape, Stacks and Time Warp, after the reference's tools, open with their own controls and work in
@@ -24803,6 +24841,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         selectTrack (lane); refresh();
         const auto trackId = currentTrack()->id;
         check (controlBarScaleClips().empty(), "a new track has no selected clip for the controls");
+        check (! canStartStepInput(), "Step Input Mode waits for a single selected MIDI clip");
         const auto rememberedScale = session.currentScale();
         globalScaleMode.setSelectedId (5, juce::sendNotificationSync);
         check (session.currentScale().mode == 4, "the control bar can choose a scale without selecting a clip");
@@ -24942,6 +24981,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
             refresh(); showSessionView(); selectLauncherSlot (lane, 0);
             selectedSlots = { { lane, 0 }, { lane, 1 } }; openPianoRoll(); refresh();
             check (currentMidiClip()->id == four.id && extraMidiClips().size() == 1 && extraMidiClips().front()->id == six.id, "selecting both shows the second with the first");
+            check (! canStartStepInput(), "Step Input Mode is disabled when two MIDI clips are selected");
             {
                 auto different = six.scale;
                 different.root = (four.scale.root + 2) % 12;
@@ -26339,8 +26379,17 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
     {
         int stepTrack = -1;
         for (size_t i = 0; i < state.tracks.size(); ++i) if (state.tracks[i].id == currentTrack()->id) stepTrack = (int) i;
-        check (session.setComputerKeyboardEnabled (true).wasOk() && session.setTrackInput (stepTrack, Session::computerKeyboardName).wasOk()
-                   && session.setTrackArmed (stepTrack, true).wasOk(), "arm the clip's track, played from the computer keyboard, with Preview on");
+        check (session.setComputerKeyboardEnabled (false).wasOk(), "start Step Input Mode with the computer keyboard off");
+        const juce::KeyPress startSteps ('b', juce::ModifierKeys (juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier), 0);
+        check (runMenuShortcut (startSteps) && session.isComputerKeyboardEnabled() && currentTrack()->armed
+               && showPiano && clickedArea == Area::notes && editorTab == EditorTab::content,
+               "Step Input Mode arms the single MIDI clip's track and focuses the note editor");
+        const auto chosenInput = currentTrack()->inputName;
+        menuItemSelected (menuStepInput, 6);
+        check (session.isComputerKeyboardEnabled() && currentTrack()->armed && currentTrack()->inputName == chosenInput,
+               "invoking Step Input Mode again keeps the keyboard, input and track arm");
+        check (session.setTrackInput (stepTrack, Session::computerKeyboardName).wasOk() && session.setTrackArmed (stepTrack, true).wasOk(),
+               "route the fixture's generated notes through the computer keyboard");
         pumpSyntheticTestDevice (session, 8); refresh();
         const auto right = juce::KeyPress (juce::KeyPress::rightKey), left = juce::KeyPress (juce::KeyPress::leftKey);
         const auto hold = [&] (int pitch, bool on) { check (session.computerKeyboardNote (pitch, on ? .8f : 0, on).wasOk(), on ? "hold a key" : "release a key"); pumpSyntheticTestDevice (session, 4); };
@@ -27149,7 +27198,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
         }();
         check (history[0] == "Undo Add MIDI track" && history[1] == "Nothing to Redo", "Edit names the step Undo takes back (" + history.joinIntoString (", ") + ")");
         expect ("Edit", { history[0], history[1], "-", "Cut", "Copy", "Paste", "Duplicate", "Delete", "-", "Deactivate Clip", "-", "Select All", "Invert Selection", "Select Loop", loop, "Clip Markers >", "-", "Group Tracks", "Ungroup Tracks", "-",
-                          "Cut Time", "Paste Time", "Duplicate Time", "Delete Time", "-", "Rename", "Edit Info Text", "-", "Solo Track", "Arm Track", "-",
+                          "Cut Time", "Paste Time", "Duplicate Time", "Delete Time", "Apply Transformation/Generator", "-", "Rename", "Edit Info Text", "-", "Solo Track", "Arm Track", "-",
                           "Freeze Track", "Bounce Track in Place", "Bounce to New Track", "-", "Split", "Consolidate", "Fit to Time Range", "-", "Quantize", "Quantize Settings...", "Extract Groove", "Record Quantization >" });
         expect ("Create", { "Insert Audio Track", "Insert MIDI Track", "Insert Return Track", "Insert Take Lane", "-", "Insert Silence", "Capture and Insert Scene",
                             "Consolidate Time to New Scene", "-", "Insert Empty MIDI Clip", "Capture MIDI", "-", "Create Fade", "-", "Slice to New MIDI Track >", "Convert Harmony to New MIDI Track",
@@ -27180,7 +27229,7 @@ void MainComponent::Impl::runInteractionChecks (const juce::File& audioFixture)
                          "Zoom In", "Zoom Out", "Zoom Out Completely", "Zoom Back" });
         expect ("View", view);
         juce::StringArray options { "Edit MIDI Map", "Edit Key Map", "Computer MIDI Keyboard", "MIDI Note Editor Preview", "Browser File Preview", "-", "External Sync", "Delay Compensation", "-", "Time Ruler Format >", "-", "Narrow Grid", "Widen Grid", "Triplet Grid", "Snap to Grid",
-                                    "Snap Automation to Grid", "Fixed Grid", "-", "Draw Mode", "-", "Highlight Scales", "-", "Solo Switches", "Cue Switches", "Solo in Place", "-", "Lock Envelopes", "MIDI Arrangement Overdub", "-", "Audio Engine On" };
+                                    "Snap Automation to Grid", "Fixed Grid", "-", "Draw Mode", "Step Input Mode", "-", "Highlight Scales", "-", "Solo Switches", "Cue Switches", "Solo in Place", "-", "Lock Envelopes", "MIDI Arrangement Overdub", "-", "Audio Engine On" };
        #if ! JUCE_MAC
         options.addArray ({ "-", "Preferences..." });
        #endif
