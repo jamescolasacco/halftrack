@@ -35,6 +35,7 @@ ROOTS = {
         "InstrumentDSP::setPadSample",
         "InstrumentDSP::chokeAll",
     ),
+    "src/OscillatorSaw.h": ("next", "select", "advance"),
     "src/MidiEffects.cpp": (
         "Processor::process",
         "Processor::allNotesOff",
@@ -99,6 +100,7 @@ HEADER = re.compile(
 CALL = re.compile(r'\b([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)\s*\(')
 NON_FUNCTIONS = {"if", "for", "while", "switch", "catch", "sizeof", "alignof", "static_assert"}
 RULES = {
+    "guarded oscillator table initialization": r'\bsawImpulseTable\s*\(',
     "heap lifetime": r'\b(?:new|delete)\b|\b(?:malloc|calloc|realloc|free)\s*\(|\bmake_(?:unique|shared)\s*(?:<[^;{}]*>)?\s*\(',
     "storage growth": r'\b(?:setSize|resize|reserve|push_back|emplace_back|insert|append|addEvent|addEvents)\s*\(',
     "dynamic container": r'\b(?:vector|deque|list|map|unordered_map|String|StringArray|MemoryBlock)\s*[<{]',

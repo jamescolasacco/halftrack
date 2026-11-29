@@ -3097,3 +3097,9 @@ Poly Synth exposes first-amplifier sustain time in seconds. Its exponential segm
 The dedicated Poly Synth 24 dB low-pass work spans the instrument engine, native controls and audio tests. The engine and integration owners have been notified.
 
 Poly Synth can now select Filter 1 under Low pass 24 and set cutoff from 30 to 22,000 Hz and Q from 0.1 to 120. New instruments select the source-verified four-pole model with a 22,000 Hz base cutoff and Q 0.1. Previously saved instruments retain their historical Low pass 24 response. The new model matched 39,096 original output samples on Apple Silicon and has portable numeric regression coverage. Four paired exports per application measured the change against filter bypass. At A4, all three filter settings agreed within 0.000000042 dB and 0.0000011°. The complete filtered note remained 0.000284 dB lower and 92.41973° behind the original. [Filter comparison](research/analog-paired-sine.md)
+
+## Poly Synth saw oscillator
+
+Engine owns the saw source, its model selector, its project migration checks and the test-build render command. The original sine fixture and all existing waveform ordinals remain available. The original ARM component generated the saw kernels and sample targets for comparison.
+
+All 131,072 source samples and the generated impulse table matched the native reference. Both oscillators passed a first-use MIDI render, and project reopen tests covered fresh and older saved sounds. In six normal Session exports the fundamental level difference stayed below 0.0017 dB; the highest measured harmonic differed by 0.791 dB on A5. The long note began 26 frames later and ended 158 frames earlier. [Saw measurements](research/analog-saw.md)

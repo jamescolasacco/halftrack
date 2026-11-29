@@ -35,7 +35,7 @@ int runClipActivationTests (const juce::File&);
 int runRealtimeTests();
 int runMidiEffectsTests (const juce::File&);
 int runInstrumentsTests (const juce::File&);
-int renderPolySineFixture (const juce::File& outputDirectory, bool pitchSweep);
+int renderPolyOscillatorFixture (const juce::File& outputDirectory, bool pitchSweep, bool saw);
 int runWarpTests (const juce::File&);
 int runLaunchModeTests (const juce::File&);
 int runSamplerTests (const juce::File&);
@@ -892,16 +892,17 @@ public:
             setApplicationReturnValue (runWarpTests (juce::File (args[i + 1])));
             quit(); return;
         }
-        if (const int i = args.indexOf ("--render-poly-sine-fixture"); i >= 0)
+        const bool sawFixture = args.contains ("--render-poly-saw-fixture");
+        if (const int i = args.indexOf (sawFixture ? "--render-poly-saw-fixture" : "--render-poly-sine-fixture"); i >= 0)
         {
             if (i + 1 >= args.size())
             {
-                std::cerr << "Usage: --render-poly-sine-fixture <new-output-directory> [--pitch-sweep]" << std::endl;
+                std::cerr << "Usage: " << args[i] << " <new-output-directory> [--pitch-sweep]" << std::endl;
                 setApplicationReturnValue (2);
             }
             else
-                setApplicationReturnValue (renderPolySineFixture (juce::File::getCurrentWorkingDirectory().getChildFile (args[i + 1]),
-                                                                  args.contains ("--pitch-sweep")));
+                setApplicationReturnValue (renderPolyOscillatorFixture (juce::File::getCurrentWorkingDirectory().getChildFile (args[i + 1]),
+                                                                  args.contains ("--pitch-sweep"), sawFixture));
             quit(); return;
         }
         if (args.contains ("--self-test-instruments"))

@@ -974,3 +974,7 @@ When the selected type is Low pass 24, the Filter 1 model cascades two two-state
 The main editor matches the full keyboard modifiers before committing time-range edits. Command on macOS and Control on Windows/Linux perform ordinary edits, with Shift added for time edits. Alternate view commands pass to the menu shortcut handler. A drag-selection regression sends the fit and expand shortcuts across the middle of a MIDI clip, verifies its position and count, then verifies that plain Consolidate still works.
 
 The Edit menu also exposes Fit to Time Range when the piano roll has both selected notes and a time range. The menu and keyboard share the existing note-scaling operation and undo transaction.
+
+## Poly Synth saw oscillator
+
+A Poly Synth instance prepares a shared 833-sample impulse table and holds its address through rendering. Each physical oscillator has a fixed-size impulse ring, a leaky accumulator and the same running period clock as the sine source. Saw model selects the new generator without changing waveform choice indices. Existing projects lacking the property load Classic, including their original default second shape. Fresh instruments use Analog on both oscillators. [Component and compatibility measurements](research/analog-saw.md)

@@ -209,7 +209,8 @@ void InstrumentDSP::prepare (double sampleRate, Kind nextKind)
     if (kind == Kind::polySynth)
     {
         polyRateOctaves = vco::sampleRateOctaves (rate);
-        for (auto& slot : polySlots) slot.sines = {};
+        sawTable = &vco::sawImpulseTable();
+        for (auto& slot : polySlots) slot.oscillators = {};
     }
     if (kind == Kind::wavetableSynth) prepareWavetables();
     settings = defaultEffectSettings (kind); reset(); configure (settings);
@@ -256,7 +257,14 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
         {
             const auto base = osc == 0 ? poly::osc1Shape : poly::osc2Shape;
             if (next.values[base] == 3 && settings.values[base] != 3)
-                for (auto& slot : polySlots) slot.sines[osc].source.phase = 0.0f;
+                for (auto& slot : polySlots) slot.oscillators[osc].sine.phase = 0.0f;
+            if (next.values[base] == 0 && next.values[poly::sawModel] != 0
+                && (settings.values[base] != 0 || settings.values[poly::sawModel] == 0))
+                for (auto& slot : polySlots)
+                {
+                    auto& source = slot.oscillators[osc];
+                    source.saw.select (source.pitch.currentPeriod());
+                }
             const bool octave = next.values[base + 1] != settings.values[base + 1];
             const bool semitone = next.values[base + 2] != settings.values[base + 2];
             const bool fine = next.values[base + 3] != settings.values[base + 3];
@@ -270,7 +278,7 @@ void InstrumentDSP::configure (const Session::EffectSettings& next) noexcept
             polyBasePeriods[osc] = vco::basePeriod (polyRateOctaves, rounded (next.values[base + 1]),
                                                     rounded (next.values[base + 2]), next.values[base + 3] / 1200.0f, update);
             if (! polyRenderStarted)
-                for (auto& slot : polySlots) slot.sines[osc].pitch.reset (polyBasePeriods[osc]);
+                for (auto& slot : polySlots) slot.oscillators[osc].pitch.reset (polyBasePeriods[osc]);
         }
     }
     settings = next; const auto& v = settings.values;
@@ -382,7 +390,7 @@ void InstrumentDSP::reset() noexcept
             slot.filter.reset();
             slot.color.reset (rate, settings.values[poly::noiseColorHz]);
             slot.lastFrame = 0;
-            for (auto& sine : slot.sines) sine.lastFrame = 0;
+            for (auto& source : slot.oscillators) source.lastFrame = 0;
         }
     }
     configure (settings);
@@ -706,19 +714,26 @@ void InstrumentDSP::renderPoly (Voice& v, double& left, double& right) noexcept
             const auto base = osc == 0 ? osc1Shape : osc2Shape;
             const auto level = static_cast<double> (p[base + 4]);
             auto& phase = v.phases[static_cast<size_t> (u) * 2 + osc];
-            if (p[base] == 3)
+            const bool sine = p[base] == 3;
+            const bool capturedSaw = p[base] == 0 && p[sawModel] != 0;
+            auto& source = slot.oscillators[osc];
+            // Selecting saw starts its integrator at the physical oscillator's
+            // current period, including when the previous shape was different.
+            if ((sine || p[sawModel] != 0) && source.lastFrame != polyFrame)
             {
-                auto& sine = slot.sines[osc];
-                if (sine.lastFrame != polyFrame)
-                {
-                    const float ratio = key >= -8.0f && key <= 8.0f ? keyRatio : vco::ratio (std::clamp (key, -8.0f, 8.0f));
-                    sine.sample = sine.source.next (sine.pitch.advance (vco::period (polyBasePeriods[osc], ratio)));
-                    sine.lastFrame = polyFrame;
-                }
-                const float source = sine.sample * polySourceGains[osc];
-                sumL += level * source * gainL;
-                sumR += level * source * gainR;
-                phase = sine.source.phase;
+                const float ratio = key >= -8.0f && key <= 8.0f ? keyRatio : vco::ratio (std::clamp (key, -8.0f, 8.0f));
+                const float wanted = vco::period (polyBasePeriods[osc], ratio);
+                const auto period = source.pitch.advance (capturedSaw ? std::max (4.0f, wanted) : wanted);
+                if (sine) source.sample = source.sine.next (period);
+                if (capturedSaw) source.sample = source.saw.next (period, *sawTable);
+                source.lastFrame = polyFrame;
+            }
+            if (sine || capturedSaw)
+            {
+                const float sample = source.sample * polySourceGains[osc];
+                sumL += level * sample * gainL;
+                sumR += level * sample * gainR;
+                if (sine) phase = source.sine.phase;
                 continue;
             }
             const auto dt = std::min (1.0 / vco::period (polyBasePeriods[osc], keyRatio), .49);

@@ -227,7 +227,7 @@ void capturedSineWaves()
                 const auto base = instruments::vco::basePeriod (instruments::vco::sampleRateOctaves (sr),
                                                                  0, 0, 0, instruments::vco::TuneUpdate::fineOrReset);
                 SineSource source { phase };
-                instruments::vco::SinePitchClock clock;
+                instruments::vco::SourcePitchClock clock;
                 clock.reset (base);
                 for (int frame = 0; frame < 257; ++frame)
                 {
@@ -392,7 +392,7 @@ void polyTests()
         const auto out = play (s, { { 0, 0, 69, 127 } }, 48000); // One second keeps 12.9 Hz neighbours resolvable.
         check (std::abs (windowedLevel (out, 0, expected, 0, 48000) - polySineLevel) < 2e-3 && windowedLevel (out, 0, polyA4Hz, 0, 48000) < .01, juce::String (key) + " moves the oscillator to the exact pitch");
     }
-    const auto saw = play (with (Kind::polySynth, { { "osc2Level", 0 }, { "filterType", 0 }, { "ampAttack", 0 }, { "ampSustain", 1 }, { "velocityAmp", 0 } }), { { 0, 0, 57, 127 } }, 48000);
+    const auto saw = play (with (Kind::polySynth, { { "sawModel", 0 }, { "osc2Level", 0 }, { "filterType", 0 }, { "ampAttack", 0 }, { "ampSustain", 1 }, { "velocityAmp", 0 } }), { { 0, 0, 57, 127 } }, 48000);
     bool harmonics = true;
     for (int k = 1; k <= 6; ++k) harmonics = harmonics && std::abs (windowedLevel (saw, 0, polyA3Hz * k, 24000, 48000) / (.25 * 2 / (pi * k)) - 1) < .03;
     check (harmonics, "band-limited saw harmonics follow 2/(pi k)");
@@ -483,7 +483,7 @@ void checkLayerPitches (const Settings& s, std::initializer_list<int> pitchSteps
         {
             const auto gain = count == 1 ? .25 : .25 * std::sqrt ((1 + (channel == 0 ? -pan : pan)) / (2 * count));
             instruments::vco::SineSource source;
-            instruments::vco::SinePitchClock pitchClock;
+            instruments::vco::SourcePitchClock pitchClock;
             pitchClock.reset (std::bit_cast<float> (std::uint32_t { 0x43379244 }));
             for (int n = 0; n < expected.getNumSamples(); ++n)
             {
@@ -966,6 +966,83 @@ void capturedFilter24()
         }
     }
     check (transferMatches, "the rendered Poly Synth filter gain and phase agree with the original filtered and bypassed notes");
+}
+
+void capturedSaw()
+{
+    using namespace instruments::vco;
+    const auto& table = sawImpulseTable();
+    check (juce::SHA256 (table.data(), sizeof (table)).toHexString()
+               == "b41c45adde032f3aed36c55ff63f1a7a3712c79eb463fd8c29323f293dd2250b",
+           "all 833 generated saw impulse coefficients match the captured constructor");
+    struct Capture { std::uint32_t base; const char* expected; };
+    constexpr Capture cases[] {
+        { 0x42f4b617u, "36cda92a698cd73b52e1d45b242a1a2c35f9fcb5b6e3be72fc408136916a275f" },
+        { 0x43289e45u, "1b66eda1f6e34aef93e9deff2df667f4fe8360fd94f7d4c4685f754dc84d288c" },
+        { 0x43379244u, "8f9b5b53afaee9353fb834bdd8cc6489a84d7d615b00a403170611159c8847de" },
+        { 0x43b79244u, "9c8b4540fcd94e5f4a7a23c1d650b28090f8db306c31de265b98cb11c2548c45" }
+    };
+    constexpr std::pair<float, float> keys[] { { 8, 8 }, { -7, -7 }, { .75f, .75f }, { 0, 0 },
+                                              { 4.75f, 4.75f }, { -4, -4 }, { 0, .75f }, { 3.25f, -.5f } };
+    for (auto capture : cases)
+    {
+        const float base = std::bit_cast<float> (capture.base);
+        std::vector<std::uint32_t> words;
+        for (auto [first, second] : keys)
+        {
+            SourcePitchClock clock;
+            clock.reset (base);
+            SawSource saw;
+            saw.select (base);
+            for (int i = 0; i < 2048; ++i)
+            {
+                const float target = std::max (4.0f, period (base, ratio (i < 777 ? first : second)));
+                words.push_back (std::bit_cast<std::uint32_t> (saw.next (clock.advance (target), table)));
+            }
+        }
+        check (juce::SHA256 (words.data(), words.size() * sizeof (words.front())).toHexString() == capture.expected,
+               "saw impulses, leakage, frequency ceiling and pitch transitions match the original sample stream");
+    }
+    for (int source = 0; source < 2; ++source)
+    {
+        const auto patch = with (Kind::polySynth, { { "sawModel", 1 }, { "osc1Shape", 0 }, { "osc2Shape", 0 },
+            { "osc1Level", source == 0 ? 1.f : 0.f }, { "osc2Level", source == 1 ? 1.f : 0.f }, { "osc2Detune", 0 },
+            { "filterType", 0 }, { "ampAttack", 0 }, { "ampSustain", 1 }, { "velocityAmp", 0 } });
+        const auto signal = play (patch, { { 0, 0, 69, 127 } }, 2048, 113);
+        const juce::String expected = "ee7487672791b950d330cf3f15f119691250198121462412ed562dc40fb80fab";
+        check (juce::SHA256 (signal.getReadPointer (0), 2048 * sizeof (float)).toHexString() == expected
+               && juce::SHA256 (signal.getReadPointer (1), 2048 * sizeof (float)).toHexString() == expected,
+               "normal MIDI playback reaches the measured saw on oscillator " + juce::String (source + 1));
+    }
+}
+
+void sawProject (const juce::File& directory)
+{
+    namespace poly = instruments::poly;
+    Session session (false);
+    ok (session.addMidiTrack ("Saw"), "add saw track");
+    const auto track = session.snapshot().tracks.back().id;
+    ok (session.setTrackInstrument (track, Kind::polySynth), "create saw model");
+    const auto info = [&] { return session.snapshot().tracks.back().instrument; };
+    auto patch = info().effect;
+    check (patch.values[poly::sawModel] == 1 && patch.values[poly::osc1Shape] == 0 && patch.values[poly::osc2Shape] == 0,
+           "fresh instrument selects the measured saw for both oscillators");
+    patch.values[poly::osc1Detune] = 1;
+    ok (session.setNativeEffectSettings (info().id, patch), "save explicit oscillator choices");
+    const auto file = directory.getChildFile ("saw.halftrack");
+    ok (session.saveProject (file), "save saw model");
+    ok (session.loadProject (file), "reopen saw model");
+    check (info().effect.values == patch.values, "saved oscillator choices survive reopening");
+    const auto old = directory.getChildFile ("legacy-saw.halftrack");
+    writeProjectWithoutControl (file, old, "sawModel");
+    ok (session.loadProject (old), "reopen legacy saw with explicit second oscillator");
+    check (info().effect.values[poly::sawModel] == 0 && info().effect.values[poly::osc2Shape] == 0,
+           "missing saw selector restores the classic generator and preserves explicit shapes");
+    const auto oldDefaults = directory.getChildFile ("legacy-oscillator-defaults.halftrack");
+    writeProjectWithoutControl (old, oldDefaults, "osc2Shape");
+    ok (session.loadProject (oldDefaults), "open old instrument with implicit oscillator shape");
+    check (info().effect.values[poly::sawModel] == 0 && info().effect.values[poly::osc2Shape] == 1,
+           "older instrument without an explicit second shape retains its pulse");
 }
 
 void capturedSustain()
@@ -1713,7 +1790,7 @@ void engineTests (const juce::File& root)
     check (! drums.snapshot().tracks.back().instrument.isNativeEffect, "built-in synth is restored");
 }
 }
-int renderPolySineFixture (const juce::File& directory, bool pitchSweep)
+int renderPolyOscillatorFixture (const juce::File& directory, bool pitchSweep, bool saw)
 {
     try
     {
@@ -1722,7 +1799,7 @@ int renderPolySineFixture (const juce::File& directory, bool pitchSweep)
         Session session (false);
         session.setTempo (120);
         ok (session.setTimeSignature (4, 4), "set four beats per bar");
-        ok (session.addMidiTrack ("Sine"), "add fixture track");
+        ok (session.addMidiTrack (saw ? "Saw" : "Sine"), "add fixture track");
         const auto tracks = session.snapshot().tracks;
         const auto id = tracks.back().id;
         const auto index = static_cast<int> (tracks.size() - 1);
@@ -1739,6 +1816,7 @@ int renderPolySineFixture (const juce::File& directory, bool pitchSweep)
                 { "ampPathMode", 1 }, { "ampPathLevel", .474311769f }, { "ampPathPan", .5f },
                 { "osc1Enabled", 1 }, { "osc2Enabled", 0 }, { "osc1SourceLevel", .8062000275f },
                 { "osc2SourceLevel", .8062000275f }, { "sourceMasterLevel", .7047889829f } });
+        if (saw) synth.values[instruments::poly::osc1Shape] = 0;
         ok (session.setNativeEffectSettings (session.snapshot().tracks.back().instrument.id, synth), "configure single oscillator and low-pass filter");
         ok (session.addMidiClip (id, 0, 16), "add four-bar clip");
         const auto clip = session.snapshot().tracks.back().clips.at (0).id;
@@ -1755,7 +1833,8 @@ int renderPolySineFixture (const juce::File& directory, bool pitchSweep)
         {
             if (! pitchSweep && sampleRate != 48000) continue;
             settings.sampleRate = sampleRate;
-            const auto name = pitchSweep ? "Pitch-" + juce::String (sampleRate) + "-halftrack.wav" : "Single-sine-halftrack.wav";
+            const auto name = pitchSweep ? (saw ? "Saw-Pitch-" : "Pitch-") + juce::String (sampleRate) + "-halftrack.wav"
+                                        : juce::String (saw ? "Single-saw-halftrack.wav" : "Single-sine-halftrack.wav");
             const auto file = directory.getChildFile (name);
             ok (session.exportAudio (file, settings), "export eight-second stereo WAV");
             const auto signal = read (file);
@@ -1764,11 +1843,11 @@ int renderPolySineFixture (const juce::File& directory, bool pitchSweep)
             for (size_t i = 0; i < (pitchSweep ? notes.size() : 1u); ++i)
             {
                 const int start = static_cast<int> ((pitchSweep ? .5 + 1.25 * i : 2.) * sampleRate);
-                check (signal.getMagnitude (0, start, sampleRate / 4) > .001f, "sine is audible in the note window");
+                check (signal.getMagnitude (0, start, sampleRate / 4) > .001f, "oscillator is audible in the note window");
             }
             std::cout << file.getFullPathName() << " (SHA-256 " << juce::SHA256 (file).toHexString() << ")" << std::endl;
         }
-        if (! pitchSweep)
+        if (! pitchSweep && ! saw)
         {
             auto floatSettings = settings;
             floatSettings.bitDepth = 32;
@@ -1834,6 +1913,7 @@ int runInstrumentsTests (const juce::File& artifacts)
     try
     {
         const auto root = artifacts.getChildFile ("instruments-" + juce::Uuid().toString()); ok (root.createDirectory(), "create fixtures");
+        capturedSaw(); sawProject (root);
         tests::amplifierClockSamples (check); tests::amplifierClockPlayback (check);
         check (testdata::hostedOutputMatchesCapture(), "stereo output gain, knee, gate and scalar tail match native captures");
         capturedOscillatorPeriods(); capturedSineWaves(); capturedVoiceAmplifier(); measuredOscillatorNotes(); polyTests(); unisonTests(); unisonLayoutEdits(); smartSlotMeasurements(); smartSlotPlayback();
